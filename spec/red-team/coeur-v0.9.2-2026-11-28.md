@@ -25,7 +25,7 @@ lignées construit par la fonction du nœud, compilateur SilverScript figé (`7e
 | W1, W2, W3 | Frais brûlés, sortie comptée deux fois, lignée | fermés, comme en v0.9.1 (mêmes règles, rejouées) |
 | W4 | Attente avant un retrait partiel | acceptée par le propriétaire du projet |
 | F1 | Aiguillage rechargement / retrait dans `ownerControl` | nouveau point d'attention, couvert par une attaque et un sabotage |
-| F2 | Bénéficiaire d'un `pay` marqué d'une lignée neuve | hors périmètre, justifié ; à vérifier côté vendeur |
+| F2 | Bénéficiaire d'un `pay` marqué d'une lignée neuve | **risque d'intégration** (reclassé le 29 nov.) : sans effet sur la borne, mais un vendeur qui vérifie lui-même doit refuser une sortie payée portant une lignée |
 | F3 | Le sas grossit de 37 octets | assumé |
 
 103 attaques nommées refusées (61 de la v0.9, 34 sur le retrait, 8 sur les pièces marquées), 41
@@ -54,6 +54,11 @@ une pièce marquée. La parade rend la question sans objet pour les nouveaux cof
 posée pour les coffres v0.7 existants (à fermer et recréer quand l'outil déploiera la v0.9.2).
 
 ## F2 : le bénéficiaire d'un paiement n'est pas durci
+
+> **Reclassé le 29 nov. 2026 : risque d'intégration**, et non « hors périmètre ». La borne n'est pas
+> touchée, mais un intégrateur naïf (vendeur x402 qui vérifie lui-même le paiement) pourrait livrer
+> contre une pièce que son portefeuille n'affiche pas. Règle d'intégration : refuser toute sortie
+> payée qui porte une lignée. Voir `spec/red-team/outil-2026-11-29.md`.
 
 Examiné, non modifié. Raisons :
 

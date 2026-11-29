@@ -183,6 +183,19 @@ pub fn verdict(f: &Fiche, lectures: &[Lecture]) -> Result<Rapport, String> {
         }
     };
     let k = f.genese.valeurs.len();
+    // Création valide mais inhabituelle (mission « auditeur méchant », 29 nov.) : rien n'est faux,
+    // mais un humain doit le voir. L'outil Plafond ouvre des pièces de même valeur ; des valeurs
+    // inégales disent que la création a été fabriquée ailleurs. (Plus de 4 pièces : la fiche est
+    // déjà refusée au niveau 1, `lignee_recalculee`.) La borne reste k × (C + C·D/R).
+    if let (Some(min), Some(max)) = (f.genese.valeurs.iter().min(), f.genese.valeurs.iter().max()) {
+        if min != max {
+            notes.push(format!(
+                "CRÉATION INHABITUELLE : pièces de valeurs inégales ({} à {} KAS ; l'outil Plafond les fait égales). Sans danger pour la borne, mais ce coffre n'a pas été créé par l'outil standard.",
+                *min as f64 / 1e8,
+                *max as f64 / 1e8
+            ));
+        }
+    }
     let dans_x: Vec<&(TransactionOutpoint, u64, Option<Hash>)> = premier.pieces.iter().filter(|p| p.2 == Some(x)).collect();
     // L'invariant du contrat : jamais plus de pièces qu'à la création. Le voir violé sur le réseau
     // voudrait dire que la preuve, le réseau ou le nœud est en défaut : on refuse.
@@ -515,6 +528,35 @@ mod tests {
     }
     fn lecture(noeud: &str, tx: &Transaction, pieces: Vec<(TransactionOutpoint, u64, Option<Hash>)>) -> Lecture {
         Lecture { noeud: noeud.into(), genese: Ok(tx.clone()), pieces }
+    }
+
+    /// Scénario 2 de la mission du 29 nov. : une création VALIDE mais bizarre (pièces inégales, une
+    /// presque vide, une énorme ; puis plus de pièces que l'outil n'en ouvre). Le verdict l'accepte
+    /// (rien n'est faux, la borne tient avec ce k) mais le DIT, pour qu'un humain ne soit pas trompé.
+    #[test]
+    fn creation_valide_mais_inhabituelle_signalee() {
+        let fiche_de = |valeurs: Vec<u64>| {
+            let (tx, x) = forgee(valeurs.iter().map(|v| (*v, s())).collect(), &(0..valeurs.len()).collect::<Vec<_>>());
+            assert!(valide_pour_le_reseau(&tx), "le réseau accepterait cette création");
+            let f = coffre092::fiche_d_essai(&coeur(), decrit(&tx, valeurs.clone()), &k(1));
+            let vivantes: Vec<_> = valeurs.iter().enumerate().map(|(i, v)| (TransactionOutpoint::new(tx.id(), i as u32), *v, Some(x))).collect();
+            let r = verdict(&f, &[lecture("a", &tx, vivantes.clone()), lecture("b", &tx, vivantes)]).unwrap();
+            (f, r)
+        };
+        // Quatre pièces inégales : acceptée, k = 4, signalée.
+        let (f, r) = fiche_de(vec![2_100_000, 50_000_000_000, V, V]);
+        assert_eq!((r.k, r.vivantes), (4, 4));
+        let t = texte(&f, &r);
+        assert!(t.contains("valeurs inégales") && t.contains("0.021") && t.contains("500"), "{t}");
+        // Six pièces : le réseau l'accepterait, mais la fiche est refusée d'emblée (1 à 4 pièces).
+        let (tx6, _) = forgee(vec![(V, s()); 6], &[0, 1, 2, 3, 4, 5]);
+        assert!(valide_pour_le_reseau(&tx6));
+        assert!(coffre092::lignee_recalculee(&coeur(), &decrit(&tx6, vec![V; 6])).unwrap_err().to_string().contains("1 à 4"));
+        // Création standard : aucune note.
+        let (f, tx, x) = fiche(3, 1);
+        let v = vec![piece(&tx, 0, Some(x)), piece(&tx, 1, Some(x)), piece(&tx, 2, Some(x))];
+        let r = verdict(&f, &[lecture("a", &tx, v.clone()), lecture("b", &tx, v)]).unwrap();
+        assert!(r.notes.is_empty(), "{:?}", r.notes);
     }
 
     #[test]
