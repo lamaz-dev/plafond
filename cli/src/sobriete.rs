@@ -67,7 +67,12 @@ pub fn borner(chemin: &str, max: u64) {
         return;
     }
     let Ok(texte) = std::fs::read_to_string(chemin) else { return };
-    let debut = texte.len() - (max / 2) as usize;
+    // P3 : jamais au milieu d'un caractère (les journaux contiennent des accents et des URL
+    // fournies par l'agent) : couper là arrêtait net le programme qui journalisait.
+    let mut debut = texte.len().saturating_sub((max / 2) as usize);
+    while !texte.is_char_boundary(debut) {
+        debut += 1;
+    }
     let reste = texte[debut..].split_once('\n').map(|(_, r)| r).unwrap_or("");
     let tmp = format!("{chemin}.nouveau");
     if std::fs::write(&tmp, reste).is_ok() {
@@ -124,6 +129,24 @@ mod tests {
         // clés, compte et sauvegardes intacts ; un fichier .nouveau récent (écriture en cours) aussi
         for garde in ["proprietaire.json", "agent-principal.key", "proprietaire.json.ancien-1", "frais.nouveau"] {
             assert!(noms.contains(&garde.to_string()), "{garde} supprimé");
+        }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// P3 (intrusion du 29 nov. 2026) : un journal plein de caractères accentués (ceux des messages,
+    /// ou d'une URL choisie par l'agent) ne doit pas arrêter le programme quand il est raccourci.
+    #[test]
+    fn p3_journal_accentue_raccourci_sans_arret() {
+        let d = std::env::temp_dir().join(format!("plafond-sobriete-p3-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let j = d.join("j.jsonl");
+        // quel que soit l'endroit de la coupe (cent positions décalées d'un octet), jamais d'arrêt
+        for decalage in 0..100u64 {
+            let lignes = "{\"url\":\"https://v.example/ééééééééééééééééééééééééé\"}\n".repeat(400);
+            std::fs::write(&j, &lignes).unwrap();
+            borner(j.to_str().unwrap(), 10_000 + 2 * decalage);
+            let reste = std::fs::read_to_string(&j).unwrap();
+            assert!(reste.len() <= 5_100 && reste.starts_with("{\"url\"") && reste.ends_with("\"}\n"), "journal mal raccourci : {} octets", reste.len());
         }
         std::fs::remove_dir_all(&d).unwrap();
     }

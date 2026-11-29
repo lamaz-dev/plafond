@@ -48,7 +48,7 @@
 //!     GET  /v1/financement                la même fiche, pour l'agent lui-même
 
 use std::collections::{BTreeSet, HashMap};
-use std::io::{BufRead, Read, Write};
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -186,8 +186,15 @@ pub struct Agent {
     pub etat: String,
     politique: Politique,
     debit: Debit,
+    /// P5 : lignes de refus écrites au journal par minute (au-delà : comptées, écrites plus tard).
+    refus: Debit,
+    refus_tus: u64,
     recharge: Option<crate::financement::Reglage>,
 }
+
+/// Refus journalisés par agent et par minute. Au-delà, le refus est toujours opposé à l'agent, mais
+/// sa ligne n'est plus écrite : elle est comptée et le total part avec la prochaine ligne écrite.
+const REFUS_JOURNALISES_PAR_MINUTE: usize = 30;
 
 /// Lit un agent installé par `agent-installer` (même format que `agent-payer`).
 fn charger_agent(dossier: &Path) -> Res<(Vec<u8>, Keypair, Option<Regles>, String)> {
@@ -287,6 +294,8 @@ impl Passerelle {
                 etat,
                 politique: Politique { origines, max_requete: a.max_requete_sompi.unwrap_or(plafond).clamp(0, plafond), demo: cfg.demo },
                 debit: Debit::new(a.debit_par_minute.unwrap_or(30).max(1)),
+                refus: Debit::new(REFUS_JOURNALISES_PAR_MINUTE),
+                refus_tus: 0,
                 recharge: a.recharge,
             });
         }
@@ -342,6 +351,22 @@ impl Passerelle {
 
     fn arrete(&self, nom: &str) -> bool {
         self.arrets.contains(TOUS) || self.arrets.contains(nom)
+    }
+
+    /// P5 : journalise un refus opposé à un agent, sans lui laisser remplir le disque. Un agent
+    /// arrêté ou hors politique pouvait écrire (et faire synchroniser) une ligne par requête, sans
+    /// limite : journal sans fin, disque plein, donc plus aucun achat possible pour les AUTRES agents.
+    fn journaliser_refus(&mut self, i: usize, mut entree: Value) {
+        if !self.agents[i].refus.autoriser(Instant::now()) {
+            self.agents[i].refus_tus += 1;
+            return;
+        }
+        if self.agents[i].refus_tus > 0 {
+            entree["refus_non_journalises_avant"] = json!(self.agents[i].refus_tus);
+        }
+        if self.journal.ecrire(entree).is_ok() {
+            self.agents[i].refus_tus = 0;
+        }
     }
 
     fn enregistrer_arrets(&self) -> Res<()> {
@@ -454,7 +479,8 @@ impl Passerelle {
     fn agent(&mut self, i: usize, r: Requete) -> (u16, Value) {
         let nom = self.agents[i].nom.clone();
         if self.arrete(&nom) {
-            let _ = self.journal.ecrire(json!({ "evenement": "refus-arret", "agent": nom, "chemin": r.chemin }));
+            let chemin: String = r.chemin.chars().take(64).collect();
+            self.journaliser_refus(i, json!({ "evenement": "refus-arret", "agent": nom, "chemin": chemin }));
             return (423, json!({ "erreur": "agent arrêté par l'administrateur" }));
         }
         match (r.methode, r.chemin) {
@@ -491,11 +517,11 @@ impl Passerelle {
             return (400, json!({ "erreur": "url trop longue" }));
         }
         if let Err(e) = self.agents[i].politique.verifier_url(&url) {
-            let _ = self.journal.ecrire(json!({ "evenement": "refus-politique", "agent": nom, "url": url_journal(&url), "raison": e }));
+            self.journaliser_refus(i, json!({ "evenement": "refus-politique", "agent": nom, "url": url_journal(&url), "raison": e }));
             return (403, json!({ "erreur": e }));
         }
         if !self.agents[i].debit.autoriser(Instant::now()) {
-            let _ = self.journal.ecrire(json!({ "evenement": "refus-debit", "agent": nom, "url": url_journal(&url) }));
+            self.journaliser_refus(i, json!({ "evenement": "refus-debit", "agent": nom, "url": url_journal(&url) }));
             return (429, json!({ "erreur": "trop de requêtes payantes par minute" }));
         }
         let max = self.agents[i].politique.max_requete;
@@ -552,21 +578,28 @@ pub fn lancer(handle: Handle, config: &Path) -> Res<()> {
     p.journal.ecrire(json!({ "evenement": "demarrage", "agents": p.noms(), "arrets": p.arrets }))?;
     println!("[PASSERELLE] à l'écoute sur http://{} : {} agent(s), arrêts : {:?}", p.ecoute, p.agents.len(), p.arrets);
     println!("[PASSERELLE] journal vérifié : {n} ligne(s), tête {tete}");
-    for mut req in serveur.incoming_requests() {
-        let entete = |nom: &'static str| req.headers().iter().find(|h| h.field.equiv(nom)).map(|h| h.value.as_str().to_string());
-        let autorisation = entete("Authorization");
-        let idem = entete("Idempotency-Key");
+    servir(&serveur, &mut p);
+    Ok(())
+}
+
+/// Boucle de la passerelle (séparée pour être testée sur un port libre). Le corps (64 Kio au plus)
+/// est lu et la réponse écrite hors de la boucle (src/entree.rs) : un client lent ou muet, même sans
+/// clé, ne fige ni les autres agents ni l'arrêt d'urgence. Les requêtes de l'administrateur passent
+/// AVANT celles des agents qui attendent : un arrêt n'attend que l'achat en cours, jamais la file.
+pub fn servir(serveur: &tiny_http::Server, p: &mut Passerelle) {
+    let admin = p.admin;
+    let autorisation_de = |req: &tiny_http::Request| req.headers().iter().find(|h| h.field.equiv("Authorization")).map(|h| h.value.as_str().to_string());
+    let est_admin = |req: &tiny_http::Request| autorisation_de(req).as_deref().and_then(|a| a.strip_prefix("Bearer ")).is_some_and(|j| egal_temps_constant(&empreinte(j), &admin));
+    crate::entree::boucle(serveur, routeur::CORPS_MAX, est_admin, |req, corps| -> Option<()> {
+        let autorisation = autorisation_de(&req);
+        let idem = req.headers().iter().find(|h| h.field.equiv("Idempotency-Key")).map(|h| h.value.as_str().to_string());
         let chemin = req.url().split('?').next().unwrap_or("").to_string();
         let methode = req.method().as_str().to_string();
-        // Corps lu seulement pour un appelant connu (pas de travail offert aux inconnus), 64 Kio au plus.
-        let mut corps = String::new();
-        if !matches!(p.appelant(autorisation.as_deref()), Appelant::Inconnu) {
-            let _ = req.as_reader().take(64 * 1024).read_to_string(&mut corps);
-        }
+        let corps = String::from_utf8(corps).unwrap_or_default();
         let (statut, v) = p.traiter(Requete { methode: &methode, chemin: &chemin, autorisation: autorisation.as_deref(), idempotence: idem.as_deref(), corps: &corps });
-        let _ = req.respond(routeur::reponse(statut, v));
-    }
-    Ok(())
+        crate::entree::repondre(req, routeur::reponse(statut, v));
+        None
+    });
 }
 
 #[cfg(test)]
@@ -634,6 +667,136 @@ mod tests {
 
     fn bearer(k: &str) -> String {
         format!("Bearer {k}")
+    }
+
+    /// P5 (intrusion du 29 nov. 2026) : un agent arrêté, ou hors politique, ne peut pas remplir le
+    /// journal d'audit (une ligne synchronisée par requête, sans limite). Les refus restent opposés ;
+    /// au-delà de 30 lignes par minute ils sont comptés, et le total part avec la ligne suivante.
+    #[test]
+    fn p5_refus_en_rafale_journal_borne() {
+        let b = banc("rafale");
+        let (mut p, appels) = passerelle(&b);
+        let (auth_a, auth_b, adm) = (bearer(&b.cle_a), bearer(&b.cle_b), bearer(&b.admin));
+        for i in 0..500 {
+            let corps = json!({ "url": format!("https://hors-liste-{i}.example/{}", "é".repeat(600)) }).to_string();
+            assert_eq!(p.traiter(req("POST", "/v1/fetch", &auth_a, &corps)).0, 403);
+        }
+        assert_eq!(p.traiter(req("POST", "/admin/arret", &adm, "{\"agent\":\"a\"}")).0, 200);
+        for _ in 0..500 {
+            assert_eq!(p.traiter(req("GET", &format!("/v1/coffre{}", "x".repeat(900)), &auth_a, "")).0, 423);
+        }
+        let (n, _) = p.journal.tete();
+        assert!(n <= REFUS_JOURNALISES_PAR_MINUTE as u64 + 1, "1000 refus ont écrit {n} lignes");
+        assert_eq!(p.agents[0].refus_tus, 1000 - REFUS_JOURNALISES_PAR_MINUTE as u64);
+        // l'autre agent n'est pas gêné : son achat est tracé, la chaîne reste entière
+        p.agents[1].politique.demo = true; // pas de résolution de nom dans les tests
+        assert_eq!(p.traiter(req("POST", "/v1/fetch", &auth_b, "{\"url\":\"https://data.exemple.net/x\"}")).0, 200);
+        assert_eq!(appels.borrow().len(), 1);
+        assert_eq!(verifier_journal(&b._dossier.join("passerelle-journal.jsonl")).unwrap().0, n + 2);
+        // la minute passée, la ligne suivante porte le nombre de refus non écrits
+        p.agents[0].refus = Debit::new(REFUS_JOURNALISES_PAR_MINUTE);
+        assert_eq!(p.traiter(req("GET", "/v1/coffre", &auth_a, "")).0, 423);
+        let texte = std::fs::read_to_string(b._dossier.join("passerelle-journal.jsonl")).unwrap();
+        let derniere: Value = serde_json::from_str(texte.lines().last().unwrap()).unwrap();
+        assert_eq!(derniere["refus_non_journalises_avant"], json!(1000 - REFUS_JOURNALISES_PAR_MINUTE as u64));
+        assert!(texte.lines().all(|l| l.len() < 4096), "ligne de journal démesurée");
+    }
+
+    /// Passerelle réelle (HTTP) sur un port libre ; l'achat dure `lenteur_ms`. Rend l'adresse, le
+    /// serveur, le fil et le nombre d'achats exécutés.
+    fn passerelle_http(b: &Banc, lenteur_ms: u64) -> (String, u16, std::sync::Arc<tiny_http::Server>, std::thread::JoinHandle<()>, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let serveur = Arc::new(tiny_http::Server::http("127.0.0.1:0").unwrap());
+        let port = serveur.server_addr().to_ip().unwrap().port();
+        let achats = Arc::new(AtomicUsize::new(0));
+        let (s2, a2, config) = (serveur.clone(), achats.clone(), b.config.clone());
+        let fil = std::thread::spawn(move || {
+            let acheter: Acheteur = Box::new(move |_: &Agent, _: &str, _: i64| {
+                a2.fetch_add(1, SeqCst);
+                std::thread::sleep(std::time::Duration::from_millis(lenteur_ms));
+                Ok(x402::Achat { statut: 200, contenu: "donnees".into(), montant: 2_000_000, txid: Some("ab".repeat(32)), refus: None })
+            });
+            let mut p = Passerelle::depuis_fichier(&config, acheter, Box::new(|ag: &Agent| Ok(json!({ "agent": ag.nom })))).unwrap();
+            p.agents.iter_mut().for_each(|a| a.politique.demo = true); // pas de résolution de nom dans les tests
+            servir(&s2, &mut p);
+        });
+        (format!("http://127.0.0.1:{port}"), port, serveur, fil, achats)
+    }
+
+    fn appel(methode: &str, url: &str, cle: &str, corps: &str) -> u16 {
+        let r = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(20)).build().request(methode, url).set("Authorization", &bearer(cle));
+        match if corps.is_empty() { r.call() } else { r.send_string(corps) } {
+            Ok(r) => r.status(),
+            Err(ureq::Error::Status(c, _)) => c,
+            Err(_) => 0,
+        }
+    }
+
+    /// P1 (intrusion du 29 nov. 2026) : un inconnu (sans clé) annonce un corps et ne l'envoie jamais,
+    /// un autre annonce un corps énorme : ni les agents ni l'arrêt d'urgence ne sont figés.
+    #[test]
+    fn p1_client_muet_sans_cle_ne_fige_pas_la_passerelle() {
+        use std::io::{Read, Write};
+        let b = banc("muet");
+        let (base, port, serveur, fil, achats) = passerelle_http(&b, 0);
+        let mut muets = Vec::new();
+        for annonce in ["4096", "65537", "30000000"] {
+            let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            c.write_all(format!("POST /v1/fetch HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer inconnue\r\nContent-Length: {annonce}\r\n\r\n").as_bytes()).unwrap();
+            muets.push(c);
+        }
+        // corps en morceaux (chunked) jamais terminé, avec la clé d'un agent
+        let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        c.write_all(format!("POST /v1/fetch HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {}\r\nTransfer-Encoding: chunked\r\n\r\n5\r\n{{\"url", b.cle_a).as_bytes()).unwrap();
+        muets.push(c);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let debut = Instant::now();
+        let paye = appel("POST", &format!("{base}/v1/fetch"), &b.cle_b, "{\"url\":\"https://data.exemple.net/x\"}");
+        let arret = appel("POST", &format!("{base}/admin/arret"), &b.admin, "{\"agent\":\"*\"}");
+        let duree = debut.elapsed();
+        // corps complet mais trop gros : refusé (413), jamais traité
+        let gros = appel("POST", &format!("{base}/v1/fetch"), &b.cle_b, &format!("{{\"url\":\"https://data.exemple.net/{}\"}}", "x".repeat(70_000)));
+        // un muet qui finit par fermer sa connexion ne laisse rien derrière lui ; celui qui envoie enfin son corps est servi
+        let mut tardif = muets.remove(0);
+        tardif.write_all(&vec![b' '; 4096]).unwrap();
+        tardif.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        let mut tampon = [0u8; 12];
+        let lu = tardif.read_exact(&mut tampon).is_ok();
+        drop(muets);
+        serveur.unblock();
+        fil.join().unwrap();
+        assert_eq!((paye, arret), (200, 200), "agents et arrêt d'urgence figés par un client muet (durée {duree:?})");
+        assert!(duree < std::time::Duration::from_secs(5), "{duree:?}");
+        assert_eq!(gros, 413);
+        assert_eq!(achats.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(lu && tampon.starts_with(b"HTTP/1.1 401"), "le corps enfin envoyé : réponse normale (401, clé inconnue)");
+    }
+
+    /// P7 (intrusion du 29 nov. 2026) : l'arrêt d'urgence ne fait pas la queue derrière les achats
+    /// en attente. Il n'attend que l'achat en cours ; les suivants sont refusés (423), pas payés.
+    #[test]
+    fn p7_arret_d_urgence_prioritaire_sur_la_file() {
+        let b = banc("priorite");
+        let (base, _, serveur, fil, achats) = passerelle_http(&b, 400);
+        let url = format!("{base}/v1/fetch");
+        let clients: Vec<_> = (0..8)
+            .map(|i| {
+                let (url, cle) = (url.clone(), b.cle_b.clone());
+                std::thread::spawn(move || appel("POST", &url, &cle, &format!("{{\"url\":\"https://data.exemple.net/{i}\"}}")))
+            })
+            .collect();
+        std::thread::sleep(std::time::Duration::from_millis(200)); // les 8 achats sont en file, le premier en cours
+        let debut = Instant::now();
+        assert_eq!(appel("POST", &format!("{base}/admin/arret"), &b.admin, "{\"agent\":\"b\"}"), 200);
+        let attente = debut.elapsed();
+        let statuts: Vec<u16> = clients.into_iter().map(|c| c.join().unwrap()).collect();
+        serveur.unblock();
+        fil.join().unwrap();
+        let payes = achats.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(payes <= 2, "{payes} achats payés alors que l'arrêt était demandé pendant le premier");
+        assert!(attente < std::time::Duration::from_millis(1500), "l'arrêt a attendu {attente:?} derrière la file");
+        assert_eq!(statuts.iter().filter(|s| **s == 423).count(), 8 - payes, "{statuts:?}");
     }
 
     #[test]

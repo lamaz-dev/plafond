@@ -28,7 +28,7 @@
 //!        montrer que le réseau le refuse s'il dépasse les règles du covenant.
 
 use std::collections::{HashMap, VecDeque};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::net::{IpAddr, ToSocketAddrs};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -84,10 +84,11 @@ async fn agent_compromis(owner_pk: &[u8], agent: &Keypair, service: &Address, mo
     })
 }
 
-pub(crate) fn lire_json(req: &mut tiny_http::Request) -> Result<Value, String> {
-    let mut corps = String::new();
-    req.as_reader().take(64 * 1024).read_to_string(&mut corps).map_err(|_| "corps illisible")?;
-    serde_json::from_str(&corps).map_err(|_| "JSON invalide".to_string())
+/// Taille maximale d'un corps de requête (routeur et passerelle) ; au-delà : refus (413).
+pub(crate) const CORPS_MAX: usize = 64 * 1024;
+
+pub(crate) fn lire_json(corps: &[u8]) -> Result<Value, String> {
+    serde_json::from_slice(corps).map_err(|_| "JSON invalide".to_string())
 }
 
 /// Comparaison en temps constant (la durée ne dépend pas de la position de la première différence).
@@ -295,13 +296,13 @@ pub fn lancer(handle: Handle, cfg: Config) -> Res<()> {
     let serveur = tiny_http::Server::http(ecoute.as_str()).map_err(|e| format!("écoute {ecoute} : {e}"))?;
     println!("[ROUTEUR] à l'écoute sur http://{ecoute} (démo : {}, plafond par requête : {} sompi)", if demo { "oui" } else { "non" }, politique.max_requete);
     let attendu = format!("Bearer {cle}");
-    servir(&serveur, &attendu, &mut idem, |methode, chemin, req| match (methode, chemin) {
+    servir(&serveur, &attendu, &mut idem, |methode, chemin, corps| match (methode, chemin) {
         ("GET", "/v1/coffre") => match handle.block_on(etat_budget(&cfg.owner_pk, &cfg.agent)) {
             Ok(v) => (200, v),
             Err(e) => (503, json!({ "erreur": e.to_string() })),
         },
-        ("POST", "/v1/fetch") => traiter_fetch(&handle, &cfg, &politique, &mut debit, req, &journal),
-        ("POST", "/v1/demo/agent-compromis") if demo => match lire_json(req) {
+        ("POST", "/v1/fetch") => traiter_fetch(&handle, &cfg, &politique, &mut debit, corps, &journal),
+        ("POST", "/v1/demo/agent-compromis") if demo => match lire_json(corps) {
             Err(e) => (400, json!({ "erreur": e })),
             Ok(v) => {
                 let montant = v["montant_sompi"].as_i64().unwrap_or(0);
@@ -323,10 +324,11 @@ pub fn lancer(handle: Handle, cfg: Config) -> Res<()> {
 
 /// Boucle du serveur. Les requêtes sont traitées UNE PAR UNE, dans l'ordre d'arrivée : deux achats
 /// ne peuvent jamais lire le même état du coffre ni signer deux dépenses de la même sortie en même
-/// temps. La clé d'API est vérifiée avant toute lecture du corps ; une clé d'idempotence déjà vue
-/// rejoue la réponse enregistrée sans nouvel achat.
-pub fn servir(serveur: &tiny_http::Server, attendu: &str, idem: &mut Idempotence, mut routage: impl FnMut(&str, &str, &mut tiny_http::Request) -> (u16, Value)) {
-    for mut req in serveur.incoming_requests() {
+/// temps. Le corps (borné) est lu et la réponse écrite hors de la boucle (src/entree.rs) : un client
+/// lent ou muet ne fige pas le routeur. Une clé d'idempotence déjà vue rejoue la réponse enregistrée
+/// sans nouvel achat.
+pub fn servir(serveur: &tiny_http::Server, attendu: &str, idem: &mut Idempotence, mut routage: impl FnMut(&str, &str, &[u8]) -> (u16, Value)) {
+    crate::entree::boucle(serveur, CORPS_MAX, crate::entree::sans_priorite, |req, corps_recu| -> Option<()> {
         let autorise = req.headers().iter().any(|h| h.field.equiv("Authorization") && egal_temps_constant(h.value.as_str().as_bytes(), attendu.as_bytes()));
         let chemin = req.url().split('?').next().unwrap_or("").to_string();
         let methode = req.method().as_str().to_string();
@@ -337,21 +339,22 @@ pub fn servir(serveur: &tiny_http::Server, attendu: &str, idem: &mut Idempotence
             if let Some(r) = cle_idem.as_deref().and_then(|k| idem.lire(k)) {
                 (r.0, json!({ "rejoue": true, "reponse": r.1 }))
             } else {
-                let r = routage(&methode, &chemin, &mut req);
+                let r = routage(&methode, &chemin, &corps_recu);
                 if let (Some(k), true) = (cle_idem, r.0 == 200 || r.0 == 402) {
                     idem.garder(k, r.clone());
                 }
                 r
             }
         } else {
-            routage(&methode, &chemin, &mut req)
+            routage(&methode, &chemin, &corps_recu)
         };
-        let _ = req.respond(reponse(statut, corps));
-    }
+        crate::entree::repondre(req, reponse(statut, corps));
+        None
+    });
 }
 
-fn traiter_fetch(handle: &Handle, cfg: &Config, pol: &Politique, debit: &mut Debit, req: &mut tiny_http::Request, journal: &str) -> (u16, Value) {
-    let v = match lire_json(req) {
+fn traiter_fetch(handle: &Handle, cfg: &Config, pol: &Politique, debit: &mut Debit, corps: &[u8], journal: &str) -> (u16, Value) {
+    let v = match lire_json(corps) {
         Ok(v) => v,
         Err(e) => return (400, json!({ "erreur": e })),
     };

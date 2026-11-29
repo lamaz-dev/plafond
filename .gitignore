@@ -29,3 +29,4 @@ demo-compilation.log
 testnet/*.json
 testnet/*.jsonl
 testnet/journal.md
+__pycache__/

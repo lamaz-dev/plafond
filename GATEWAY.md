@@ -13,14 +13,14 @@ The gateway is built on one rule: **a compromised gateway must not cost more tha
 |---|---|
 | **No owner key, ever** | The gateway only loads each agent's key and the *public* key of its owner. It refuses to start if an owner key is in its environment. If the gateway is hacked, the loss stays within each vault's covenant (`C × t / R`), and the funds can still only go back to each vault's return address. |
 | **No API key at rest** | The configuration file stores only SHA-256 fingerprints of the API keys. A stolen copy of the file cannot call the gateway. Keys are compared in constant time. |
-| **Emergency stop** | A separate administration key stops one agent or all of them, immediately. The stop is written to disk and survives a restart. (This is a local stop: the gateway refuses to pay. Freezing a vault on chain stays with its owner.) |
+| **Emergency stop** | A separate administration key stops one agent or all of them, immediately. A stop request is served before any agent request already waiting: it only waits for the purchase in progress. The stop is written to disk and survives a restart. (This is a local stop: the gateway refuses to pay. Freezing a vault on chain stays with its owner.) |
 | **Hash-chained audit log** | Every line carries the SHA-256 of the previous one. A modified, deleted or inserted line breaks the chain: the gateway refuses to start and `passerelle-verifier` names the line. The head of the chain is exposed so it can be copied to a SIEM: that is what prevents rewriting the whole log at once. |
 | **Nothing paid without a trace** | The request is logged *before* the payment. If the log cannot be written, the payment is refused. URL query strings are never logged (they can carry secrets). |
 | **Deny by default** | Unknown key, stopped agent, vendor outside the agent's list, http, internal or cloud-metadata address, ambiguous URL: refused before any network call. Outside demo mode, every agent must have an explicit vendor list. |
 | **Private agent keys** | The gateway refuses to start if an agent key file is readable by other users of the machine. |
 | **Isolation between agents** | Each agent has its own vault, vendor list, per-request cap, rate limit and idempotency cache. One agent cannot pay from, or replay, another's. |
 
-Requests are processed one at a time: two purchases never read the same vault state concurrently.
+Requests are processed one at a time: two purchases never read the same vault state concurrently. Request bodies (64 KiB at most) are read and responses written outside that loop, so a slow or silent client, even without a key, cannot hold up the other agents or the emergency stop. Refusals are logged at most 30 times a minute per agent; beyond that they are counted and the count is written with the next line.
 
 ## Setup
 

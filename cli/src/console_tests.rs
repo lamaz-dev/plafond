@@ -934,3 +934,150 @@ fn page_sans_ressource_externe() {
     }
     assert_eq!(PAGE.matches("KAS").count(), 1);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Test d'intrusion de la console, 29 novembre 2026 (spec/red-team/intrusion-console-2026-11-29.md)
+// ---------------------------------------------------------------------------------------------
+
+/// Console de test sans fichier de clé (jeton fixe), sur un port libre.
+fn console_simple() -> (String, u16, std::sync::Arc<tiny_http::Server>, std::thread::JoinHandle<()>) {
+    use std::sync::Arc;
+    let serveur = Arc::new(tiny_http::Server::http("127.0.0.1:0").unwrap());
+    let port = serveur.server_addr().to_ip().unwrap().port();
+    let s2 = serveur.clone();
+    let fil = std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let k = |b: u8| Keypair::from_seckey_slice(secp256k1::SECP256K1, &[b; 32]).unwrap();
+        servir(&s2, &Session::fixe("jeton-de-test"), rt.handle().clone(), k(1), k(2), None, None)
+    });
+    (format!("http://127.0.0.1:{port}"), port, serveur, fil)
+}
+
+fn page_servie(base: &str, secondes: u64) -> bool {
+    ureq::AgentBuilder::new().timeout(Duration::from_secs(secondes)).build().get(&format!("{base}/")).call().is_ok_and(|r| r.status() == 200)
+}
+
+/// P1 : une requête qui annonce un corps (Content-Length) sans jamais l'envoyer, SANS jeton, ne doit
+/// pas figer la console : l'arrêt d'urgence doit rester joignable.
+#[test]
+fn p1_corps_annonce_jamais_envoye_ne_fige_pas_la_console() {
+    use std::io::Write;
+    let (base, port, serveur, fil) = console_simple();
+    assert!(page_servie(&base, 5));
+    let mut muet = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    muet.write_all(format!("POST /api/geler HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 4096\r\n\r\n").as_bytes()).unwrap();
+    std::thread::sleep(Duration::from_millis(400));
+    let vivante = page_servie(&base, 4);
+    drop(muet);
+    serveur.unblock();
+    fil.join().unwrap();
+    assert!(vivante, "une requête sans jeton, au corps annoncé mais jamais envoyé, fige la console");
+}
+
+/// P1 (suite) : corps trop gros refusé sans être gardé ; corps énorme annoncé puis connexion
+/// coupée ; client qui demande la page (270 Ko) et ne la lit jamais : la console répond toujours.
+#[test]
+fn p1_corps_demesure_et_client_qui_ne_lit_pas() {
+    use std::io::Write;
+    let (base, port, serveur, fil) = console_simple();
+    let mut ouverts = Vec::new();
+    // vingt clients demandent la page et ne lisent rien
+    for _ in 0..20 {
+        let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        c.write_all(format!("GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n").as_bytes()).unwrap();
+        ouverts.push(c);
+    }
+    // corps annoncé de 40 Mo, quelques octets envoyés, puis plus rien ; un autre coupe aussitôt
+    for couper in [false, true] {
+        let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        c.write_all(format!("POST /api/session HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 40000000\r\n\r\n{{\"a\":").as_bytes()).unwrap();
+        if !couper {
+            ouverts.push(c);
+        }
+    }
+    std::thread::sleep(Duration::from_millis(400));
+    let vivante = page_servie(&base, 4);
+    // avec le bon jeton : un corps de plus de 16 Kio est refusé (413) ; juste en dessous, il est lu
+    let (trop, _) = poster(&base, "/api/regles", json!({ "bourrage": "x".repeat(17_000) }));
+    let (lu, rep) = poster(&base, "/api/regles", json!({ "bourrage": "x".repeat(15_000) }));
+    drop(ouverts);
+    serveur.unblock();
+    fil.join().unwrap();
+    assert!(vivante, "console figée par des clients muets ou qui ne lisent pas");
+    assert_eq!(trop, 413);
+    assert_eq!(lu, 400, "corps de 15 Ko lu en entier, puis refusé pour son contenu : {rep}");
+}
+
+/// P2 : sur un compte protégé, créer un mandat dont l'adresse de retour est hors de cet ordinateur
+/// (puis le fermer) revient à envoyer la trésorerie à cette adresse. Le lien de session seul ne
+/// doit pas y suffire : mot de passe et code exigés, comme pour « Envoyer » ; sinon rien n'est créé.
+#[test]
+fn p2_mandat_a_retour_exterieur_exige_mot_de_passe_et_code() {
+    use kaspa_addresses::{Address, Prefix, Version};
+    let mdp = "le bon mot de passe";
+    let (base, serveur, fil, _, secret, ch) = console_avec_cle("p2", true);
+    let registre = std::env::temp_dir().join(format!("plafond-etat-vide-p2-{}", std::process::id())).join("etat-coffre.json");
+    let inscrits = || agents::charger(&registre.to_string_lossy()).len();
+    let avant = inscrits();
+    let k = Keypair::from_seckey_slice(secp256k1::SECP256K1, &[11; 32]).unwrap();
+    let voleur = Address::new(Prefix::Testnet, Version::PubKey, &k.x_only_public_key().0.serialize()).to_string();
+    let regles = json!({ "nom": "mandat", "confirmation": "CREER", "budget_sompi": 100_000_000u64, "periode_daa": 864_000, "plafond_sompi": 20_000_000 });
+    let avec = |extra: Value| {
+        let mut m = regles.clone();
+        fusion(&mut m, &extra);
+        m
+    };
+    // les trois façons de donner une adresse de retour extérieure, avec le seul jeton de session
+    let formes = [
+        json!({ "retour": voleur }),
+        json!({ "retour_profil": "portefeuille", "retour": voleur, "retour_verifiee": true }),
+        json!({ "retour_profil": "plateforme", "retour": voleur, "retour_confirmation": voleur, "retour_avertissement_lu": true }),
+    ];
+    for f in &formes {
+        let (statut, rep) = poster(&base, "/api/agents", avec(f.clone()));
+        assert_eq!(statut, 403, "mandat à retour extérieur créé sans mot de passe : {rep}");
+        assert!(rep["agent"].is_null());
+    }
+    let (statut, _) = poster(&base, "/api/agents", avec(json!({ "retour": voleur, "mot_de_passe": "un mauvais mot de passe" })));
+    assert_eq!(statut, 403);
+    let (statut, rep) = poster(&base, "/api/agents", avec(json!({ "retour": voleur, "mot_de_passe": mdp })));
+    assert_eq!(statut, 403, "double authentification active : le mot de passe seul ne suffit pas ({rep})");
+    assert_eq!(inscrits(), avant, "un refus n'inscrit aucun mandat");
+    // identification complète : le contrôle est passé (le refus suivant vient des règles, volontairement absentes)
+    let code = format!("{:06}", double_auth::code(&secret, double_auth::maintenant() / 30));
+    let (statut, rep) = poster(&base, "/api/agents", json!({ "nom": "mandat", "confirmation": "CREER", "retour": voleur, "mot_de_passe": mdp, "code": code }));
+    assert_eq!(statut, 400, "{rep}");
+    assert!(rep["erreur"].as_str().unwrap_or("").contains("budget"), "{rep}");
+    // retour vers la trésorerie (ou le portefeuille de retour de test, gardé ici) : rien de plus à demander
+    let tresorerie = ureq::get(&format!("{base}/api/securite")).set("X-Jeton", "jeton-de-test").call().unwrap().into_string().ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap()["adresse"].as_str().unwrap().to_string();
+    assert!(!retour_hors_ordinateur(&json!({}), &tresorerie) && !retour_hors_ordinateur(&json!({ "retour": tresorerie }), &tresorerie));
+    assert!(retour_hors_ordinateur(&json!({ "retour": voleur }), &tresorerie));
+    *RETOUR_TEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(voleur.clone());
+    let local = retour_hors_ordinateur(&json!({ "retour": voleur }), &tresorerie);
+    *RETOUR_TEST.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    assert!(!local, "le portefeuille de retour de test est sur cet ordinateur");
+    for corps in [json!({ "nom": "mandat", "confirmation": "CREER" }), json!({ "nom": "mandat", "confirmation": "CREER", "retour": tresorerie })] {
+        let (statut, rep) = poster(&base, "/api/agents", corps);
+        assert_eq!(statut, 400, "{rep}");
+        assert!(rep["erreur"].as_str().unwrap_or("").contains("budget"), "sans adresse extérieure, pas de mot de passe demandé : {rep}");
+    }
+    // la page demande le mot de passe et l'envoie avec la création
+    assert!(PAGE.contains(r#"id="a-mdp""#) && PAGE.contains(r#"id="a-code""#) && PAGE.contains("mot_de_passe:$(\"a-mdp\").value,code:$(\"a-code\").value"));
+    serveur.unblock();
+    fil.join().unwrap();
+    let _ = std::fs::remove_file(ch);
+}
+
+/// Injection dans la page : aucune donnée venue d'ailleurs n'est interprétée comme du HTML ou du
+/// script. La page n'utilise aucun point d'entrée qui interprète du texte (innerHTML, document.write,
+/// eval…) ; les liens vers l'extérieur sont en https et ouverts sans accès à la console (noopener).
+#[test]
+fn page_sans_point_d_injection() {
+    for motif in ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "srcdoc", "javascript:", "setTimeout(\"", "setInterval(\""] {
+        assert!(!PAGE.contains(motif), "point d'injection possible dans la page : {motif}");
+    }
+    assert!(PAGE.contains(r#"function lien(url,txt){const a=document.createElement("a");if(/^https:\/\//.test(url))a.href=url;a.textContent=txt;a.target="_blank";a.rel="noopener noreferrer";return a}"#), "liens : https seulement, sans accès à la fenêtre de la console");
+    // (le troisième « target » est celui de la fonction `lien`, vérifiée juste au-dessus)
+    assert_eq!(PAGE.matches("target=\"_blank\"").count(), PAGE.matches("target=\"_blank\" rel=\"noopener").count() + 1, "lien externe sans noopener");
+    assert!(explorer("x").starts_with("https://"));
+}

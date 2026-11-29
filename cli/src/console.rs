@@ -14,11 +14,12 @@
 use crate::retrouver::{self, Mouvement};
 use crate::*;
 use serde_json::{json, Value};
-use std::io::Read;
 use std::time::{Duration, Instant};
 use tokio::runtime::Handle;
 
 pub const PORT: u16 = 8404;
+/// Taille maximale d'un corps de requête ; au-delà : refus (413), sans rien garder en mémoire.
+const CORPS_MAX: usize = 16 * 1024;
 const PAGE: &str = include_str!("../console/index.html");
 
 fn egal(a: &[u8], b: &[u8]) -> bool {
@@ -594,6 +595,15 @@ fn retour_du_mandat(v: &Value, tresorerie: &str) -> Res<Option<String>> {
     Ok(Some(c.adresse.to_string()))
 }
 
+/// P2 (intrusion du 29 nov. 2026) : ce mandat renverrait-il les fonds ailleurs que vers une clé gardée
+/// par cette console (la trésorerie, ou le portefeuille de retour de test dont l'envoi demande déjà
+/// le mot de passe) ? Créer un tel mandat puis le fermer revient à envoyer la trésorerie à cette
+/// adresse : sans ce contrôle, le lien de session seul suffisait, sans mot de passe ni code.
+fn retour_hors_ordinateur(v: &Value, tresorerie: &str) -> bool {
+    let test = RETOUR_TEST.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    retour_du_mandat(v, tresorerie).ok().flatten().is_some_and(|r| r != tresorerie && test.as_deref() != Some(r.as_str()))
+}
+
 /// Mode essai (interface d'essai, réseau de test) : compte créé sans mot de passe, dossier du compte.
 /// Le fichier `essai.json` garde la source de la clé en clair : des TKAS sans valeur, rien d'autre.
 pub static ESSAI: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
@@ -979,7 +989,8 @@ pub fn porte(serveur: &tiny_http::Server, session: &Session, fichiers: &Fichiers
     let hotes = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
     let origines = [format!("http://127.0.0.1:{port}"), format!("http://localhost:{port}")];
     let mut garde = Garde::neuve();
-    for mut req in serveur.incoming_requests() {
+    // Corps lu et réponse écrite hors de la boucle (src/entree.rs) : un client lent ne fige rien.
+    let ouvert = crate::entree::boucle(serveur, CORPS_MAX, crate::entree::sans_priorite, |req, corps_recu| {
         let entetes: Vec<(String, String)> = req.headers().iter().map(|h| (h.field.as_str().as_str().to_ascii_lowercase(), h.value.as_str().to_string())).collect();
         let entete = |nom: &str| entetes.iter().find(|(k, _)| k == &nom.to_ascii_lowercase()).map(|(_, v)| v.clone());
         let chemin = req.url().split('?').next().unwrap_or("").to_string();
@@ -996,8 +1007,7 @@ pub fn porte(serveur: &tiny_http::Server, session: &Session, fichiers: &Fichiers
         } else if methode == "POST" && !entete("Origin").is_none_or(|o| origines.contains(&o)) {
             json_rep(403, json!({ "erreur": "origine refusée" }))
         } else {
-            let mut corps = String::new();
-            let _ = req.as_reader().take(16 * 1024).read_to_string(&mut corps);
+            let mut corps = String::from_utf8(corps_recu).unwrap_or_default();
             let v: Value = serde_json::from_str(&corps).unwrap_or(Value::Null);
             zeroize::Zeroize::zeroize(&mut corps);
             let existe = std::path::Path::new(&fichiers.cle).exists();
@@ -1091,12 +1101,10 @@ pub fn porte(serveur: &tiny_http::Server, session: &Session, fichiers: &Fichiers
                 _ => json_rep(423, json!({ "erreur": "compte verrouillé : connectez-vous", "verrouille": true })),
             }
         };
-        let _ = req.respond(rep);
-        if let Some(k) = ouvert {
-            return Ok(k);
-        }
-    }
-    Err("console arrêtée avant l'ouverture du compte".into())
+        crate::entree::repondre(req, rep);
+        ouvert
+    });
+    ouvert.ok_or_else(|| "console arrêtée avant l'ouverture du compte".into())
 }
 
 /// Indicateurs non secrets du compte (à côté du fichier de clé) : affichage seulement. Ce qui fait
@@ -1271,7 +1279,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
     let port = serveur.server_addr().to_ip().map(|a| a.port()).unwrap_or(PORT);
     let hotes = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
     let origines = [format!("http://127.0.0.1:{port}"), format!("http://localhost:{port}")];
-    let mut cours = Cours { valeur: None, lu: None };
+    let mut cours = Cours::nouveau();
     let mut garde = Garde::neuve();
     // Secret de double authentification en cours d'activation (en mémoire seulement).
     let mut double_auth_en_attente: Option<zeroize::Zeroizing<Vec<u8>>> = None;
@@ -1292,7 +1300,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
         restantes
     };
     garde.retenir_mdp = migrer(None) > 0;
-    for mut req in serveur.incoming_requests() {
+    crate::entree::boucle(serveur, CORPS_MAX, crate::entree::sans_priorite, |req, corps_recu| -> Option<()> {
         let entetes: Vec<(String, String)> = req.headers().iter().map(|h| (h.field.as_str().as_str().to_ascii_lowercase(), h.value.as_str().to_string())).collect();
         let entete = |nom: &str| entetes.iter().find(|(k, _)| k == &nom.to_ascii_lowercase()).map(|(_, v)| v.clone());
         let hote_ok = entete("Host").is_some_and(|h| hotes.contains(&h));
@@ -1312,8 +1320,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
         } else if methode == "POST" && !origine_ok {
             json_rep(403, json!({ "erreur": "origine refusée" }))
         } else {
-            let mut corps = String::new();
-            let _ = req.as_reader().take(16 * 1024).read_to_string(&mut corps);
+            let mut corps = String::from_utf8(corps_recu).unwrap_or_default();
             let v: Value = serde_json::from_str(&corps).unwrap_or(Value::Null);
             zeroize::Zeroize::zeroize(&mut corps); // le corps peut contenir un secret d'agent
             let liste = agents::charger(&defaut);
@@ -1543,6 +1550,11 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                 ("POST", "/api/agents") => {
                     if v["confirmation"].as_str() != Some("CREER") {
                         json_rep(400, json!({ "erreur": "confirmation requise" }))
+                    } else if let Some(refus) = (cle_ch.is_some() && retour_hors_ordinateur(&v, &address(&owner).to_string())).then(|| garde.ouvrir(cle_ch, &owner, &v, true).err()).flatten() {
+                        // P2 : l'adresse de retour est la destination des fonds à la fermeture. Sur un compte
+                        // protégé, en choisir une hors de cet ordinateur demande donc ce que demande « Envoyer » :
+                        // le mot de passe, et le code si la double authentification est active. Rien n'est créé.
+                        refus
                     } else {
                         let mandat = regles_mandat_capital(&v).map(|(r, d, c)| ((r, d), c));
                         // Le capital du coffre est bloqué dès la création : refus clair AVANT d'inscrire le
@@ -2055,6 +2067,9 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                     let phrase = zeroize::Zeroizing::new(v["phrase"].as_str().unwrap_or("").to_string());
                     let base = cle_ch.and_then(|c| std::path::Path::new(c).parent().map(|p| p.to_path_buf())).unwrap_or_else(|| std::path::PathBuf::from("."));
                     let sortie = base.join(format!("cle-proprietaire-restauree-{}.json", double_auth::maintenant()));
+                    if mdp.chars().count() < 12 {
+                        json_rep(400, json!({ "erreur": "mot de passe trop court (12 caractères minimum)" }))
+                    } else {
                     match cle::depuis_phrase(&phrase).and_then(|c| {
                         let k = cle::cle_du_coffret(&c)?;
                         cle::ecrire(sortie.to_str().ok_or("chemin invalide")?, &cle::chiffrer_coffret(&c, &mdp)?)?;
@@ -2066,6 +2081,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                         }
                         Err(e) => json_rep(400, json!({ "erreur": e.to_string() })),
                     }
+                    }
                 }
                 _ => json_rep(404, json!({ "erreur": "inconnu" })),
             }
@@ -2076,8 +2092,9 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
             migrer(Some(&mdp));
             garde.retenir_mdp = false;
         }
-        let _ = req.respond(rep);
-    }
+        crate::entree::repondre(req, rep);
+        None
+    });
 }
 
 #[cfg(test)]

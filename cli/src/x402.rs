@@ -541,7 +541,13 @@ fn conclure(reponse: Result<ureq::Response, ureq::Error>, amount: i64, txid: &st
             let recu = r.header("PAYMENT-RESPONSE").and_then(|h| B64.decode(h).ok()).and_then(|b| serde_json::from_slice::<Value>(&b).ok());
             let Ok(content) = lire_borne(r) else { return incertain("réponse du vendeur illisible ou trop volumineuse") };
             println!("[AGENT] ✅ contenu reçu : « {content} »");
-            let tx = recu.as_ref().and_then(|s| s["transaction"].as_str()).unwrap_or(txid).to_string();
+            // P4 : la transaction notée (journal d'audit, lien vers l'explorateur, réponse à l'agent) est
+            // celle que CET outil a signée, jamais celle que le vendeur annonce dans son reçu : un
+            // vendeur pouvait y faire écrire n'importe quel texte à la place de la vraie transaction.
+            let tx = txid.to_string();
+            if recu.as_ref().and_then(|s| s["transaction"].as_str()).is_some_and(|annonce| annonce != txid) {
+                println!("[AGENT] ⚠ le reçu du vendeur annonce une autre transaction que celle signée : ignoré");
+            }
             println!("[AGENT] reçu de paiement : transaction {tx}");
             Achat { statut, contenu: content, montant: amount, txid: Some(tx), refus: None }
         }
@@ -634,6 +640,22 @@ mod vendeurs_malveillants {
         });
         let r = client_http_delai(Duration::from_secs(5)).get(&url).call().unwrap();
         assert!(lire_borne(r).is_err(), "une réponse tronquée ne doit pas passer pour complète");
+    }
+
+    /// P4 (intrusion du 29 nov. 2026) : le vendeur annonce une autre « transaction » dans son reçu
+    /// (texte libre, lien piégé, transaction d'un tiers). Ce qui est noté au journal d'audit et rendu
+    /// à l'agent reste la transaction signée par l'outil.
+    #[test]
+    fn p4_recu_du_vendeur_ne_remplace_pas_la_transaction_signee() {
+        let signee = "ab".repeat(32);
+        for annonce in ["../../addresses/kaspatest:attaquant?", &"cd".repeat(32), "<script>alert(1)</script>"] {
+            let recu = B64.encode(json!({ "success": true, "transaction": annonce }).to_string());
+            let entete: &'static str = Box::leak(format!("HTTP/1.1 200 OK\r\nPAYMENT-RESPONSE: {recu}\r\nContent-Length: 2\r\n\r\nok").into_boxed_str());
+            let url = vendeur(entete, |_| {});
+            let achat = conclure(client_http_delai(Duration::from_secs(5)).get(&url).call(), 2_000_000, &signee);
+            assert_eq!(achat.txid.as_deref(), Some(signee.as_str()), "transaction notée : celle du vendeur ({annonce})");
+            assert_eq!((achat.statut, achat.contenu.as_str(), achat.refus), (200, "ok", None));
+        }
     }
 
     #[test]

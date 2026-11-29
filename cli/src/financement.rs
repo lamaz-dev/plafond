@@ -17,11 +17,46 @@ use serde_json::{Value, json};
 pub(crate) struct Cours {
     pub(crate) valeur: Option<Value>,
     pub(crate) lu: Option<Instant>,
+    /// Dernier cours accepté (en dollars) et cours écarté en attente de confirmation (P6).
+    dernier_usd: Option<f64>,
+    suspect_usd: Option<f64>,
+}
+
+/// P6 : cours reçus de l'extérieur, contrôlés avant d'être montrés. La console convertit avec eux
+/// les montants saisis en devise : un cours faux (source piratée, réponse abîmée) ferait envoyer bien
+/// plus que ce que l'écran annonce. Sont refusés : un cours nul, négatif ou non fini ; des devises
+/// incohérentes entre elles (euro, livre, yen contre dollar ; monnaies stables loin de 1 dollar) ; un
+/// saut de plus de 2 fois par rapport au dernier cours accepté (tant qu'une seconde lecture ne le
+/// confirme pas). Sans cours, la console n'affiche que des requêtes : elle ne convertit plus.
+pub(crate) fn cours_plausibles(v: &Value, dernier_usd: Option<f64>, suspect_usd: Option<f64>) -> Result<Value, Option<f64>> {
+    let bon = |x: Option<f64>| x.filter(|x| x.is_finite() && *x > 0.0);
+    let usd = |id: &str| bon(v[id]["usd"].as_f64());
+    let (Some(kas), Some(eur)) = (usd("kaspa"), bon(v["kaspa"]["eur"].as_f64())) else { return Err(None) };
+    let entre = |x: f64, a: f64, b: f64| x >= a && x <= b;
+    if !entre(eur / kas, 0.5, 1.5) {
+        return Err(None);
+    }
+    let proche = |a: f64, b: f64| entre(a / b, 0.5, 2.0);
+    if dernier_usd.is_some_and(|d| !proche(kas, d)) && !suspect_usd.is_some_and(|s| entre(kas / s, 0.8, 1.25)) {
+        return Err(Some(kas)); // saut : retenu, accepté seulement si la lecture suivante le confirme
+    }
+    let mut c = json!({ "usd": kas, "eur": eur, "source": "CoinGecko (indicatif)" });
+    for (f, a, b) in [("jpy", 50.0, 500.0), ("gbp", 0.4, 1.3)] {
+        if let Some(x) = bon(v["kaspa"][f].as_f64()).filter(|x| entre(x / kas, a, b)) {
+            c[f] = json!(x);
+        }
+    }
+    for (cle, id, stable) in [("usdt", "tether", true), ("usdc", "usd-coin", true), ("btc", "bitcoin", false), ("eth", "ethereum", false), ("sol", "solana", false)] {
+        if let Some(x) = usd(id).filter(|x| !stable || entre(*x, 0.8, 1.25)) {
+            c[cle] = json!(kas / x);
+        }
+    }
+    Ok(c)
 }
 
 impl Cours {
     pub(crate) fn nouveau() -> Self {
-        Cours { valeur: None, lu: None }
+        Cours { valeur: None, lu: None, dernier_usd: None, suspect_usd: None }
     }
 
     pub(crate) fn lire(&mut self) -> Option<Value> {
@@ -37,21 +72,16 @@ impl Cours {
             .ok()
             .and_then(|r| r.into_string().ok())
             .and_then(|t| serde_json::from_str::<Value>(&t).ok());
-        self.valeur = v.and_then(|v| {
-            let usd = |id: &str| v[id]["usd"].as_f64().filter(|x| *x > 0.0);
-            let kas = usd("kaspa")?;
-            let mut c = json!({ "usd": kas, "eur": v["kaspa"]["eur"].as_f64()?, "source": "CoinGecko (indicatif)" });
-            for f in ["jpy", "gbp"] {
-                if let Some(x) = v["kaspa"][f].as_f64() {
-                    c[f] = json!(x);
-                }
+        self.valeur = v.and_then(|v| match cours_plausibles(&v, self.dernier_usd, self.suspect_usd) {
+            Ok(c) => {
+                self.dernier_usd = c["usd"].as_f64();
+                self.suspect_usd = None;
+                Some(c)
             }
-            for (cle, id) in [("usdt", "tether"), ("usdc", "usd-coin"), ("btc", "bitcoin"), ("eth", "ethereum"), ("sol", "solana")] {
-                if let Some(x) = usd(id) {
-                    c[cle] = json!(kas / x);
-                }
+            Err(suspect) => {
+                self.suspect_usd = suspect;
+                None
             }
-            Some(c)
         });
         self.valeur.clone()
     }
@@ -251,6 +281,39 @@ mod tests {
         }
         assert!(PLATEFORMES.iter().all(|p| !p.remunere), "aucun lien rémunéré aujourd'hui");
         assert!(v["principe"].as_str().unwrap().contains("ne met pas ses utilisateurs en relation"));
+    }
+
+    /// P6 (intrusion du 29 nov. 2026) : un cours faux ne doit pas arriver jusqu'à l'écran, où il
+    /// sert à convertir les montants saisis en devise (10 euros saisis, cent fois plus envoyé).
+    #[test]
+    fn p6_cours_faux_ecartes() {
+        let source = |kas_usd: f64, kas_eur: f64, usdt: f64| json!({ "kaspa": { "usd": kas_usd, "eur": kas_eur, "jpy": kas_usd * 150.0, "gbp": kas_usd * 0.8 }, "tether": { "usd": usdt }, "usd-coin": { "usd": 1.0 }, "bitcoin": { "usd": 90000.0 } });
+        let bon = cours_plausibles(&source(0.05, 0.046, 1.0), None, None).unwrap();
+        assert_eq!((bon["usd"].as_f64(), bon["eur"].as_f64()), (Some(0.05), Some(0.046)));
+        assert!(bon["jpy"].is_f64() && bon["gbp"].is_f64() && bon["usdt"].is_f64() && bon["btc"].is_f64());
+        // nul, négatif, non numérique : aucun cours
+        for (u, e) in [(0.0, 0.046), (-0.05, 0.046), (0.05, 0.0), (0.05, -1.0), (f64::MIN_POSITIVE, 0.046)] {
+            assert_eq!(cours_plausibles(&source(u, e, 1.0), None, None), Err(None), "{u} {e}");
+        }
+        assert_eq!(cours_plausibles(&json!({ "kaspa": { "usd": "0.05", "eur": 0.046 } }), None, None), Err(None));
+        // devises incohérentes entre elles : l'euro cent fois trop bas est refusé ; une monnaie
+        // « stable » loin de 1 dollar ou un yen aberrant ne sont pas proposés
+        assert_eq!(cours_plausibles(&source(0.05, 0.00046, 1.0), None, None), Err(None));
+        assert!(cours_plausibles(&source(0.05, 0.046, 100.0), None, None).unwrap()["usdt"].is_null());
+        let mut yen = source(0.05, 0.046, 1.0);
+        yen["kaspa"]["jpy"] = json!(0.0001);
+        assert!(cours_plausibles(&yen, None, None).unwrap()["jpy"].is_null());
+        // saut brutal après un cours accepté (toutes devises d'accord entre elles) : écarté, puis
+        // accepté seulement si la lecture suivante le confirme
+        assert_eq!(cours_plausibles(&source(0.0005, 0.00046, 1.0), Some(0.05), None), Err(Some(0.0005)));
+        assert_eq!(cours_plausibles(&source(5.0, 4.6, 1.0), Some(0.05), None), Err(Some(5.0)));
+        assert!(cours_plausibles(&source(0.0005, 0.00046, 1.0), Some(0.05), Some(0.00052)).is_ok(), "confirmé par une seconde lecture");
+        assert_eq!(cours_plausibles(&source(0.0005, 0.00046, 1.0), Some(0.05), Some(5.0)), Err(Some(0.0005)), "deux sauts différents : toujours écarté");
+        assert!(cours_plausibles(&source(0.07, 0.065, 1.0), Some(0.05), None).is_ok(), "variation ordinaire acceptée");
+        // la lecture garde l'état : après un saut, pas de cours ; la page n'affiche alors que des requêtes
+        let mut c = Cours::nouveau();
+        c.dernier_usd = Some(0.05);
+        assert!(c.valeur.is_none() && c.suspect_usd.is_none());
     }
 
     #[test]
