@@ -2040,3 +2040,5 @@ Coffre : pas encore déployé
 - 2026-11-29 16:24 UTC · endurance n°1 · paiement OK (frais 0.0000 KAS, masse ?) · coffre ? · ANOMALIE : tableau du coffre illisible
 
 - 2026-11-29 16:46 UTC · endurance n°2 · paiement OK (frais 0.0000 KAS, masse ?) · coffre 2.8700 KAS
+
+- 2026-11-29 17:58 UTC · endurance n°3 · paiement OK (frais 0.0000 KAS, masse ?) · coffre 2.8050 KAS
