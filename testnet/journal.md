@@ -1893,3 +1893,38 @@ Solde du propriétaire : 976.89000823 TKAS (3 UTXO)
 Coffre : pas encore déployé
 
 ```
+
+## 2026-11-29 03:40 UTC
+
+```
+$ vault-cli etat
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 635878253
+Solde du propriétaire : 976.89000823 TKAS (3 UTXO)
+Coffre : pas encore déployé
+
+$ python3 tests/essai-connexion.py (agent connecté qui paie seul)
+[OK] session ouverte
+[OK] mandat créé, coffre ouvert : https://tn10.kaspa.stream/transactions/2dfa67262dd2470a9f63c3da52eadc413dbec79b4a2fa05b04bcf796a6bac5d7
+  (tester 1) refus=True paiement=True 
+[OK] bouton Tester : refus au-delà du plafond, petit paiement accepté : https://tn10.kaspa.stream/transactions/d99522e8e089a8e643aae97c7d2892c6ff0597b21e000611cb908c8f97e9ddc1 | REFUSÉ par le réseau : RPC Server (remote error) -> Rejected transaction 6c5fa53b12d866684dc7695237d1d4ba20603788acbf6e464b59d1b3e72909d4: failed to verify the 
+[OK] kit de connexion préparé
+[OK] kit installé côté agent : Le fichier du kit (/tmp/essai-cx-0ybuu8gt/kit-connexion-ag-248031dbf0cd.json) a été effacé : il ne sert plus.
+[OK] fichier du kit effacé
+[OK] connexion confirmée, console sans la clé de l'agent
+  (essai 1) Error: "budget pas encore disponible : prochain paiement de ce montant possible dans 48 s"
+[OK] l'agent connecté paie seul (0,1 KAS) : Paiement accepté par le réseau : https://tn10.kaspa.stream/transactions/686c69d680699f414965dbb4a5c50b6eeabff557f128887f116e480c7703b8da
+[OK] paiement au-delà du plafond refusé par le réseau : Connecté au testnet-10 : wss://boson-10.kaspa.red/kaspa/testnet-10/wrpc/borsh
+[ÉCHEC] achat de l'agent connecté retrouvé par la console (En direct) : []
+[OK] coffre fermé, argent revenu : {"explorateur": "https://tn10.kaspa.stream/transactions/2f948ba0586a2e7487ee4ca9f9ffffd1983f08ad36abcb7b4f5a786dfd9d30fd", "transaction": "2f948ba0586a2e7487ee4ca9f9ffffd1983f08ad36abcb7b4f5a786dfd9d30fd"}
+
+BILAN : 10/11 étapes réussies
+(code de sortie 1)
+
+$ vault-cli etat
+Connecté au testnet-10 : wss://quark-10.kaspa.red/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 635883459
+Solde du propriétaire : 976.71500823 TKAS (4 UTXO)
+Coffre : pas encore déployé
+
+```
