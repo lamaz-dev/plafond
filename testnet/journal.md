@@ -1752,3 +1752,37 @@ Solde du propriétaire : 987.37500823 TKAS (10 UTXO)
 Coffre : pas encore déployé
 
 ```
+
+## 2026-11-29 02:11 UTC
+
+```
+$ vault-cli etat
+(nœud injoignable, essai 1/3 : réseau de test injoignable (aucun nœud n'a répondu en 20 s) : vérifiez votre connexion, ou indiquez un nœud avec NOEUD_WRPC ; nouvel essai)
+Connecté au testnet-10 : wss://boson-10.kaspa.red/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 635825524
+Solde du propriétaire : 987.37500823 TKAS (10 UTXO)
+Coffre : pas encore déployé
+
+$ python3 tests/essai-connexion.py (agent connecté qui paie seul)
+[OK] session ouverte
+[OK] mandat créé, coffre ouvert : https://tn10.kaspa.stream/transactions/6cc4e5a6f7c75fba5560531a89af7a7d861b632a47bd00aca2aaef0edaff625c
+[OK] kit de connexion préparé
+[OK] kit installé côté agent : Le fichier du kit (/tmp/essai-cx-vmjyybyh/kit-connexion-ag-e95a3738aa6a.json) a été effacé : il ne sert plus.
+[OK] fichier du kit effacé
+[OK] connexion confirmée, console sans la clé de l'agent
+  (essai 1) Error: "budget pas encore disponible : prochain paiement de ce montant possible dans 23 s"
+[OK] l'agent connecté paie seul (0,1 KAS) : Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+[ÉCHEC] paiement au-delà du plafond refusé par le réseau : Error: "capacité × période déborde"
+  évènements : {"evenements": []}
+[OK] coffre fermé, argent revenu : {"explorateur": "https://tn10.kaspa.stream/transactions/68dd5897accc0cfc9689b2eb316f5d962e8fe70474a0f7100d2bd0a3f59fb187", "transaction": "68dd5897accc0cfc9689b2eb316f5d962e8fe70474a0f7100d2bd0a3f59fb187"}
+
+BILAN : 8/9 étapes réussies
+(code de sortie 1)
+
+$ vault-cli etat
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 635826790
+Solde du propriétaire : 987.20000823 TKAS (9 UTXO)
+Coffre : pas encore déployé
+
+```
