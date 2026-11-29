@@ -2025,3 +2025,14 @@ Solde du propriétaire : 976.24500823 TKAS (4 UTXO)
 Coffre : pas encore déployé
 
 ```
+
+## 2026-11-29 14:04 UTC
+
+```
+$ vault-cli etat
+Connecté au testnet-10 : wss://alpha-10.kaspa.stream/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 636253251
+Solde du propriétaire : 976.24500823 TKAS (4 UTXO)
+Coffre : pas encore déployé
+
+```
