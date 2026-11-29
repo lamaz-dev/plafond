@@ -37,10 +37,13 @@ Pour un coffre de `k` pièces, de capacité `C` (sompi) et de période `R` (unit
 | Preuve | démonstration écrite, lemmes, sabotages | borne par fenêtre glissante, k emplacements | `borne-de-perte-v0.9.md` |
 | Arithmétique et récurrence | solveur SMT (Z3) | délai dans `[0, 2^32)` ; équivalence exacte, au sompi près, entre la règle du script et celle de l'outil pour les coffres créés par l'outil (sinon le moteur refuse : R59) ; borne par pièce prouvée par récurrence sur les 7 transitions ; chaque règle retirée la casse | `preuve-machine-v0.9.2.md`, `tools/z3/` |
 | Bytecode | lecture opcode par opcode, exécution symbolique | les 26 `require` du cœur et les 10 du sas présents dans le bytecode, aucun manquant ; le compilateur n'ajoute que taille de signature et contrôle `[0, 2^32)` ; empreintes recalculées identiques à celles publiées | `coeur-bytecode-v0.9.2.md` |
-| Tests | vrai moteur `kaspa-txscript` 2.2.0 | 239 tests ; pour le cœur v0.9.2 : 105 attaques refusées, 41 sabotages détectés, fuzzing d'état | `borne-de-perte-v0.9.md` §9.8 |
+| Tests | vrai moteur `kaspa-txscript` 2.2.0 | 250 tests ; pour le cœur v0.9.2 : 105 attaques refusées, 41 sabotages détectés, fuzzing d'état | `borne-de-perte-v0.9.md` §9.8 |
 | Revues adverses | boîte noire (contrats nus), chasse sur le bytecode brut, relectures externes | aucun vol, aucun contournement | `cycles/`, `red-team/` |
 | Outil face au réseau | modèle de réorganisations, échecs apparents | achats non comptés deux fois ; un paiement qui semble échouer n'est jamais repayé avec une autre pièce (agent, relais x402) | `red-team/chaos-reseau-2026-11-29.md` |
 | Réseau réel | testnet-10, 28 et 29 nov. 2026 | création, versement d'un dépôt sans signature, paiement d'un agent connecté, dépassement refusé, retrait partiel, fermeture | `essai-testnet-2026-11-28-v0.9.2.md`, branche `testnet-journal` |
+| Console et passerelle | test d'intrusion, boîte blanche (site malveillant dans un autre onglet, autre programme de la machine, agent compromis, vendeur malveillant) | tenu : autre site, DNS rebinding, CORS, cadres, rejeu du ticket, injection dans la page, fuite de clés, falsification des adresses affichées ; corrigé : mandat à adresse de retour extérieure sans mot de passe (P2), arrêt du programme par une seule requête (P1, P1b, copie corrigée de `tiny_http`), reçu du vendeur dans le journal (P4), contrôles du cours (P6) ; 13 points mineurs notés | `red-team/intrusion-console-2026-11-29.md` |
+| Chaîne d'approvisionnement | `cargo deny` à chaque envoi, SBOM SPDX et attestations de provenance à chaque release, `./verify-proof.sh` (recompilation, empreintes, tests, Z3) | licences et sources contrôlées ; une alerte connue sur une dépendance du compilateur figé, sans chemin utilisé, documentée | `cli/deny.toml`, `THIRD-PARTY.md` |
+| Endurance | testnet-10, un passage par heure du 29 nov. au 6 déc. 2026 (paiements, coupure et reprise, dépôts, contrôle des bornes) | en cours | `testnet/README.md`, branche `testnet-journal` |
 
 ## 4. Hypothèses et limites assumées
 **Hypothèses.** Règles de lignée et de verrou relatif du consensus Kaspa telles que copiées dans les tests ;
@@ -58,6 +61,10 @@ compilateur figé ; coffre créé par l'outil (réglages bornés : `C × (R + 1)
    n'est pas vérifiée.
 5. **Outil.** Mémoire des demandes du routeur et de la passerelle perdue au redémarrage ; fermeture annulée
    par une réorganisation de plus de ~10 s non couverte.
+6. **Cours affiché.** Le cours vient d'une source extérieure, contrôlée (plausibilité, cohérence entre devises,
+   sauts) ; une première lecture fausse mais cohérente passe encore. La borne, elle, est en monnaie du réseau.
+7. **Poste du propriétaire.** Un programme malveillant qui lit les fichiers de l'utilisateur ou la mémoire
+   de la console n'est pas couvert ; le plan de réponse à incident est dans `INCIDENT-RESPONSE.md`.
 
 **À examiner en priorité par un auditeur.**
 - Le passage de 1 emplacement (prouvé par la machine) à `k` emplacements sous les règles KIP-20.
