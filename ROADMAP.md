@@ -55,7 +55,7 @@ open an issue, or report vulnerabilities privately as described in [SECURITY.md]
    spends (deposit airlock) and multi-coin lineages by mainnet nodes, behaviour across node upgrades.
    Caps kept tiny until the pilot has run long enough to compare the network with the local engine.
 7. **Mainnet deployment** after the pilot. Covenants are already live on Kaspa mainnet (Toccata, June 30, 2026); the gate is our own audit and pilot, not the network.
-7. **Covenant payer profile for Kaspa x402**: the vault pays the vendor directly (proposal to be discussed with
+8. **Covenant payer profile for Kaspa x402**: the vault pays the vendor directly (proposal to be discussed with
    the Kaspa x402 maintainers).
 
 ## After launch
