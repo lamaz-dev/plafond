@@ -1818,3 +1818,28 @@ Solde du propriétaire : 986.99500823 TKAS (6 UTXO)
 Coffre : pas encore déployé
 
 ```
+
+## 2026-11-29 02:23 UTC
+
+```
+$ vault-cli etat
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 635832562
+Solde du propriétaire : 986.99500823 TKAS (6 UTXO)
+Coffre : pas encore déployé
+
+$ python3 tests/essai-petits-depots.py (petits dépôts renvoyés, coffre ouvert puis fermé)
+[OK] session ouverte
+[OK] mandat créé, coffre ouvert : https://tn10.kaspa.stream/transactions/be4177041353181888677e71dbd6d0128c3577db8b23be066340186ad1e2eff4
+[ÉCHEC] adresse de dépôt affichée : {"adresse_proprietaire": "kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz", "adresse_retour_test": null, "agents": [{"achats": 0, "connexion": {"etat": "environnement"}, "depense_periode_sompi": null, "depots_a_verser": null, "echeance": null, "exposition_immediate_sompi": null, "id": "principal", "identifiant": "9fecfba642f66ee3e464c965668c4968de9d7a877bfe3c9b3cfe4a18363c3bb8", "nom": "Agent principal", "pire_24h_sompi": null, "regles": {"budget_garanti_par_periode_sompi": 400000000, "budget_sompi": 400000000, "capital_alloue_sompi": 500000000, "depot_initial_sompi": 5
+
+BILAN : 2/3 étapes réussies
+(code de sortie 1)
+
+$ vault-cli etat
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 635836695
+Solde du propriétaire : 976.92000823 TKAS (2 UTXO)
+Coffre : pas encore déployé
+
+```
