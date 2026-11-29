@@ -1,6 +1,5 @@
-# Connected agent pays on its own (29 Nov 2026): the console creates a mandate, prepares the connection kit,
-# the agent installs it, the console erases its copy of the agent key, then the agent pays 0.1 KAS from its vault,
-# a 2 KAS payment over the 1 KAS cap is refused by the network, and the vault is closed back to the treasury.
+# Connected agent pays on its own (29 Nov 2026, second run after the simulated-compromise fix): kit, install,
+# console erases the agent key, agent pays 0.1 KAS, a 2 KAS payment over the 1 KAS cap must be refused by the network, close.
 etat
 essai-connexion
 etat

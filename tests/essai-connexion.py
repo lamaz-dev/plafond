@@ -111,7 +111,7 @@ def main():
                 break
             print(f"  (essai {essai + 1}) {out.splitlines()[-1] if out else c}", flush=True)
             time.sleep(60)
-        etape("l'agent connecté paie seul (0,1 KAS)", paye, out.splitlines()[-1] if out else "")
+        etape("l'agent connecté paie seul (0,1 KAS)", paye, next((l for l in out.splitlines() if "accepté" in l), out[-200:]))
 
         # 2) Over the per-purchase cap (2 KAS > 1 KAS), local check off: the network must refuse.
         c, out = agent(["agent-payer", vendeur, "200000000", "--sans-verif"], dossier_agent)

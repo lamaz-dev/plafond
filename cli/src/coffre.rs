@@ -581,7 +581,8 @@ pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptP
     let sequence = forcer.then(|| (now.saturating_sub(piece.creation.unwrap_or(now))).min(u32::MAX as u64));
     // Agent compromis simulé : l'outil ne bride rien (capacité levée côté construction), la
     // transaction part telle quelle et c'est le script, exécuté par le réseau, qui tranche.
-    let permissif = Coeur { capacite: i64::MAX / coeur.periode.max(1), ..coeur.clone() };
+    // C × (R + 1) ≤ 2^63 − 1 (garde R59 de `Coeur::verifier`) : la plus grande capacité que l'outil accepte.
+    let permissif = Coeur { capacite: i64::MAX / (coeur.periode.max(1) + 1), ..coeur.clone() };
     let tx = tx_payer(if forcer { &permissif } else { &coeur }, &art, lignee, &piece, dest, montant, FEE, agent, sequence)?;
     let entree = UtxoEntry::new(piece.valeur, vault_spk(&art), piece.creation.unwrap_or(0), false, lignee);
     if let Some(m) = masse::masses(&tx, std::slice::from_ref(&entree)) {
