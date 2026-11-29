@@ -51,7 +51,10 @@ open an issue, or report vulnerabilities privately as described in [SECURITY.md]
 3. **External testers.** Run the demo on other machines and agents; fix what breaks. English messages in the demo script.
 4. **Faster console refresh** (it currently re-reads the chain for each older agent).
 5. **Human security audit** of the contracts before any mainnet use.
-6. **Mainnet deployment** after the audit. Covenants are already live on Kaspa mainnet (Toccata, June 30, 2026); the gate is our own audit, not the network.
+6. **Mainnet pilot with very small amounts**, after the audit: real fees and congestion, relay of keyless
+   spends (deposit airlock) and multi-coin lineages by mainnet nodes, behaviour across node upgrades.
+   Caps kept tiny until the pilot has run long enough to compare the network with the local engine.
+7. **Mainnet deployment** after the pilot. Covenants are already live on Kaspa mainnet (Toccata, June 30, 2026); the gate is our own audit and pilot, not the network.
 7. **Covenant payer profile for Kaspa x402**: the vault pays the vendor directly (proposal to be discussed with
    the Kaspa x402 maintainers).
 
