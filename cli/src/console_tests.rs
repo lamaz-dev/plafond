@@ -1184,3 +1184,65 @@ fn attribut_on(html: &str) -> Option<String> {
         (nom.len() > 2 && r[nom.len()..].starts_with('=')).then_some(nom)
     })
 }
+
+/// P22 : la page affichait le champ du code d'après `*-compte.json` (indicateur d'affichage, que tout
+/// programme de l'utilisateur peut modifier), alors que le serveur exige le code d'après le fichier de
+/// clé chiffré. En désaccord, la page cachait un champ exigé. Le serveur fait foi : son refus dit
+/// `code_requis`, l'état lu par la page suit le fichier de clé dès qu'un mot de passe est vérifié, et
+/// l'indicateur est remis d'accord ; la page montre le champ dès que le serveur l'exige.
+#[test]
+fn p22_le_fichier_de_cle_fait_foi_pour_la_double_authentification() {
+    let mdp = "le bon mot de passe";
+    let etat_lu = |base: &str| -> Value { ureq::get(&format!("{base}/api/securite")).set("X-Jeton", "jeton-de-test").call().ok().and_then(|r| r.into_string().ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null) };
+    for active in [true, false] {
+        let (base, serveur, fil, _, secret, ch) = console_avec_cle(if active { "p22a" } else { "p22b" }, active);
+        // indicateur d'affichage en désaccord avec le fichier de clé
+        ecrire_compte(&ch, &Compte { sauvegarde_faite: true, double_auth: !active }).unwrap();
+        let (statut, rep) = poster(&base, "/api/cle-chiffree", json!({ "mot_de_passe": mdp }));
+        let apres = etat_lu(&base);
+        let indicateur = lire_compte(Some(&ch)).double_auth;
+        let code = format!("{:06}", double_auth::code(&secret, double_auth::maintenant() / 30));
+        let (statut_code, _) = poster(&base, "/api/cle-chiffree", json!({ "mot_de_passe": mdp, "code": code }));
+        serveur.unblock();
+        fil.join().unwrap();
+        let _ = fs::remove_file(chemin_compte(&ch));
+        let _ = fs::remove_file(&ch);
+        if active {
+            assert_eq!((statut, rep["code_requis"].as_bool()), (403, Some(true)), "le refus doit dire qu'un code est exigé : {rep}");
+            assert_eq!(statut_code, 200);
+        } else {
+            assert_eq!(statut, 200, "sans double authentification, le mot de passe suffit : {rep}");
+        }
+        assert_eq!(apres["double_auth"].as_bool(), Some(active), "la page lit l'indicateur, pas le fichier de clé");
+        assert_eq!(indicateur, active, "indicateur d'affichage non remis d'accord");
+    }
+    // à la connexion aussi : un code exigé est signalé, et l'état du compte lu ensuite par la page le dit
+    let dossier = std::env::temp_dir().join(format!("plafond-p22-porte-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dossier);
+    fs::create_dir_all(&dossier).unwrap();
+    let fichiers = fichiers_compte(&dossier.to_string_lossy());
+    let mut c = cle::nouveau_coffret().unwrap();
+    let secret = vec![6u8; 20];
+    c.totp = Some(zeroize::Zeroizing::new(secret));
+    cle::ecrire(&fichiers.cle, &cle::chiffrer_coffret(&c, mdp).unwrap()).unwrap();
+    ecrire_compte(&fichiers.cle, &Compte { sauvegarde_faite: true, double_auth: false }).unwrap();
+    let serveur = std::sync::Arc::new(tiny_http::Server::http("127.0.0.1:0").unwrap());
+    let base = format!("http://127.0.0.1:{}", serveur.server_addr().to_ip().unwrap().port());
+    let (s2, f2) = (serveur.clone(), fichiers_compte(&dossier.to_string_lossy()));
+    let fil = std::thread::spawn(move || porte(&s2, &Session::fixe("jeton-de-test"), &f2).map(|_| ()).map_err(|e| e.to_string()));
+    let etat = || -> Value { serde_json::from_str(&ureq::get(&format!("{base}/api/compte/etat")).set("X-Jeton", "jeton-de-test").call().unwrap().into_string().unwrap()).unwrap() };
+    let avant = etat()["double_auth"].as_bool();
+    let (statut, rep) = poster(&base, "/api/compte/ouvrir", json!({ "mot_de_passe": mdp }));
+    let ensuite = etat()["double_auth"].as_bool();
+    serveur.unblock();
+    let _ = fil.join();
+    let _ = fs::remove_dir_all(&dossier);
+    assert_eq!(avant, Some(false), "état de départ du banc d'essai");
+    assert_eq!((statut, rep["code_requis"].as_bool()), (403, Some(true)), "{rep}");
+    assert_eq!(ensuite, Some(true), "après le mot de passe, l'état du compte doit dire que le code est exigé");
+    // la page montre le champ du code dès que le serveur l'exige, dans les trois fenêtres et à la connexion
+    for appel in ["codeExige(err,$(\"p-code-bloc\"),$(\"p-code\"),\"p-msg\")", "codeExige(e,$(\"e-code-l\"),$(\"e-code\"),\"e-msg\")", "codeExige(e,$(\"a-code-l\"),$(\"a-code\"),\"a-msg\")", "codeExige(e,blocCode,code,\"s-msg\")"] {
+        assert!(PAGE.contains(appel), "la page ne réagit pas au code exigé : {appel}");
+    }
+    assert_eq!(PAGE.matches("code_demande:\"").count(), 3, "texte traduit en fr, en et ja");
+}

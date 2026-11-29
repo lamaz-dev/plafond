@@ -1228,11 +1228,15 @@ struct Garde {
     /// passe vérifié est retenu le temps de les migrer, puis effacé.
     retenir_mdp: bool,
     mdp_verifie: Option<zeroize::Zeroizing<String>>,
+    /// P22 : double authentification réellement exigée, lue dans le fichier de clé chiffré au dernier
+    /// mot de passe vérifié (None : pas encore lue). C'est elle que la page reçoit, pas l'indicateur
+    /// d'affichage de `*-compte.json`.
+    double_auth_reelle: Option<bool>,
 }
 
 impl Garde {
     fn neuve() -> Self {
-        Garde { echecs: 0, verrou: None, dernier_pas: 0, echecs_code: 0, verrous_code: 0, retenir_mdp: false, mdp_verifie: None }
+        Garde { echecs: 0, verrou: None, dernier_pas: 0, echecs_code: 0, verrous_code: 0, retenir_mdp: false, mdp_verifie: None, double_auth_reelle: None }
     }
 
     fn ouvrir(&mut self, chemin_cle: Option<&str>, owner: &Keypair, v: &Value, exiger_code: bool) -> Result<(Keypair, Option<cle::Coffret>), Rep> {
@@ -1252,6 +1256,15 @@ impl Garde {
         let Some((k, coffret)) = ouvert else {
             return Err(self.echec("mot de passe incorrect"));
         };
+        // P22 : le fichier de clé fait foi. L'indicateur d'affichage est remis d'accord avec lui, pour
+        // que la page montre le champ du code quand, et seulement quand, le serveur l'exige.
+        let reelle = coffret.as_ref().is_some_and(|c| c.totp.is_some());
+        self.double_auth_reelle = Some(reelle);
+        let mut indicateurs = lire_compte(Some(chemin));
+        if indicateurs.double_auth != reelle {
+            indicateurs.double_auth = reelle;
+            let _ = ecrire_compte(chemin, &indicateurs);
+        }
         if exiger_code {
             if let Some(secret) = coffret.as_ref().and_then(|c| c.totp.as_ref()) {
                 match double_auth::verifier(secret, v["code"].as_str().unwrap_or(""), double_auth::maintenant(), self.dernier_pas) {
@@ -1263,7 +1276,7 @@ impl Garde {
                     None => {
                         self.echecs = 0; // le mot de passe, lui, était bon
                         self.echec_secret("code de double authentification incorrect ou expiré");
-                        return Err(json_rep(403, json!({ "erreur": "code de double authentification incorrect ou expiré" })));
+                        return Err(json_rep(403, json!({ "erreur": "code de double authentification incorrect ou expiré", "code_requis": true })));
                     }
                 }
             }
@@ -1445,7 +1458,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                     json_rep(200, json!({
                         "agents": vus, "solde_proprietaire_sompi": solde, "adresse_proprietaire": address(&owner).to_string(), "adresse_retour_test": RETOUR_TEST.lock().unwrap_or_else(|e| e.into_inner()).clone(),
                         "risque": crate::risque::rapport(&couloirs, &[], instant, crate::JOUR_DAA), "cours": c, "tarif_reference_sompi": tarif_reference(),
-                        "compte": { "mode": if cle_ch.is_some() { "fichier_chiffre" } else { "cles_de_test" }, "essai": est_essai(), "sauvegarde_faite": compte.sauvegarde_faite, "double_auth": compte.double_auth },
+                        "compte": { "mode": if cle_ch.is_some() { "fichier_chiffre" } else { "cles_de_test" }, "essai": est_essai(), "sauvegarde_faite": compte.sauvegarde_faite, "double_auth": garde.double_auth_reelle.unwrap_or(compte.double_auth) },
                     }))
                 }
                 // ---- Acheter, revendre, envoyer (src/financement.rs). Des liens vers des plateformes
@@ -1998,7 +2011,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                         Some(Err(e)) => json!({ "mode": "erreur", "detail": e.to_string() }),
                         None => json!({ "mode": "cles_de_test" }),
                     };
-                    json_rep(200, json!({ "adresse": adresse, "qr": qr(&adresse), "chiffrement": chiffrement, "essai": est_essai(), "sauvegarde_faite": compte.sauvegarde_faite, "double_auth": compte.double_auth, "chemin_derivation": cle::CHEMIN_DERIVATION, "reseau": "testnet-10" }))
+                    json_rep(200, json!({ "adresse": adresse, "qr": qr(&adresse), "chiffrement": chiffrement, "essai": est_essai(), "sauvegarde_faite": compte.sauvegarde_faite, "double_auth": garde.double_auth_reelle.unwrap_or(compte.double_auth), "chemin_derivation": cle::CHEMIN_DERIVATION, "reseau": "testnet-10" }))
                 }
                 ("POST", "/api/compte/proteger") => {
                     let mdp = zeroize::Zeroizing::new(v["mot_de_passe"].as_str().unwrap_or("").to_string());
@@ -2101,6 +2114,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                                     let mut compte = lire_compte(cle_ch);
                                     compte.double_auth = true;
                                     let _ = ecrire_compte(ch, &compte);
+                                    garde.double_auth_reelle = Some(true);
                                     journal(json!({ "double_auth": "activée" }));
                                     json_rep(200, json!({ "ok": true }))
                                 }
