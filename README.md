@@ -66,6 +66,22 @@ An agent pays for its services on its own (HTTP 402 / x402), but it cannot excee
 owner: the limit is enforced by a covenant, so the network rejects an overspend even if the agent's keys
 and software are compromised.
 
+How money moves (core v0.9.2 and deposit airlock v0.2.1):
+
+```mermaid
+flowchart LR
+    T["Owner treasury"] -->|"create: k coins (1 to 4), one KIP-20 lineage"| V["Vault<br/>coeur.sil"]
+    A["Agent key"] -.->|signs| V
+    V -->|"pay: at most C per spend,<br/>wait ceil(s × R / C) blocks"| P["Vendor"]
+    D["Anyone<br/>(card service, custodian, wallet)"] -->|deposit| S["Deposit airlock<br/>sas.sil"]
+    S -->|"keyless pour, only into the vault's lineage"| V
+    V -->|"owner: freeze or partial withdrawal"| R["Return address<br/>(chosen at creation)"]
+    S -->|"owner: send a deposit back"| R
+```
+
+Worst case over any window of `D` blocks: `k × (C + C·D/R)`, plus at most `C` per coin once if a coin is
+frozen, even if the agent key and the owner key are both stolen.
+
 The repository contains the vault contract, payment modes and a demo tool:
 
 - [`contracts/coeur.sil`](contracts/coeur.sil) (core v0.9.2, current, 550 bytes): to spend `s`, a vault coin
@@ -80,7 +96,7 @@ The repository contains the vault contract, payment modes and a demo tool:
 - [`contracts/sas.sil`](contracts/sas.sil) (deposit airlock v0.2.1, 264 bytes): a keyless deposit address
   that can only pour into its own vault lineage or go back to the return address
   ([verification](spec/verification-sas.md)).
-- [`contracts/archive/`](contracts/archive/): previous cores (v0.6 to v0.9.1), kept for reference.
+- [`contracts/README.md`](contracts/README.md): which contract is which. [`contracts/archive/`](contracts/archive/): previous versions, kept for reference.
 - [`contracts/agent_budget.sil`](contracts/agent_budget.sil) (AgentBudget v0.5.1, previous core): kept so
   existing vaults can be frozen.
 - [`contracts/delivery_escrow.sil`](contracts/delivery_escrow.sil) (DeliveryEscrow v0.3): pay on delivery.
@@ -143,9 +159,12 @@ The CLI prints its messages in French.
 
 ## Documentation
 
+- [spec/README.md](spec/README.md): index of current specs (start here); [spec/audit-summary.md](spec/audit-summary.md): one-page security summary.
+- [spec/descriptor-v0.9.2.md](spec/descriptor-v0.9.2.md): for wallets, explorers and indexers (recognising a vault, building each spend).
+- [INCIDENT-RESPONSE.md](INCIDENT-RESPONSE.md), [THIRD-PARTY.md](THIRD-PARTY.md): incident response plan, third-party components.
 - [spec/threat-model.md](spec/threat-model.md): risks, mitigations and the tests covering them.
 - [spec/invariants.md](spec/invariants.md): invariants and the property-based tests.
-- [contracts/ardoise.sil](contracts/ardoise.sil): the tab (prototype): repeated micropayments to one vendor, signed off-chain by the agent and settled in a single transaction; contract and tests done, tool commands to come.
+- [contracts/ardoise.sil](contracts/ardoise.sil): the tab (prototype): repeated micropayments to one vendor, signed off-chain by the agent and settled in a single transaction; contract and tests done; tool commands `ardoise-ouvrir`, `ardoise-bon`, `ardoise-clore`, `ardoise-rembourser` (testnet).
 - [spec/moteur-de-risque.md](spec/moteur-de-risque.md): the risk engine (in French): maximum loss now, over 24 h, per agent and per vendor, and what the guarantee does not cover.
 - [spec/pre-audit.md](spec/pre-audit.md): scope, transaction layouts, consensus assumptions, open questions.
 - [BUG-BOUNTY.md](BUG-BOUNTY.md): rules for the planned bounty.
@@ -164,10 +183,11 @@ ideas and does not claim to be first.
 - **k402 / kx402** (Kali123411): x402-style payments on Kaspa.
 - **Warda**: spending controls for agents.
 
-What Plafond adds: a loss bound proven in [spec/borne-de-perte.md](spec/borne-de-perte.md) and checked
-against the real script engine, the budget enforced by the covenant itself (a compromised agent
-and a dishonest merchant together cannot exceed it), a survival floor computed from KIP-9 mass (below it, the owner sweeps the lane), and every
-source, test and fingerprint public. Corrections and comparisons are welcome in an issue.
+Plafond's focus: a worst case fixed when the vault is created and enforced by the covenant itself (a
+compromised agent and a dishonest merchant together cannot exceed it), with a written proof
+([spec/borne-de-perte-v0.9.md](spec/borne-de-perte-v0.9.md)), a machine-checked part
+([spec/preuve-machine-v0.9.2.md](spec/preuve-machine-v0.9.2.md)), tests against the real script engine,
+and every source, test and fingerprint public. Corrections are welcome in an issue.
 
 ## License
 

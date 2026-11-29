@@ -35,105 +35,142 @@ Les budgets, coffres et modes de paiement sont les moyens ; le pire scénario ga
 
 *[English](README.md) · Français*
 
+
 ## Essayer en 3 étapes (réseau de test, sans installation)
 
-1. **Téléchargez** le fichier pour votre système dans la [dernière version](https://github.com/lamaz-dev/plafond/releases) et décompressez-le.
+1. **Téléchargez** le fichier de votre système depuis la [dernière version](https://github.com/lamaz-dev/plafond/releases) et décompressez-le.
 2. **Lancez** `Plafond.bat` (Windows) ou `./plafond` (Linux, macOS) : la console s'ouvre dans votre navigateur, avec un compte d'essai et deux adresses.
-3. **Obtenez des jetons de test gratuits** sur le [robinet du testnet-10](https://faucet-tn10.kaspanet.io/) pour l'adresse de trésorerie, puis *Créer un mandat* et *Tester l'agent* : un paiement au-delà du plafond est refusé par le réseau.
+3. **Obtenez des pièces de test gratuites** sur le [faucet testnet-10](https://faucet-tn10.kaspanet.io/) pour l'adresse de trésorerie, puis *Créer un mandat* et *Tester l'agent* : un paiement au-delà du plafond est refusé par le réseau.
 
-En ligne de commande, ou pour compiler vous-même : voir [DEMO.fr.md](DEMO.fr.md).
+Vous préférez la ligne de commande ou compiler vous-même ? Voir [Compiler et tester](#compiler-et-tester) et [DEMO.fr.md](DEMO.fr.md).
 
-> ⚠️ **Prototype non audité, testnet-10 uniquement.** Ne déposez jamais de vrais KAS (mainnet) dans ces
-> contrats. Le code est en revue publique avant audit : voir [`SECURITY.md`](SECURITY.md) pour signaler une
-> faille en privé et [`BUG-BOUNTY.md`](BUG-BOUNTY.md) pour les règles.
-
-**Statut**
+**État**
 
 - ✅ testnet-10
-- ✅ **règle sans mémoire depuis le cœur v0.7 (archivé)** : 289 octets, 5 paramètres, une seule règle pour l'agent (attendre en proportion de ce qu'on dépense), imposée par le verrou relatif du réseau ([contrat](contracts/archive/coeur-v0.7.sil))
-- ✅ **coffre à lignée avec sas de rechargement sans clé** (ce que l'outil crée maintenant ; essayé sur testnet-10, voir le [compte rendu](spec/essai-testnet-2026-11-28-v0.9.2.md)) : cœur v0.9.2 (550 octets) et une adresse de sas de 264 octets. Le coffre est une lignée de pièces (KIP-20) dont le nombre est fixé à la création et ne peut plus jamais augmenter : le plafond tient pour le coffre entier, sur toute fenêtre, même sous attaque active ; l'argent envoyé au sas ne peut que regonfler une pièce de cette lignée ou revenir à l'adresse de retour, et une pièce de poussière envoyée à l'adresse du coffre ne peut ni recevoir un dépôt ni être dépensée par l'agent. La v0.9.2 ajoute le retrait partiel : le propriétaire reprend une partie d'une pièce vers l'adresse de retour sans fermer le coffre, et les frais de ce retrait sont comptés au rythme du contrat, comme un paiement de l'agent : une clé de propriétaire volée ne peut pas brûler le coffre en frais ; et tout ce qui part à l'adresse de retour est une pièce ordinaire, sans aucun identifiant de lignée ([cœur v0.9.2](contracts/coeur.sil), [sas v0.2.1](contracts/sas.sil), [preuve](spec/borne-de-perte-v0.9.md), notes Red Team : [lignée](spec/red-team/lignee-2026-11-27.md), [retrait partiel](spec/red-team/retrait-2026-11-27.md), [v0.9.2](spec/red-team/coeur-v0.9.2-2026-11-28.md) ; [cœur v0.9](contracts/archive/coeur-v0.9.sil), [v0.9.1](contracts/archive/coeur-v0.9.1.sil) et [sas v0.2](contracts/archive/sas-v0.2.sil) archivés à l'identique ; étape précédente, sans lignée : [cœur v0.8](contracts/archive/coeur-v0.8.sil), [note](spec/red-team/sas-2026-11-27.md))
-- ✅ **adresse de retour** : même avec la clé du propriétaire, l'argent d'un coffre ne peut revenir qu'au coffre ou à l'adresse de retour choisie à la création (par défaut la trésorerie ; au choix un Ledger, une multisignature ou un conservateur), sauf au plus `C` par pièce, une fois, au gel : la marge de frais du gel peut partir chez un tiers au lieu des mineurs ([F4](spec/red-team/coeur-v0.9.2-2026-11-28.md))
-- ✅ **borne de perte** : un coffre créé avec `k` pièces (1 à 4) perd au plus `k × (C + C·D/R)` sur toute fenêtre de `D` unités DAA (plus au plus `C` par pièce, une fois, si une pièce est gelée), et environ `k × C·t/R` depuis sa création, plafonné à son capital, quoi que fasse l'agent ; l'étape par pièce est aussi vérifiée par récurrence avec un solveur SMT ([rapport](spec/preuve-machine-v0.9.2.md)) ; démontrée sur papier et vérifiée par tests contre le vrai moteur de Kaspa ([preuve v0.9](spec/borne-de-perte-v0.9.md)). Exacte en KAS et en blocs du réseau : en euros elle suit le cours du KAS, et le rythme s'accélère si le réseau produit plus de blocs par seconde ([modèle de menace R6](spec/threat-model.md))
-- 🧪 ardoise (prototype) : micropaiements répétés chez un vendeur, signés hors chaîne par l'agent et réglés en une seule transaction ; contrat de 35 lignes et tests contre le vrai moteur, commandes de l'outil à venir ([contrat](contracts/ardoise.sil))
-- ✅ moteur de risque : perte maximale immédiate, sur 24 h, par agent et par vendeur, avec ce que la garantie ne couvre pas ([spécification](spec/moteur-de-risque.md)), affiché dans la console et vérifié par test contre le vrai moteur de Kaspa
+- ✅ **règle sans mémoire depuis le cœur v0.7 (archivé)** : 289 octets, 5 paramètres, une seule règle pour l'agent (attendre en proportion de ce qu'il dépense), imposée par le verrou relatif du réseau ([contrat](contracts/archive/coeur-v0.7.sil))
+- ✅ **coffre à lignée avec sas de recharge sans clé** (ce que l'outil crée aujourd'hui ; essayé sur testnet-10, voir le [rapport](spec/essai-testnet-2026-11-28-v0.9.2.md)) : cœur v0.9.2 (550 octets) et une adresse de dépôt (sas) de 264 octets. Le coffre est une lignée KIP-20 de pièces dont le nombre est fixé à la création et ne peut jamais grandir : le plafond tient pour tout le coffre, sur toute fenêtre, même sous attaque. L'argent envoyé au sas ne peut que regonfler une pièce de cette lignée ou revenir à l'adresse de retour ; une pièce de poussière envoyée à l'adresse du coffre ne peut ni recevoir de dépôt, ni être dépensée par l'agent. La v0.9.2 ajoute le retrait partiel : le propriétaire reprend une partie d'une pièce vers l'adresse de retour sans fermer le coffre, avec des frais limités au rythme d'un paiement d'agent (une clé de propriétaire volée ne peut pas vider le coffre en frais) ; et tout ce qui part vers l'adresse de retour est une pièce ordinaire, sans aucun identifiant de covenant ([cœur v0.9.2](contracts/coeur.sil), [sas v0.2.1](contracts/sas.sil), [preuve](spec/borne-de-perte-v0.9.md), notes red team : [lignée](spec/red-team/lignee-2026-11-27.md), [retrait partiel](spec/red-team/retrait-2026-11-27.md), [v0.9.2](spec/red-team/coeur-v0.9.2-2026-11-28.md))
+- ✅ **adresse de retour** : même avec la clé du propriétaire, l'argent du coffre ne peut aller qu'au coffre ou à l'adresse de retour choisie à la création (par défaut la trésorerie du propriétaire ; au choix un Ledger, un multisig ou un conservateur), sauf au plus `C` par pièce, une fois, lors d'un gel : la marge de frais du gel peut partir chez un tiers au lieu des mineurs ([F4](spec/red-team/coeur-v0.9.2-2026-11-28.md))
+- ✅ **borne de perte** : un coffre créé avec `k` pièces (1 à 4) perd au plus `k × (C + C·D/R)` sur toute fenêtre de `D` unités DAA (plus au plus `C` par pièce, une fois, si une pièce est gelée), et environ `k × C·t/R` depuis sa création, dans la limite de son capital, quoi que fasse l'agent ; l'étape par pièce est aussi vérifiée par la machine, par récurrence avec un solveur SMT ([rapport](spec/preuve-machine-v0.9.2.md)) ; démontrée sur papier et vérifiée par des tests contre le vrai moteur de script Kaspa ([preuve v0.9](spec/borne-de-perte-v0.9.md)). Exacte en KAS et en blocs du réseau : en euros, elle suit le cours du KAS, et le rythme accélère si le réseau produit plus de blocs par seconde ([modèle de menace R6](spec/threat-model.md))
+- ✅ **synthèse de sécurité d'une page pour les relecteurs** : [spec/synthese-audit.md](spec/synthese-audit.md)
 - ✅ reproductible en une commande : `./verify-proof.sh`
-- ✅ CI automatique à chaque envoi, campagne longue de fuzzing chaque semaine
-- ✅ **passerelle d'entreprise** : un point d'entrée pour plusieurs agents, jamais la clé du propriétaire, clés d'API stockées en empreinte, arrêt d'urgence persistant, journal d'audit chaîné ([GATEWAY.fr.md](GATEWAY.fr.md))
-- ⚠️ pas encore relu de façon indépendante, non audité
-- ⚠️ aucun déploiement mainnet : ne pas utiliser avec des fonds réels
+- ✅ tests automatiques à chaque envoi, longue campagne de fuzzing chaque semaine
+- ✅ **passerelle d'entreprise** : un seul point d'entrée pour plusieurs agents, sans clé de propriétaire, clés d'API stockées en empreinte, arrêt d'urgence persistant, journal d'audit chaîné ([GATEWAY.fr.md](GATEWAY.fr.md))
+- ⚠️ pas encore relu de façon indépendante, pas audité
+- ⚠️ aucun déploiement sur le réseau principal ; ne pas utiliser avec de vrais fonds
 
-Historique : jusqu'à la v0.5.1, le coffre était un seau à jetons avec état et lignée KIP-20 ([preuve v0.5.1](spec/borne-de-perte.md)) ; il reste gelable par l'outil. Avis de sécurité : [faille de la limite par période en v0.4, corrigée en v0.5](spec/advisories/2026-11-20-v0.4-temps-mis-de-cote.md) · [constats de la première relecture indépendante, corrigés en v0.5.1](spec/advisories/2026-11-20-v0.5-relecture-independante.md).
->
-> ⚠️ **Unaudited prototype, testnet-10 only.** Never deposit real (mainnet) KAS into these contracts.
-> Public review before audit: report vulnerabilities privately as described in [`SECURITY.md`](SECURITY.md).
+Historique : jusqu'à la v0.5.1, le coffre était un seau à jetons avec état et lignée KIP-20 ([preuve v0.5.1](spec/borne-de-perte.md)) ; l'outil sait toujours geler ces coffres. Avis de sécurité : [faille de rythme v0.4, corrigée en v0.5](spec/advisories/2026-11-20-v0.4-temps-mis-de-cote.md) · [constats de la première relecture indépendante, corrigés en v0.5.1](spec/advisories/2026-11-20-v0.5-relecture-independante.md).
+Signalez les failles en privé, comme indiqué dans [SECURITY.md](SECURITY.md).
 
-Coffre de dépenses pour agents IA sur Kaspa : l'agent paie seul ses services, mais ne peut
-jamais dépasser le budget fixé par son propriétaire. La limite est imposée par le réseau
-Kaspa (covenant SilverScript), pas par un logiciel.
+## Vue d'ensemble
 
-## Architecture
+Un agent paie seul ses services (HTTP 402 / x402), mais il ne peut pas dépasser le budget fixé par son
+propriétaire : la limite est imposée par un covenant, donc le réseau refuse un dépassement même si les clés
+et le logiciel de l'agent sont compromis.
 
+Comment l'argent circule (cœur v0.9.2 et sas v0.2.1) :
+
+```mermaid
+flowchart LR
+    T["Trésorerie du propriétaire"] -->|"création : k pièces (1 à 4), une lignée KIP-20"| V["Coffre<br/>coeur.sil"]
+    A["Clé de l'agent"] -.->|signe| V
+    V -->|"paiement : au plus C par dépense,<br/>attente ceil(s × R / C) blocs"| P["Vendeur"]
+    D["N'importe qui<br/>(service d'achat par carte, conservateur, portefeuille)"] -->|dépôt| S["Sas de dépôt<br/>sas.sil"]
+    S -->|"versement sans clé, uniquement dans la lignée du coffre"| V
+    V -->|"propriétaire : gel ou retrait partiel"| R["Adresse de retour<br/>(choisie à la création)"]
+    S -->|"propriétaire : renvoi d'un dépôt"| R
 ```
-contracts/   coeur.sil (v0.9.2, le cœur en vigueur), sas.sil (v0.2.1, adresse de dépôt sans clé), archive/ (anciens cœurs), DeliveryEscrow (paiement à la livraison), Ardoise ; ancien AgentBudget v0.5.1
-tests/       tests des contrats dans le moteur de script de Kaspa, essais testnet automatisés ; l'outil a plus de 230 tests, dont le fuzzing de la borne
-cli/         outil en ligne de commande : déployer, payer, récupérer, démo x402 sur le testnet-10
-spec/        spécification du profil x402 « covenant-budget » (paiement direct depuis le coffre)
-testnet/     commandes à exécuter (commande.txt) ; journal et état des coffres d'essai sur la branche testnet-journal
-.github/     exécution automatique sur le testnet via GitHub Actions
+
+Pire cas sur toute fenêtre de `D` blocs : `k × (C + C·D/R)`, plus au plus `C` par pièce, une fois, si une
+pièce est gelée, même si la clé de l'agent et celle du propriétaire sont toutes deux volées.
+
+Le dépôt contient le contrat du coffre, des modes de paiement et un outil de démonstration :
+
+- [`contracts/coeur.sil`](contracts/coeur.sil) (cœur v0.9.2, actuel, 550 octets) : pour dépenser `s`, une pièce
+  du coffre doit avoir au moins `ceil(s × R / C)` unités DAA d'ancienneté, ce que le réseau vérifie lui-même
+  (verrou relatif). Pas de compteur, pas d'heure fournie par l'agent. Le coffre est une **lignée KIP-20** de
+  `k` pièces (1 à 4) fixée à la création : **le coffre s'identifie par son adresse et sa lignée, jamais par
+  l'adresse seule** (d'autres pièces peuvent se trouver à la même adresse sans en faire partie). Paramètres :
+  propriétaire, agent, capacité `C` (plafond par achat), période `R`, adresse de retour. Agent : un
+  bénéficiaire par dépense, une seule entrée. Propriétaire : recharge, retrait partiel (frais au rythme du
+  contrat) ou gel, uniquement vers le coffre ou l'adresse de retour (gel : au plus `C` par pièce, une fois,
+  peut partir ailleurs, [F4](spec/red-team/coeur-v0.9.2-2026-11-28.md)). Borne de perte : `k × (C + C·D/R)`
+  sur toute fenêtre `D` ([preuve](spec/borne-de-perte-v0.9.md)).
+- [`contracts/sas.sil`](contracts/sas.sil) (sas de dépôt v0.2.1, 264 octets) : une adresse de dépôt sans clé
+  qui ne peut verser que dans la lignée de son coffre ou revenir à l'adresse de retour
+  ([vérification](spec/verification-sas.md)).
+- [`contracts/README.md`](contracts/README.md) : quel contrat sert à quoi. [`contracts/archive/`](contracts/archive/) : versions précédentes, gardées pour référence.
+- [`contracts/agent_budget.sil`](contracts/agent_budget.sil) (AgentBudget v0.5.1, ancien cœur) : gardé pour
+  pouvoir geler les coffres existants.
+- [`contracts/delivery_escrow.sil`](contracts/delivery_escrow.sil) (DeliveryEscrow v0.3) : paiement à la
+  livraison. Le vendeur réclame avec la signature Schnorr d'un vérificateur sur
+  `blake2b(requestHash ‖ resultHash ‖ outpoint du séquestre)`, donc une preuve paie un seul séquestre ; sans
+  elle, n'importe qui peut rembourser le propriétaire après un délai relatif.
+- [`cli/`](cli/) : déployer, payer, séquestre et un vendeur x402 de démonstration sur testnet-10.
+
+Le profil de paiement x402 utilisé par le vendeur est spécifié dans
+[`spec/kaspa-covenant-budget-v0.md`](spec/kaspa-covenant-budget-v0.md) (brouillon).
+
+## Compiler et tester
+
+La chaîne d'outils est figée dans `cli/rust-toolchain.toml`.
+
+```bash
+cd cli
+cargo test --release --locked
 ```
 
-## Le coffre : cœur v0.9.2 (non audité)
+Cela lance les tests de l'outil, dont des tests de propriétés avec état (proptest) qui exécutent chaque
+transaction avec `kaspa-txscript` et comparent le résultat à un modèle de référence. Pour une campagne plus longue :
 
-Une seule règle pour l'agent : pour dépenser une somme, la pièce du coffre doit avoir attendu un temps
-proportionnel à cette somme depuis sa création. C'est le réseau Kaspa qui vérifie ce délai (verrou
-relatif) : il n'y a ni compteur, ni date fournie par l'agent.
+```bash
+FUZZ_CASES=5000 cargo test --release --locked coeur::
+```
 
-- **Paramètres** : propriétaire, agent, capacité `C` (le plafond par achat, frais compris), période `R`
-  (le temps pour regagner toute la capacité), adresse de retour.
-- **Le coffre est une lignée KIP-20** de `k` pièces (1 à 4), fixée à la création : **il s'identifie par
-  son adresse ET sa lignée**, jamais par l'adresse seule (d'autres pièces peuvent se trouver à la même
-  adresse sans en faire partie).
-- **Borne** : au plus `k × (C + C·D/R)` sur toute fenêtre `D`, plafonnée au capital
-  ([preuve](spec/borne-de-perte-v0.9.md)). Exacte en KAS et en blocs du réseau.
-- **Propriétaire** : rechargement, retrait partiel (frais au rythme du contrat) ou gel, seulement vers le
-  coffre ou l'adresse de retour (au gel, au plus `C` par pièce, une fois, peut partir ailleurs :
-  [F4](spec/red-team/coeur-v0.9.2-2026-11-28.md)).
-- **Adresse de dépôt sans clé** (sas v0.2.1) : un dépôt ne peut que rejoindre la lignée de son coffre ou
-  revenir à l'adresse de retour ([vérification](spec/verification-sas.md)).
-- Anciens cœurs (v0.6 à v0.9.1) : `contracts/archive/`.
+Les tests des contrats tournent avec le compilateur SilverScript figé :
 
-Modèle de menace : `spec/threat-model.md`. Prime aux bugs : `BUG-BOUNTY.md`.
+```bash
+git clone https://github.com/kaspanet/silverscript /tmp/silverscript
+git -C /tmp/silverscript checkout 7eb04634bfbae5350c1808efc7e34c4efa7f93af
+cp tests/*.rs contracts/*.sil /tmp/silverscript/silverscript-lang/tests/
+cd /tmp/silverscript
+cargo test --release -p silverscript-lang --test coeur_tests --test agent_budget_tests --test delivery_escrow_tests --test ardoise_tests
+```
 
-## Le séquestre DeliveryEscrow (v0.3, prototype)
+## Bytecode reproductible
 
-Paiement à la livraison : le vendeur n'est payé que contre une preuve de livraison signée par
-un vérificateur pour cette commande et ce séquestre précis ; sans preuve dans le délai, l'argent revient au
-propriétaire. Ni l'un ni l'autre ne peut détourner les fonds ni gonfler les frais.
+```bash
+cd cli
+cargo build --release --locked
+./target/release/vault-cli empreintes | diff - ../contracts/EMPREINTES.txt
+```
 
-## Profil x402 « covenant-budget »
-
-Un agent paie un service x402 directement depuis son coffre. Le vendeur vérifie que le
-coffre est authentique (recompilation du script à partir de ses quatre paramètres), qu'il est solvable (âge de la pièce lisible sur la
-chaîne) et que la clé agent du coffre a autorisé cette requête, avant toute diffusion.
-Le vendeur vérifie aussi que l'âge de la pièce couvre la dépense. Démo : commande `demo-x402` (voir `testnet/journal.md`). Spécification : `spec/kaspa-covenant-budget-v0.md`.
-
-## Lancer les tests
-
-Voir la section « Build & Test » du [README anglais](README.md#build--test) : tests de l'outil (dont fuzzing d'état), empreintes du bytecode, tests des contrats sur SilverScript figé.
+La CI fait cette vérification à chaque envoi.
 
 ## Testnet-10
 
-Écrire les commandes dans `testnet/commande.txt` (`adresses`, `etat`, `deployer`,
-`payer <sompi>`, `recuperer`) et pousser : GitHub Actions les exécute et écrit le
-résultat dans `testnet/journal.md`. Les clés de test sont dérivées du secret
-`VAULT_PHRASE` du dépôt.
+Les commandes sont lancées par GitHub Actions depuis [`testnet/commande.txt`](testnet/commande.txt) et
+consignées dans [`testnet/journal.md`](https://github.com/lamaz-dev/plafond/blob/testnet-journal/testnet/journal.md). On y trouve notamment :
 
-## Sécurité
+- des paiements au-delà du plafond par paiement ([L83](https://github.com/lamaz-dev/plafond/blob/testnet-journal/testnet/journal.md#L83)) et au-delà du budget restant
+  ([L104](https://github.com/lamaz-dev/plafond/blob/testnet-journal/testnet/journal.md#L104)), refusés par la vérification du script ;
+- une fausse preuve de livraison refusée ([L292](https://github.com/lamaz-dev/plafond/blob/testnet-journal/testnet/journal.md#L292)), un remboursement anticipé refusé par le
+  verrou de séquence ([L312](https://github.com/lamaz-dev/plafond/blob/testnet-journal/testnet/journal.md#L312)) puis accepté après le délai ;
+- un paiement de 0,01 TKAS refusé avec une masse de stockage de 1 000 055 grammes, l'unité de masse de Kaspa ([L337](https://github.com/lamaz-dev/plafond/blob/testnet-journal/testnet/journal.md#L337)),
+  la valeur calculée par `cli/src/masse.rs`. Le plus petit paiement depuis un coffre est d'environ 0,02 KAS.
 
-- Aucune clé, phrase secrète ou URL privée dans le dépôt : uniquement dans les secrets GitHub
-  ou des fichiers `.env` ignorés.
-- Clés dédiées à la démo, jamais réutilisées ailleurs.
-- SilverScript n'a pas encore de version auditée : ne pas utiliser avec de vrais fonds.
+L'outil affiche ses messages en français.
+
+## Documentation
+
+- [spec/README.md](spec/README.md) : index des spécifications actuelles (commencer ici) ; [spec/synthese-audit.md](spec/synthese-audit.md) : synthèse de sécurité d'une page.
+- [spec/descriptor-v0.9.2.md](spec/descriptor-v0.9.2.md) : pour les portefeuilles, explorateurs et indexeurs (reconnaître un coffre, construire chaque dépense ; en anglais).
+- [INCIDENT-RESPONSE.md](INCIDENT-RESPONSE.md), [THIRD-PARTY.md](THIRD-PARTY.md) : plan de réponse à incident, composants tiers.
+- [spec/threat-model.md](spec/threat-model.md) : risques, parades et tests qui les couvrent.
+- [spec/invariants.md](spec/invariants.md) : invariants et tests de propriétés.
+- [contracts/ardoise.sil](contracts/ardoise.sil) : l'ardoise (prototype) : micropaiements répétés à un même vendeur, signés hors chaîne par l'agent et réglés en une seule transaction ; contrat et tests faits ; commandes `ardoise-ouvrir`, `ardoise-bon`, `ardoise-clore`, `ardoise-rembourser` (testnet).
+- [spec/moteur-de-risque.md](spec/moteur-de-risque.md) : le moteur de risque : perte maximale maintenant, sur 24 h, par agent et par vendeur, et ce que la garantie ne couvre pas.
+- [spec/pre-audit.md](spec/pre-audit.md) : périmètre, formes de transaction, hypothèses de consensus, questions ouvertes.
+- [BUG-BOUNTY.md](BUG-BOUNTY.md) : règles de la prime aux bugs prévue.
 
 ## Travaux voisins
 
@@ -149,12 +186,12 @@ s'appuie sur leurs idées et ne prétend pas être le premier.
 - **k402 / kx402** (Kali123411) : paiements de style x402 sur Kaspa.
 - **Warda** : contrôle des dépenses d'agents.
 
-Ce que Plafond apporte : une borne de perte démontrée ([spec/borne-de-perte.md](spec/borne-de-perte.md))
-et vérifiée contre le vrai moteur de script, un budget imposé par le covenant lui-même (agent
-compromis et vendeur malhonnête réunis ne peuvent pas le dépasser), un plancher de survie calculé sur la masse KIP-9 (en dessous, le propriétaire balaie le couloir),
-et toutes les sources, tests et empreintes publics. Corrections et comparaisons
-bienvenues dans une issue.
+Ce sur quoi Plafond se concentre : un pire cas fixé à la création du coffre et imposé par le covenant
+lui-même (agent compromis et vendeur malhonnête réunis ne peuvent pas le dépasser), avec une preuve écrite
+([spec/borne-de-perte-v0.9.md](spec/borne-de-perte-v0.9.md)), une partie vérifiée par la machine
+([spec/preuve-machine-v0.9.2.md](spec/preuve-machine-v0.9.2.md)), des tests contre le vrai moteur de script,
+et toutes les sources, tests et empreintes publics. Corrections bienvenues dans une issue.
 
 ## Licence
 
-Le cœur ouvert (contrats SilverScript, spécifications `spec/`, outil de démonstration `cli/`) est publié sous licence ISC, la même que rusty-kaspa et SilverScript. Voir `LICENSE`.
+ISC, voir [LICENSE](LICENSE).
