@@ -91,6 +91,11 @@ jobs:
                   python3 tests/essai-connexion.py "$PWD/cli/target/release/vault-cli" 2>&1 || echo "(code de sortie $?)"
                   echo ""
                   continue ;;
+                essai-petits-depots)
+                  echo "\$ python3 tests/essai-petits-depots.py (petits dépôts renvoyés, coffre ouvert puis fermé)"
+                  python3 tests/essai-petits-depots.py "$PWD/cli/target/release/vault-cli" 2>&1 || echo "(code de sortie $?)"
+                  echo ""
+                  continue ;;
                 essai-relais)
                   echo "\$ node tests/juge-kaspa-x402/essai-testnet.mjs"
                   node tests/juge-kaspa-x402/essai-testnet.mjs "$PWD/cli/target/release/vault-cli" 2>&1 || echo "(code de sortie $?)"

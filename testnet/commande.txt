@@ -1,5 +1,5 @@
-# Connected agent pays on its own (29 Nov 2026, second run after the simulated-compromise fix): kit, install,
-# console erases the agent key, agent pays 0.1 KAS, a 2 KAS payment over the 1 KAS cap must be refused by the network, close.
+# Very small deposits (29 Nov 2026): a 0.01 KAS deposit is sent back whole with the console button, vault open,
+# then a late 0.01 KAS deposit at the old deposit address of the closed vault is sent back the same way.
 etat
-essai-connexion
+essai-petits-depots
 etat
