@@ -53,7 +53,7 @@ Suite de tests : 239 au départ, 249 à la fin, 0 échec
 | P6 | Faible à moyenne | Cours reçus de l'extérieur montrés sans contrôle : un cours faux fait envoyer plus que ce que l'écran annonce en devise | **Corrigé en partie** (contrôles de vraisemblance ; une première lecture fausse mais cohérente passe encore) |
 | P7 | Moyenne | L'arrêt d'urgence de la passerelle faisait la queue derrière les achats en attente | **Corrigé** |
 | P8 | Faible | `/api/restaurer` acceptait un mot de passe vide ou court ; `lien()` acceptait n'importe quel schéma d'URL | **Corrigé** |
-| P9 à P21 | Faible ou information | Voir la section 6 | Listés, non corrigés |
+| P9 à P22 | Faible ou information | Voir la section 6 | Suite du 29-30 nov. : 9 corrigés, 4 documentés, 1 hors périmètre (section 6) |
 
 ### P1. Client muet : console, routeur et passerelle figés ou arrêtés sans authentification (haute)
 
@@ -314,23 +314,86 @@ https avec `noopener`. Le jeton reste dans le `sessionStorage` de l'onglet. Jour
 ni mot de passe, ni phrase, ni clé, ni valeur de secret (test existant
 `chaine_complete_sans_fuite_de_cle_ni_de_secret`).
 
-## 6. Constats faibles ou d'information (non corrigés)
+## 6. Constats faibles ou d'information
 
-| Id | Gravité | Constat | Suite possible |
-|---|---|---|---|
-| P9 | Faible | `console-journal.jsonl` est écrit dans le dossier courant avec les droits par défaut (lisible par les autres utilisateurs sous Linux) : adresses, montants, identifiants de mandat | Le créer en 0600, dans le dossier du compte |
-| P10 | Information | Un POST sans en-tête `Origin` est accepté (clients non navigateurs) ; le jeton reste exigé | Exiger `Origin` pour `/api/session` |
-| P11 | Information | `localhost` est accepté comme hôte et origine, alors que la console n'écoute que sur 127.0.0.1 : un processus local à l'écoute sur `[::1]:8404` reçoit l'origine `http://localhost:8404`. Sans jeton il n'obtient rien | N'accepter que `127.0.0.1` |
-| P12 | Information | La politique CSP autorise les scripts en ligne (`'unsafe-inline'`). Sans point d'injection aujourd'hui, c'est sans effet ; une future injection ne serait pas arrêtée | Script dans une ressource servie à part, ou CSP à empreinte |
-| P13 | Faible, non vérifié | Sous Windows, le port d'écoute n'est pas réservé en exclusivité (`SO_EXCLUSIVEADDRUSE`) | À essayer sur Windows |
-| P14 | Faible | `/v1/coffre` et `/v1/financement` interrogent le nœud à chaque appel, sans limite de débit : un agent ralentit les autres | Limite de débit sur les lectures |
-| P15 | Information | Une clé d'idempotence déjà vue rejoue la réponse même si l'URL a changé (l'agent ne trompe que lui-même) | Lier la clé à l'URL |
-| P16 | Faible, documenté | Supprimer `passerelle-arrets.json` fait oublier les arrêts au redémarrage ; le journal n'est pas scellé par une clé (réécriture complète possible, d'où la tête à recopier ailleurs) | Recalculer les arrêts depuis le journal au démarrage |
-| P17 | Faible | Le contenu et le motif renvoyés par le vendeur sont imprimés tels quels dans le terminal du routeur (caractères de contrôle) | Filtrer les caractères de contrôle à l'affichage |
-| P18 | Faible | La bibliothèque HTTP ouvre un fil par connexion, sans plafond ; le sas ajoute un fil par corps en attente | Proxy devant la passerelle ; plafond de connexions |
-| P19 | Information | `evenements.jsonl` et `*-compte.json` (indicateurs d'affichage) sont modifiables par tout processus du même utilisateur | Hors modèle de menace |
-| P20 | Information | Le vendeur de démonstration (`x402.rs`) garde l'ancienne boucle (P1) | Démo seulement |
-| P21 | Connu (R73) | Avec un jeton de session volé il reste possible de fermer un coffre (les fonds vont à l'adresse de retour), d'alimenter un coffre, de remplacer un secret d'agent, de renommer, de créer un mandat qui revient à la trésorerie | Mot de passe sur le remplacement d'un secret, à décider |
+| Id | Gravité | Constat | Suite possible | État (30 nov.) |
+|---|---|---|---|---|
+| P9 | Faible | `console-journal.jsonl` est écrit dans le dossier courant avec les droits par défaut (lisible par les autres utilisateurs sous Linux) : adresses, montants, identifiants de mandat | Le créer en 0600, dans le dossier du compte | **Corrigé** |
+| P10 | Information | Un POST sans en-tête `Origin` est accepté (clients non navigateurs) ; le jeton reste exigé | Exiger `Origin` pour `/api/session` | **Documenté** |
+| P11 | Information | `localhost` est accepté comme hôte et origine, alors que la console n'écoute que sur 127.0.0.1 : un processus local à l'écoute sur `[::1]:8404` reçoit l'origine `http://localhost:8404`. Sans jeton il n'obtient rien | N'accepter que `127.0.0.1` | **Corrigé** |
+| P12 | Information | La politique CSP autorise les scripts en ligne (`'unsafe-inline'`). Sans point d'injection aujourd'hui, c'est sans effet ; une future injection ne serait pas arrêtée | Script dans une ressource servie à part, ou CSP à empreinte | **Corrigé** (CSP à empreinte) |
+| P13 | Faible, non vérifié | Sous Windows, le port d'écoute n'est pas réservé en exclusivité (`SO_EXCLUSIVEADDRUSE`) | À essayer sur Windows | **Documenté** |
+| P14 | Faible | `/v1/coffre` et `/v1/financement` interrogent le nœud à chaque appel, sans limite de débit : un agent ralentit les autres | Limite de débit sur les lectures | **Corrigé** |
+| P15 | Information | Une clé d'idempotence déjà vue rejoue la réponse même si l'URL a changé (l'agent ne trompe que lui-même) | Lier la clé à l'URL | **Corrigé** (passerelle et routeur) |
+| P16 | Faible, documenté | Supprimer `passerelle-arrets.json` fait oublier les arrêts au redémarrage ; le journal n'est pas scellé par une clé (réécriture complète possible, d'où la tête à recopier ailleurs) | Recalculer les arrêts depuis le journal au démarrage | **Corrigé** (arrêts) ; journal sans clé : **Documenté** |
+| P17 | Faible | Le contenu et le motif renvoyés par le vendeur sont imprimés tels quels dans le terminal du routeur (caractères de contrôle) | Filtrer les caractères de contrôle à l'affichage | **Corrigé** |
+| P18 | Faible | La bibliothèque HTTP ouvre un fil par connexion, sans plafond ; le sas ajoute un fil par corps en attente | Proxy devant la passerelle ; plafond de connexions | **Documenté** |
+| P19 | Information | `evenements.jsonl` et `*-compte.json` (indicateurs d'affichage) sont modifiables par tout processus du même utilisateur | Hors modèle de menace | **Hors périmètre** (même utilisateur ; P22 retire à `*-compte.json` tout effet sur ce que le serveur exige) |
+| P20 | Information | Le vendeur de démonstration (`x402.rs`) garde l'ancienne boucle (P1) | Démo seulement | **Corrigé** |
+| P21 | Connu (R73) | Avec un jeton de session volé il reste possible de fermer un coffre (les fonds vont à l'adresse de retour), d'alimenter un coffre, de remplacer un secret d'agent, de renommer, de créer un mandat qui revient à la trésorerie | Mot de passe sur le remplacement d'un secret, à décider | **Documenté** (`SECURITY.md`), décision du propriétaire |
+| P22 | Faible (essai dans un navigateur, 30 nov.) | La page montrait le champ du code d'après `compte.double_auth` (`*-compte.json`), le serveur l'exige d'après le fichier de clé chiffré : en désaccord, la page cachait un champ exigé (connexion, « Envoyer », création de mandat, fenêtres d'identification) | Le serveur seul fait foi | **Corrigé** |
+
+### Suite du 29-30 nov. 2026
+
+Suite de tests : 250 avant, 260 après, 0 échec. Chaque correction a son test ; ceux de P9, P11, P15,
+P16 et P22 ont été rejoués sur le code d'avant la correction : ils y échouent. Ceux de P12 (la CSP
+d'avant contient `'unsafe-inline'`, refusé par le test), P14, P17 et P20 utilisent des éléments créés
+par la correction.
+
+- **P9.** Le journal va dans le dossier du compte (celui du fichier d'état par défaut), créé privé
+  (`prive::creer` : 0600, liste d'accès privée sous Windows) ; un journal laissé ouvert par une version
+  précédente est restreint à la ligne suivante ; `sobriete::borner` recrée privée la copie d'un journal
+  privé. Les tests n'écrivent plus dans `cli/console-journal.jsonl`.
+  Test `console::tests::p9_journal_de_la_console_prive_dans_le_dossier_du_compte`.
+- **P10, documenté.** Exiger `Origin` n'apporte rien : un client non navigateur l'écrit à sa guise, et un
+  navigateur l'envoie déjà sur tout POST entre origines, refusé (tests existants). Le ticket (usage
+  unique, deux minutes) reste la protection de `/api/session`. Les scripts d'essai (`tests/*.py`) et les
+  tests de la console échangent le ticket sans `Origin` : les casser n'aurait rien protégé.
+- **P11.** Hôte et origine : `127.0.0.1:<port>` seulement, à la porte comme console ouverte. Le lien
+  affiché a toujours été en 127.0.0.1 ; aucune documentation ne citait `localhost`.
+  Test `console::tests::p11_localhost_ni_hote_ni_origine`.
+- **P12.** `script-src 'sha256-…'` : empreinte du script unique de la page, calculée au démarrage (fins
+  de ligne ramenées à LF, comme le fait l'analyseur HTML). Les styles en ligne restent permis. Vérifié
+  dans Chrome sans interface : le script s'exécute avec la bonne empreinte, il est bloqué avec une
+  fausse. Test `console::tests::p12_script_autorise_par_son_empreinte_seulement` (un seul script, aucun
+  gestionnaire `on…=` dans le HTML).
+- **P13, documenté** (`SECURITY.md`). La correction demande du code Windows non sûr (créer la socket
+  soi-même, puis la confier à la bibliothèque HTTP), non essayable ici. La console écoute sur une adresse
+  précise (127.0.0.1) et, par défaut, Windows ne laisse pas un autre compte se lier à la même adresse et
+  au même port.
+- **P14.** 60 lectures par minute et par agent (`/v1/coffre` et `/v1/financement` ensemble), puis 429
+  sans interroger le nœud ; le refus passe par le journal borné de P5.
+  Test `passerelle::tests::p14_lectures_limitees_par_agent`.
+- **P15.** La réponse gardée sous une clé n'est rejouée que pour le même achat (même URL, même
+  plafond, quelle que soit la mise en forme du JSON) ; une autre requête sous la même clé reçoit 422,
+  sans paiement. Passerelle et routeur. Tests `passerelle::tests::p15_cle_d_idempotence_liee_a_l_achat`,
+  `routeur::tests::p15_cle_d_idempotence_liee_a_l_achat`.
+- **P16.** Au démarrage, après la vérification de la chaîne, les lignes « arret » et « reprise » du
+  journal sont rejouées ; les arrêts absents du fichier sont rétablis (message sur la sortie d'erreur)
+  et le fichier est réécrit. En cas de désaccord, l'union est gardée : on arrête plutôt qu'on ne
+  reprend. Le journal reste sans clé : documenté dans `GATEWAY.md`, `GATEWAY.fr.md`.
+  Test `passerelle::tests::p16_arrets_retrouves_dans_le_journal`.
+- **P17.** `x402::pour_terminal` : caractères de contrôle et de mise en forme invisibles (dont
+  l'inversion du sens d'écriture) remplacés, 300 caractères au plus. Appliqué au contenu et au motif du
+  vendeur, à l'URL demandée par l'agent (routeur et agent) et aux messages du vendeur de démonstration.
+  Seul l'affichage change. Test `x402::vendeurs_malveillants::p17_texte_du_vendeur_neutralise_dans_le_terminal`.
+- **P18, documenté** (`GATEWAY.md`, `GATEWAY.fr.md`, `entree.rs`). Plafonner les fils du sas ne change
+  rien tant que la bibliothèque en ouvre un par connexion ; un proxy devant la passerelle est la bonne
+  place. Console et routeur n'écoutent que sur la boucle locale.
+- **P19, hors périmètre.** Un programme du même utilisateur peut déjà lire les fichiers du compte.
+- **P20.** Le vendeur de démonstration passe par `entree::boucle`.
+  Test `x402::vendeurs_malveillants::p20_vendeur_de_demo_non_fige_par_un_client_muet`.
+- **P21, documenté.** État actuel décrit dans `SECURITY.md` (ce que permet le seul jeton). Demander le
+  mot de passe pour remplacer un secret d'agent reste à décider : cela change le parcours de la fenêtre
+  des secrets.
+- **P22.** Le fichier de clé fait foi. À chaque mot de passe vérifié, le serveur lit si le code est
+  exigé, s'en sert pour l'état que lit la page (`/api/tableau`, `/api/securite`) et remet
+  `*-compte.json` d'accord ; à la connexion, l'indicateur est corrigé dès le mot de passe vérifié. Un
+  refus pour code absent ou faux porte `code_requis: true` ; la page montre alors le champ du code
+  (connexion, « Envoyer » avec retour au formulaire, création de mandat, fenêtres d'identification),
+  avec un message traduit (fr, en, ja) quand le champ était caché, et garde le mot de passe saisi.
+  Test `console::tests::p22_le_fichier_de_cle_fait_foi_pour_la_double_authentification`. Le parcours
+  à l'écran n'a pas été rejoué dans un navigateur (syntaxe du script vérifiée).
 
 ## 7. Ce qui reste
 
@@ -341,7 +404,8 @@ ni mot de passe, ni phrase, ni clé, ni valeur de secret (test existant
 3. **P2, ergonomie.** Vérifier à l'écran le parcours de création d'un mandat sur un compte protégé
    (champs de mot de passe ajoutés, non essayés dans un navigateur pendant cette revue).
 4. **Windows.** Droits des fichiers et réservation du port non rejoués ici (P13).
-5. Faibles de la section 6, par ordre d'intérêt : P9, P14, P11, P16.
+5. Section 6 : traitée le 30 nov. Restent à décider : P21 (mot de passe pour remplacer un secret
+   d'agent) ; P13 à essayer sous Windows.
 6. Le test P2 n'a pas d'échec net sur l'état de départ (il y attend le réseau) : le rejouer avec un
    nœud joignable si une preuve par l'échec est voulue.
 7. `tests/__pycache__/` apparaît après la suite de tests (non suivi par git, non créé par cette revue

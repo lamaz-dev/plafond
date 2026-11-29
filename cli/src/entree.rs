@@ -11,9 +11,10 @@
 //! dans un fil à part, AVANT que la requête n'entre dans la file ; la réponse est écrite dans un fil
 //! à part. Un corps plus gros que la borne est refusé (413) sans être gardé en mémoire.
 //!
-//! Limite connue (voir spec/red-team/intrusion-console-2026-11-29.md, P1) : pour un corps annoncé
-//! gigantesque puis une connexion coupée, la bibliothèque HTTP alloue encore, en libérant la requête,
-//! un tampon de la taille du reste annoncé. Le corriger demande de modifier la bibliothèque.
+//! Corps annoncé gigantesque puis connexion coupée (P1b) : la bibliothèque HTTP allouait, en libérant
+//! la requête, un tampon de la taille du reste annoncé ; corrigé dans sa copie `cli/vendor/tiny_http`.
+//! Limite restante (P18) : la bibliothèque ouvre un fil par connexion, sans plafond, et ce sas un fil
+//! par corps en attente. Devant la passerelle, un proxy qui limite les connexions s'en charge.
 
 use std::collections::VecDeque;
 use std::io::Read;

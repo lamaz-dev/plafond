@@ -121,6 +121,31 @@ Comment l'outil conserve ce qu'il doit garder (comportement de l'outil, pas une 
   Lien de la console : le lien affiché dans le terminal porte un ticket à usage unique valable deux
   minutes, pas le jeton de session. Appuyez sur Entrée dans le terminal pour obtenir un nouveau lien ;
   ouvrir un nouveau lien ferme la session précédente.
+- What the session token alone can do (no password): close a vault (its funds go to that vault's
+  return address), fund a vault from the treasury, replace an agent secret, rename, create a mandate
+  whose return address is the treasury or the test return wallet. Sending money, a mandate with an
+  outside return address, the 24 words, key export and connection kits ask for the password (and the
+  code when two-factor is on). The two-factor requirement is read from the encrypted key file, not from
+  the display flags of `*-compte.json`.
+  Ce que permet le seul jeton de session (sans mot de passe) : fermer un coffre (ses fonds vont à son
+  adresse de retour), alimenter un coffre depuis la trésorerie, remplacer un secret d'agent, renommer,
+  créer un mandat dont l'adresse de retour est la trésorerie ou le portefeuille de retour de test.
+  Envoyer, créer un mandat à adresse de retour extérieure, afficher les 24 mots, exporter la clé et
+  préparer un kit de connexion demandent le mot de passe (et le code si la double authentification est
+  active). L'exigence du code est lue dans le fichier de clé chiffré, pas dans les indicateurs
+  d'affichage de `*-compte.json`.
+- Console activity log (`console-journal.jsonl`, addresses, amounts, mandate ids, never a secret): kept
+  in the account folder, readable by the user only.
+  Journal de la console (`console-journal.jsonl` : adresses, montants, identifiants de mandat, jamais un
+  secret) : rangé dans le dossier du compte, lisible par le seul utilisateur.
+- The console listens on 127.0.0.1 only and accepts no other host name (not even `localhost`). On
+  Windows the port is not reserved with `SO_EXCLUSIVEADDRUSE`; by default (enhanced socket security)
+  Windows does not let a program of another user account bind the same address and port. Not tried on
+  Windows yet.
+  La console n'écoute que sur 127.0.0.1 et n'accepte aucun autre nom d'hôte (pas même `localhost`).
+  Sous Windows, le port n'est pas réservé par `SO_EXCLUSIVEADDRUSE` ; par défaut (sécurité renforcée
+  des sockets), Windows ne laisse pas un programme d'un autre compte se lier à la même adresse et au même
+  port. Pas encore essayé sous Windows.
 
 **On the agent's machine / Sur la machine de l'agent**
 

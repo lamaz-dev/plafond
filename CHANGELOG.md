@@ -4,6 +4,16 @@ All releases are pre-releases: **testnet-10 only, not audited yet.** Binaries, c
 per-release notes: [Releases](https://github.com/lamaz-dev/plafond/releases).
 
 ## Unreleased
+- Console: activity log kept in the account folder and readable by the user only (pentest P9).
+- Console: only `127.0.0.1` accepted as host and origin, `localhost` refused (P11).
+- Console: page script allowed by its SHA-256 hash in the Content-Security-Policy, no `'unsafe-inline'` for scripts (P12).
+- Console: the encrypted key file is the only source for the two-factor requirement; refusals carry `code_requis` and the page shows the code field whenever the server asks for it (P22).
+- Gateway: vault and funding reads limited to 60 a minute per agent (P14).
+- Gateway and router: an idempotency key is replayed only for the same purchase; reused for another one it gets `422` and nothing is paid (P15).
+- Gateway: stops replayed from the audit log at start-up, so deleting the stops file no longer lifts them (P16).
+- Router and agent: vendor content, vendor reasons and requested URLs neutralised before printing to the terminal (P17).
+- Demo vendor served through the shared intake loop, so a silent client cannot freeze it (P20).
+- Docs: session token powers, Windows port and gateway limits (connections, unkeyed log) written down (P10, P13, P18, P21).
 
 ## v0.9.4 — 2026-11-29
 Console, gateway and tool only; contracts unchanged since v0.9.2.
