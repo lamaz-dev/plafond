@@ -4,11 +4,16 @@ All releases are pre-releases: **testnet-10 only, not audited yet.** Binaries, c
 per-release notes: [Releases](https://github.com/lamaz-dev/plafond/releases).
 
 ## Unreleased
-- Docs: README describes core v0.9.2 (vault = address + lineage); loss bound `k × (C + C·D/R)`, exact in KAS and in network blocks; freeze margin F4 stated; index of current and superseded specs (`spec/README.md`); register of claims (`spec/affirmations.md`).
-- Verification of a vault shows `C`, `R` and the 24 h loss bound in plain figures, and flags unusual creations (coins of unequal value).
-- Console: KAS price recorded when a mandate is created, drift shown and alerted beyond ±20 %; note that the rate is counted in network blocks.
-- Testnet runs log to the `testnet-journal` branch; `main` only holds code and documents.
-- Testnet: coins sent straight to a closed vault address are returned by the console.
+
+## v0.9.4 — 2026-11-29
+Console, gateway and tool only; contracts unchanged since v0.9.2.
+- Pentest fixes: password and 2FA required for a mandate with an outside return address; console and gateway can no longer be frozen or stopped by one unauthenticated request (bounded body reading, patched `tiny_http`); audit log records the tool's own txid; price plausibility checks; refusal log limits; emergency stop first; UTF-8 safe journal trimming.
+- Supply chain: SBOM (SPDX) and provenance attestations in releases, `cargo deny` in CI, `THIRD-PARTY.md`; incident response plan.
+- `./verify-proof.sh` also runs the Z3 proof.
+- Verification of a vault shows `C`, `R` and the 24 h loss bound in plain figures, and flags unusual creations.
+- Console: KAS price recorded when a mandate is created, drift alerted beyond ±20 %.
+- Docs: README for core v0.9.2, audit summary, descriptor for wallets and explorers, spec index, register of claims.
+- Testnet: runs log to the `testnet-journal` branch; one-week hourly endurance run; coins sent straight to a closed vault address are returned by the console.
 
 ## v0.9.3 — 2026-11-29
 Console and tool only; contracts unchanged since v0.9.2.

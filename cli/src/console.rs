@@ -1000,6 +1000,9 @@ pub fn porte(serveur: &tiny_http::Server, session: &Session, fichiers: &Fichiers
             json_rep(421, json!({ "erreur": "hôte non autorisé" }))
         } else if methode == "GET" && chemin == "/" {
             reponse(200, "text/html; charset=utf-8", PAGE.as_bytes().to_vec())
+        } else if methode == "GET" && chemin == "/favicon.ico" {
+            // Le navigateur la demande sans jeton : réponse vide plutôt qu'un 401 dans sa console.
+            reponse(204, "image/x-icon", Vec::new())
         } else if methode == "POST" && chemin == "/api/session" {
             if entete("Origin").is_none_or(|o| origines.contains(&o)) { session.repondre_echange(entete("X-Ticket")) } else { json_rep(403, json!({ "erreur": "origine refusée" })) }
         } else if !session.jeton_ok(entete("X-Jeton")) {
@@ -1313,6 +1316,9 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
             json_rep(421, json!({ "erreur": "hôte non autorisé" }))
         } else if methode == "GET" && chemin == "/" {
             reponse(200, "text/html; charset=utf-8", PAGE.as_bytes().to_vec())
+        } else if methode == "GET" && chemin == "/favicon.ico" {
+            // Le navigateur la demande sans jeton : réponse vide plutôt qu'un 401 dans sa console.
+            reponse(204, "image/x-icon", Vec::new())
         } else if methode == "POST" && chemin == "/api/session" {
             if origine_ok { session.repondre_echange(entete("X-Ticket")) } else { json_rep(403, json!({ "erreur": "origine refusée" })) }
         } else if !jeton_ok {
