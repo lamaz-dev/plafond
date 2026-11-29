@@ -2,6 +2,8 @@
 
 Most documents are in French; each current one is summarised here in English.
 
+**Start here:** [`audit-summary.md`](audit-summary.md) (English) · [`synthese-audit.md`](synthese-audit.md) (français): the one-page architecture and security summary, with what is verified and the known limits.
+
 ## Current (core v0.9.2, deposit airlock v0.2.1)
 
 | Document | What it is |
