@@ -1843,3 +1843,53 @@ Solde du propriétaire : 976.92000823 TKAS (2 UTXO)
 Coffre : pas encore déployé
 
 ```
+
+## 2026-11-29 02:32 UTC
+
+```
+$ vault-cli etat
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 635837705
+Solde du propriétaire : 976.92000823 TKAS (2 UTXO)
+Coffre : pas encore déployé
+
+$ python3 tests/essai-petits-depots.py (petits dépôts renvoyés, coffre ouvert puis fermé)
+[OK] session ouverte
+[OK] mandat créé, coffre ouvert : https://tn10.kaspa.stream/transactions/271d706ac2c54ca92c201c6c1b6fe16533570cfb8385a832e974a7aacd6d092f
+  adresses trouvées : [('.depot.adresse', 'kaspatest:pqf6m43mwxvnqxhw7ja0ct6z529rzsjd0gq4gdakspsracf5ql6pcpv7m6jzy'), ('.depot.fiche.adresse_coffre', 'kaspatest:pryxf9dtxqnrmu2aad76sj2cxy50uu42h0lszqcnmmulsummg6l2xwdmur70p'), ('.depot.fiche.adresse_depot', 'kaspatest:pqf6m43mwxvnqxhw7ja0ct6z529rzsjd0gq4gdakspsracf5ql6pcpv7m6jzy')]
+[OK] adresse de dépôt affichée : kaspatest:pqf6m43mwxvnqxhw7ja0ct6z529rzsjd0gq4gdakspsracf5ql6pcpv7m6jzy
+  (essai 1) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 8cd07566e8dc76eac7a4565aef2e73bb0e9f21671e09bf0dadc287481abc07b1: transaction storage mass of 1000003 is larger than max allowed size of 5
+  (essai 2) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 8cd07566e8dc76eac7a4565aef2e73bb0e9f21671e09bf0dadc287481abc07b1: transaction storage mass of 1000003 is larger than max allowed size of 5
+  (essai 3) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 8cd07566e8dc76eac7a4565aef2e73bb0e9f21671e09bf0dadc287481abc07b1: transaction storage mass of 1000003 is larger than max allowed size of 5
+  (essai 4) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 9bd8b6e5fb6cb7974b813b8b8ca11d837685c45e7911ed21fe264df0e2fbbf40: transaction storage mass of 1000000 is larger than max allowed size of 5
+  (essai 5) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 9bd8b6e5fb6cb7974b813b8b8ca11d837685c45e7911ed21fe264df0e2fbbf40: transaction storage mass of 1000000 is larger than max allowed size of 5
+  (essai 6) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 8cd07566e8dc76eac7a4565aef2e73bb0e9f21671e09bf0dadc287481abc07b1: transaction storage mass of 1000003 is larger than max allowed size of 5
+  (essai 7) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 8cd07566e8dc76eac7a4565aef2e73bb0e9f21671e09bf0dadc287481abc07b1: transaction storage mass of 1000003 is larger than max allowed size of 5
+  (essai 8) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 8cd07566e8dc76eac7a4565aef2e73bb0e9f21671e09bf0dadc287481abc07b1: transaction storage mass of 1000003 is larger than max allowed size of 5
+  (essai 9) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 9bd8b6e5fb6cb7974b813b8b8ca11d837685c45e7911ed21fe264df0e2fbbf40: transaction storage mass of 1000000 is larger than max allowed size of 5
+  (essai 10) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 8cd07566e8dc76eac7a4565aef2e73bb0e9f21671e09bf0dadc287481abc07b1: transaction storage mass of 1000003 is larger than max allowed size of 5
+[ÉCHEC] petit dépôt de 0,01 KAS envoyé (coffre ouvert) : {"erreur": "RPC Server (remote error) -> Rejected transaction 8cd07566e8dc76eac7a4565aef2e73bb0e9f21671e09bf0dadc287481abc07b1: transaction storage mass of 1000003 is larger than max allowed size of 500000"}
+[OK] coffre fermé : https://tn10.kaspa.stream/transactions/1c4b0e9652f03895b6da4fa444ea4b3e41523d8e0670504820fc48bfdda48360
+  (essai 1) 502 {"erreur": "réseau de test injoignable (aucun nœud n'a répondu en 20 s) : vérifiez votre connexion, ou indiquez un nœud avec NOEUD_WRPC"}
+  (essai 2) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 7c32d3123c340a92d27c607e32702a6b7028e5293f25fd1bc9c0ab74cb26ac64: transaction storage mass of 1000003 is larger than max allowed size of 5
+  (essai 3) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 8cd07566e8dc76eac7a4565aef2e73bb0e9f21671e09bf0dadc287481abc07b1: transaction storage mass of 1000003 is larger than max allowed size of 5
+  (essai 4) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 7c32d3123c340a92d27c607e32702a6b7028e5293f25fd1bc9c0ab74cb26ac64: transaction storage mass of 1000003 is larger than max allowed size of 5
+  (essai 5) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 9bd8b6e5fb6cb7974b813b8b8ca11d837685c45e7911ed21fe264df0e2fbbf40: transaction storage mass of 1000000 is larger than max allowed size of 5
+  (essai 6) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 8cd07566e8dc76eac7a4565aef2e73bb0e9f21671e09bf0dadc287481abc07b1: transaction storage mass of 1000003 is larger than max allowed size of 5
+  (essai 7) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 7c32d3123c340a92d27c607e32702a6b7028e5293f25fd1bc9c0ab74cb26ac64: transaction storage mass of 1000003 is larger than max allowed size of 5
+  (essai 8) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 9bd8b6e5fb6cb7974b813b8b8ca11d837685c45e7911ed21fe264df0e2fbbf40: transaction storage mass of 1000000 is larger than max allowed size of 5
+  (essai 9) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 8cd07566e8dc76eac7a4565aef2e73bb0e9f21671e09bf0dadc287481abc07b1: transaction storage mass of 1000003 is larger than max allowed size of 5
+  (essai 10) 502 {"erreur": "RPC Server (remote error) -> Rejected transaction 8cd07566e8dc76eac7a4565aef2e73bb0e9f21671e09bf0dadc287481abc07b1: transaction storage mass of 1000003 is larger than max allowed size of 5
+[ÉCHEC] dépôt tardif de 0,01 KAS à l'ancienne adresse : {"erreur": "RPC Server (remote error) -> Rejected transaction 8cd07566e8dc76eac7a4565aef2e73bb0e9f21671e09bf0dadc287481abc07b1: transaction storage mass of 1000003 is larger than max allowed size of 500000"}
+
+BILAN : 4/6 étapes réussies
+(code de sortie 1)
+
+$ vault-cli etat
+(nœud injoignable, essai 1/3 : réseau de test injoignable (aucun nœud n'a répondu en 20 s) : vérifiez votre connexion, ou indiquez un nœud avec NOEUD_WRPC ; nouvel essai)
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 635844780
+Solde du propriétaire : 976.89000823 TKAS (3 UTXO)
+Coffre : pas encore déployé
+
+```
