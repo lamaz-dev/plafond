@@ -863,7 +863,7 @@ fn mouvements_classes_par_genre() {
         apports: vec![Apport { txid: tx(1), sompi: 500, daa: 0 }, Apport { txid: tx(1), sompi: 500, daa: 0 }, Apport { txid: tx(4), sompi: 300, daa: 40 }, Apport { txid: tx(5), sompi: 200, daa: 50 }],
         vues: vec![],
         // ancienne lecture : la reprise 3 avait été notée comme un achat
-        achats: vec![AchatVu { txid: tx(2), sompi: 100, daa: 20 }, AchatVu { txid: tx(3), sompi: 250, daa: 30 }],
+        achats: vec![AchatVu { txid: tx(2), sompi: 100, daa: 20, ..Default::default() }, AchatVu { txid: tx(3), sompi: 250, daa: 30, ..Default::default() }],
         retraits: vec![Apport { txid: tx(3), sompi: 250, daa: 30 }],
         versements: vec![tx(5)], ages_remis: vec![] };
     let m = mouvements(&e);

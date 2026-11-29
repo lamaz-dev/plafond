@@ -91,11 +91,18 @@ pub struct Genese {
 
 /// Un achat de l'agent, reconnu sur la chaîne : une pièce a disparu et sa continuation est apparue.
 /// La dépense comprend les frais ; le bénéficiaire n'est pas lisible sans index des transactions.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct AchatVu {
     pub txid: String,
     pub sompi: u64,
     pub daa: u64,
+    /// Pièces disparues entre les deux lectures qui ont fait reconnaître cet achat (outpoint,
+    /// valeur). Si l'une d'elles réapparaît, la dépense a été défaite par une réorganisation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entrees: Vec<(String, u64)>,
+    /// Continuations apparues avec cet achat (outpoints) : elles n'existent plus si l'achat est défait.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sorties: Vec<String>,
 }
 
 fn cle(p: &Piece) -> String {
@@ -134,9 +141,37 @@ pub fn suivre(e: &mut EtatCoeur, pieces: &[Piece], now: u64) -> bool {
         return recale;
     }
     if !e.vues.is_empty() {
+        // Réorganisation (chaos réseau) : une pièce qu'un achat reconnu avait dépensée réapparaît.
+        // C'est la preuve qu'une dépense déjà comptée est défaite. La valeur revenue (pièces
+        // réapparues comprises) moins ce qui a disparu est alors déduite des achats : d'abord de
+        // ceux qui sont certainement défaits (ceux qui dépensaient une pièce réapparue, puis ceux
+        // qui dépensaient leurs continuations), ensuite des plus récents. Une transaction
+        // ré-inscrite à l'identique est ainsi comptée une fois, et un paiement concurrent inscrit
+        // à la place l'est à son vrai montant. Sans pièce réapparue, un retour net n'est jamais
+        // déduit : il peut venir d'un dépôt d'un tiers, qui ne doit pas pouvoir effacer les achats.
+        let nouvelles_cles: std::collections::HashSet<&str> = actuelles.iter().filter(|a| !e.vues.contains(a)).map(|a| a.0.as_str()).collect();
+        let reapparues: std::collections::HashSet<String> =
+            e.achats.iter().flat_map(|a| a.entrees.iter()).filter(|k| nouvelles_cles.contains(k.0.as_str())).map(|k| k.0.clone()).collect();
+        let mut defaites = reapparues.clone();
+        let mut defaits = vec![false; e.achats.len()];
+        loop {
+            let mut change = false;
+            for (i, a) in e.achats.iter().enumerate() {
+                if !defaits[i] && a.entrees.iter().any(|k| defaites.contains(&k.0)) {
+                    defaits[i] = true;
+                    defaites.extend(a.sorties.iter().cloned());
+                    change = true;
+                }
+            }
+            if !change {
+                break;
+            }
+        }
         let apports: std::collections::HashSet<&str> = e.apports.iter().map(|a| a.txid.as_str()).collect();
-        let disparues: u64 = e.vues.iter().filter(|v| !actuelles.contains(v)).map(|v| v.1).sum();
-        let nouvelles: Vec<&(String, u64)> = actuelles.iter().filter(|a| !e.vues.contains(a)).collect();
+        let parties: Vec<&(String, u64)> = e.vues.iter().filter(|v| !actuelles.contains(v)).collect();
+        let disparues: u64 = parties.iter().map(|v| v.1).sum();
+        let nouvelles: Vec<&(String, u64)> = actuelles.iter().filter(|a| !e.vues.contains(a) && !reapparues.contains(&a.0)).collect();
+        let revenant: u64 = actuelles.iter().filter(|a| reapparues.contains(&a.0)).map(|a| a.1).sum();
         let continuations: Vec<&&(String, u64)> = nouvelles.iter().filter(|n| !apports.contains(n.0.split(':').next().unwrap_or(""))).collect();
         // Pièces d'un apport : ce qui dépasse l'apport vient d'une pièce du coffre regonflée (R62),
         // ce n'est pas une dépense.
@@ -176,10 +211,26 @@ pub fn suivre(e: &mut EtatCoeur, pieces: &[Piece], now: u64) -> bool {
         }
         let perte = match achat {
             None => 0,
-            Some(_) => disparues.saturating_sub(revenu).saturating_sub(repris),
+            Some(_) => disparues.saturating_sub(revenu).saturating_sub(repris).saturating_sub(revenant),
         };
+        if !reapparues.is_empty() {
+            let mut retour = (revenu + repris + revenant).saturating_sub(disparues);
+            let ordre: Vec<usize> = (0..e.achats.len()).rev().filter(|i| defaits[*i]).chain((0..e.achats.len()).rev().filter(|i| !defaits[*i])).collect();
+            for i in ordre {
+                let pris = retour.min(e.achats[i].sompi);
+                e.achats[i].sompi -= pris;
+                retour -= pris;
+            }
+            e.achats.retain(|a| a.sompi > 0);
+        }
         if let (Some(dernier), true) = (achat, perte > 0) {
-            e.achats.push(AchatVu { txid: dernier.0.split(':').next().unwrap_or("").to_string(), sompi: perte, daa: now });
+            e.achats.push(AchatVu {
+                txid: dernier.0.split(':').next().unwrap_or("").to_string(),
+                sompi: perte,
+                daa: now,
+                entrees: parties.iter().map(|v| (*v).clone()).collect(),
+                sorties: continuations.iter().map(|n| n.0.clone()).collect(),
+            });
             let n = e.achats.len();
             if n > 50 {
                 e.achats.drain(..n - 50);
@@ -532,6 +583,102 @@ pub async fn recharger(owner: &Keypair, agent: &Keypair, montant: u64) -> Res<St
     Ok(txid)
 }
 
+/// Chaos réseau : un paiement signé dont l'issue n'a pas été constatée (diffusion sans réponse,
+/// refus d'un nœud alors qu'un autre l'a peut-être relayé, vendeur muet après la remise). Gardé
+/// sur disque à côté de l'état du coffre, par demande, jusqu'à ce que son sort soit connu. Tant
+/// qu'il peut encore être inscrit, une demande identique ne signe JAMAIS un paiement sur une
+/// autre pièce : elle rediffuse le même (ou réutilise la même pièce, qui ne peut payer qu'une fois).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct EnCours {
+    /// Identité de la demande (destination et montant, ou requête x402).
+    pub requete: String,
+    pub txid: String,
+    /// Pièce dépensée (« txid:index »).
+    pub entree: String,
+    /// La transaction signée (borsh, hexadécimal), pour la rediffuser telle quelle.
+    pub tx: String,
+}
+
+/// Sort d'un paiement en cours, lu sur les pièces du coffre.
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum Sort {
+    /// Une sortie de la transaction est dans le coffre : elle est inscrite (ou acceptée au
+    /// mempool). Le paiement a eu lieu : ne pas payer une seconde fois.
+    Inscrit,
+    /// Sa pièce n'est pas dépensée : il peut encore être inscrit. Seule cette pièce peut servir.
+    EnAttente,
+    /// Sa pièce a été dépensée, sans que sa continuation soit visible (déjà dépensée à son tour,
+    /// ou paiement concurrent, gel, regonflement) : l'issue ne se lit pas sur les pièces.
+    Inconnu,
+}
+
+pub fn sort_de(e: &EnCours, pieces: &[Piece]) -> Sort {
+    if pieces.iter().any(|p| p.outpoint.transaction_id.to_string() == e.txid) {
+        Sort::Inscrit
+    } else if pieces.iter().any(|p| cle(p) == e.entree) {
+        Sort::EnAttente
+    } else {
+        Sort::Inconnu
+    }
+}
+
+/// Fichier des paiements en cours du coffre courant.
+pub fn chemin_en_cours() -> String {
+    format!("{}.en-cours.json", state_path())
+}
+
+pub fn en_cours_lire(chemin: &str) -> Vec<EnCours> {
+    fs::read_to_string(chemin).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+fn en_cours_ecrire(chemin: &str, v: &[EnCours]) -> Res<()> {
+    if v.is_empty() {
+        let _ = fs::remove_file(chemin);
+        return Ok(());
+    }
+    let tmp = format!("{chemin}.tmp");
+    fs::write(&tmp, serde_json::to_string_pretty(v)?)?;
+    fs::rename(&tmp, chemin)?;
+    Ok(())
+}
+
+/// Note un paiement AVANT de le remettre au réseau ou au vendeur (un arrêt brutal entre les deux
+/// ne doit pas le faire oublier). Une demande n'a qu'un paiement en cours ; 20 demandes au plus.
+pub fn en_cours_noter(chemin: &str, e: EnCours) -> Res<()> {
+    let mut v = en_cours_lire(chemin);
+    v.retain(|x| x.requete != e.requete);
+    v.push(e);
+    let n = v.len();
+    if n > 20 {
+        v.drain(..n - 20);
+    }
+    en_cours_ecrire(chemin, &v)
+}
+
+pub fn en_cours_oublier(chemin: &str, requete: &str) {
+    let mut v = en_cours_lire(chemin);
+    let n = v.len();
+    v.retain(|x| x.requete != requete);
+    if v.len() != n {
+        let _ = en_cours_ecrire(chemin, &v);
+    }
+}
+
+pub fn en_cours_de(tx: &Transaction, requete: String) -> Res<EnCours> {
+    let i = tx.inputs.first().ok_or("transaction sans entrée")?.previous_outpoint;
+    Ok(EnCours { requete, txid: tx.id().to_string(), entree: format!("{}:{}", i.transaction_id, i.index), tx: hex::encode(borsh::to_vec(tx)?) })
+}
+
+/// Demande d'un paiement direct : destination et montant.
+pub fn requete_payer(dest: &ScriptPublicKey, montant: u64) -> String {
+    format!("payer:{}:{}", hex::encode(dest.script()), montant)
+}
+
+/// La plus grosse pièce prête pour `spent` (confirmée, assez âgée, marge comprise).
+pub fn piece_prete<'a>(coeur: &Coeur, ps: &'a [Piece], now: u64, spent: u64) -> Option<&'a Piece> {
+    ps.iter().filter(|p| p.valeur > spent && p.creation.is_some_and(|cr| cr + coeur.attente(spent as i64) + MARGE <= now)).max_by_key(|p| p.valeur)
+}
+
 /// Délai (unités DAA) avant que `spent` soit payable depuis la meilleure pièce ; 0 = maintenant.
 pub fn delai(coeur: &Coeur, pieces: &[Piece], now: u64, spent: u64) -> Option<u64> {
     pieces
@@ -554,6 +701,21 @@ pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptP
         return Err(format!("refusé localement : {} TKAS (frais compris) dépasse le plafond par achat de {} TKAS", spent as f64 / 1e8, coeur.capacite as f64 / 1e8).into());
     }
     let c = connect_silencieux().await?;
+    let requete = requete_payer(&dest, montant);
+    let chemin = chemin_en_cours();
+    if !forcer {
+        if let Some(rec) = en_cours_lire(&chemin).into_iter().find(|r| r.requete == requete) {
+            let ps = du_coffre(pieces(&c, &art).await?, lignee).0;
+            let sort = sort_de(&rec, &ps);
+            let r = reprendre(&c, &rec, sort).await;
+            // Tant qu'il peut encore être inscrit et que le nœud ne l'a pas pris, il reste noté.
+            if r.is_ok() || sort != Sort::EnAttente {
+                en_cours_oublier(&chemin, &requete);
+            }
+            liberer(&c).await?;
+            return r;
+        }
+    }
     let debut = std::time::Instant::now();
     let (piece, now) = loop {
         let now = virtual_daa(&c).await?;
@@ -563,9 +725,7 @@ pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptP
             let p = ps.iter().filter(|p| p.creation.is_some()).max_by_key(|p| p.valeur).cloned().ok_or("aucune pièce confirmée dans le coffre")?;
             break (p, now);
         }
-        let pretes: Vec<&Piece> =
-            ps.iter().filter(|p| p.valeur > spent && p.creation.is_some_and(|cr| cr + coeur.attente(spent as i64) + MARGE <= now)).collect();
-        if let Some(p) = pretes.into_iter().max_by_key(|p| p.valeur) {
+        if let Some(p) = piece_prete(&coeur, &ps, now, spent) {
             break (p.clone(), now);
         }
         let Some(d) = delai(&coeur, &ps, now, spent) else {
@@ -596,11 +756,51 @@ pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptP
             .into());
         }
     }
+    // Noté avant l'envoi : si la réponse du nœud se perd, la demande suivante identique saura
+    // qu'un paiement signé existe déjà (jamais pour la démonstration du refus).
+    if !forcer {
+        en_cours_noter(&chemin, en_cours_de(&tx, requete.clone())?)?;
+    }
     let r = c.submit_transaction(garde_diffusion(&tx)?, false).await;
     liberer(&c).await?;
     match r {
-        Ok(id) => Ok(id.to_string()),
-        Err(err) => Err(format!("REFUSÉ par le réseau : {err}").into()),
+        Ok(id) => {
+            en_cours_oublier(&chemin, &requete);
+            Ok(id.to_string())
+        }
+        Err(err) if forcer => Err(format!("REFUSÉ par le réseau : {err}").into()),
+        Err(err) => Err(format!(
+            "REFUSÉ par le réseau : {err} (transaction {} gardée : relancer la même demande la rediffusera ou constatera son inscription, sans signer de second paiement)",
+            tx.id()
+        )
+        .into()),
+    }
+}
+
+/// Une demande identique à un paiement resté sans issue connue : on n'en signe pas un autre.
+async fn reprendre(c: &KaspaRpcClient, rec: &EnCours, sort: Sort) -> Res<String> {
+    match sort {
+        Sort::Inscrit => {
+            println!("Le paiement {} de cette demande, annoncé sans succès, a bien été inscrit : pas de second paiement.", rec.txid);
+            Ok(rec.txid.clone())
+        }
+        Sort::EnAttente => {
+            let tx: Transaction = borsh::from_slice(&hex::decode(&rec.tx)?).map_err(|_| "paiement en cours illisible")?;
+            match c.submit_transaction(garde_diffusion(&tx)?, false).await {
+                Ok(_) => Ok(rec.txid.clone()),
+                Err(err) => Err(format!(
+                    "EN ATTENTE : le paiement {} déjà signé pour cette demande peut encore être inscrit (sa pièce n'est pas dépensée) ; rediffusé, le nœud répond : {err}. Aucun second paiement n'est signé.",
+                    rec.txid
+                )
+                .into()),
+            }
+        }
+        Sort::Inconnu => Err(format!(
+            "ISSUE INCONNUE : la pièce du paiement {} de cette demande a été dépensée, sans que l'on puisse lire par quoi. Vérifier {} avant de payer de nouveau (la demande suivante paiera).",
+            rec.txid,
+            explorer(&rec.txid)
+        )
+        .into()),
     }
 }
 
@@ -896,7 +1096,7 @@ pub async fn vue(c: &KaspaRpcClient, owner_pk: &[u8], agent_pk: &[u8]) -> Res<Vu
 mod tests {
     use super::*;
 
-    fn coeur(c: i64, r: i64) -> Coeur {
+    pub(super) fn coeur(c: i64, r: i64) -> Coeur {
         let k = |b: u8| Keypair::from_seckey_slice(secp256k1::SECP256K1, &[b; 32]).unwrap();
         Coeur { owner: xonly(&k(1)), agent: xonly(&k(2)), capacite: c, periode: r, retour: Some(empreinte_retour(&address(&k(11)))) }
     }
@@ -963,7 +1163,7 @@ mod tests {
         assert!(!suivre(&mut e, &[p(1, 0, 1_000), p(1, 1, 1_000)], 11), "rien n'a changé");
         // L'agent dépense 300 (frais compris) depuis la pièce 1:1 ; continuation 2:1 de 700.
         assert!(suivre(&mut e, &[p(1, 0, 1_000), p(2, 1, 700)], 20));
-        assert_eq!(e.achats, vec![AchatVu { txid: TransactionId::from_bytes([2; 32]).to_string(), sompi: 300, daa: 20 }]);
+        assert_eq!(e.achats.iter().map(|a| (a.txid.clone(), a.sompi, a.daa)).collect::<Vec<_>>(), vec![(TransactionId::from_bytes([2; 32]).to_string(), 300, 20)]);
         // Le propriétaire recharge (txid déclaré comme apport) : pas un achat.
         e.apports.push(Apport { txid: TransactionId::from_bytes([3; 32]).to_string(), sompi: 500, daa: 30 });
         suivre(&mut e, &[p(1, 0, 1_000), p(2, 1, 700), p(3, 0, 500)], 30);
@@ -1338,5 +1538,371 @@ mod tests {
         assert_eq!(v.courbe(crate::JOUR_DAA as u64), 150_000_000);
         assert_eq!(v.courbe(u64::MAX / 2), 2_000_000_000, "jamais plus que le capital");
         assert_eq!(v.fenetre(crate::JOUR_DAA as u64), 150_000_000);
+    }
+}
+
+/// Chaos réseau : le suivi local de l'outil (`suivre`, `SuiviGel`) face aux réorganisations.
+/// Le modèle de consensus (pièces rejouées, verrou recompté, courbe tenue sur l'historique final)
+/// est dans `coeur::tests::reorganisation_sous_la_courbe` ; ici, on vérifie que l'outil, qui ne
+/// voit que des lectures successives du nœud, ne finit pas dans un état faux.
+#[cfg(test)]
+mod chaos_reseau {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn txid(n: u32) -> TransactionId {
+        let mut b = [0xAAu8; 32];
+        b[..4].copy_from_slice(&n.to_le_bytes());
+        TransactionId::from_bytes(b)
+    }
+    fn op(n: u32, i: u32) -> TransactionOutpoint {
+        TransactionOutpoint::new(txid(n), i)
+    }
+
+    /// Une transaction telle qu'elle peut être rejouée sur une autre branche (mêmes octets).
+    #[derive(Clone, Debug)]
+    enum Tx {
+        /// Paiement de l'agent : dépense `entree`, laisse la continuation `id:1` de valeur `reste`.
+        Pay { id: u32, entree: TransactionOutpoint, reste: u64 },
+        /// Dépôt du propriétaire (apport noté par l'outil) : pièce `id:0`.
+        Depot { id: u32, valeur: u64 },
+    }
+
+    /// L'état d'une branche, tel qu'un nœud qui la suit le renverrait.
+    #[derive(Clone, Debug, Default)]
+    struct Ch {
+        pieces: Vec<Piece>,
+        t: u64,
+        /// Dépense réelle de l'agent sur cette branche (frais compris), depuis le début.
+        perte: u64,
+    }
+
+    impl Ch {
+        fn inscrire(&mut self, tx: &Tx) -> bool {
+            match tx {
+                Tx::Depot { id, valeur } => {
+                    if self.pieces.iter().any(|p| p.outpoint == op(*id, 0)) {
+                        return false;
+                    }
+                    self.pieces.push(Piece { lignee: None, outpoint: op(*id, 0), valeur: *valeur, creation: Some(self.t) });
+                    true
+                }
+                Tx::Pay { id, entree, reste } => {
+                    let Some(i) = self.pieces.iter().position(|p| p.outpoint == *entree) else { return false };
+                    let p = self.pieces.remove(i);
+                    self.perte += p.valeur - reste;
+                    self.pieces.push(Piece { lignee: None, outpoint: op(*id, 1), valeur: *reste, creation: Some(self.t) });
+                    true
+                }
+            }
+        }
+    }
+
+    #[derive(Clone, Debug)]
+    enum Geste {
+        Payer { i: usize, part: u16 },
+        Deposer { valeur: u64 },
+    }
+
+    fn geste(depots: bool) -> impl Strategy<Value = Geste> {
+        let payer = (any::<usize>(), 1u16..u16::MAX).prop_map(|(i, part)| Geste::Payer { i, part });
+        let deposer = (1_000u64..5_000_000_000).prop_map(|valeur| Geste::Deposer { valeur });
+        if depots { prop_oneof![4 => payer, 1 => deposer].boxed() } else { payer.boxed() }
+    }
+
+    /// Fabrique la transaction du geste dans l'état de la branche ; un dépôt est noté comme apport
+    /// au moment de sa fabrication (l'outil le note avant l'envoi).
+    fn fabriquer(ch: &Ch, g: &Geste, prochain: &mut u32, e: &mut EtatCoeur) -> Option<Tx> {
+        *prochain += 1;
+        match g {
+            Geste::Deposer { valeur } => {
+                e.apports.push(Apport { txid: txid(*prochain).to_string(), sompi: *valeur, daa: ch.t });
+                Some(Tx::Depot { id: *prochain, valeur: *valeur })
+            }
+            Geste::Payer { i, part } => {
+                let utiles: Vec<&Piece> = ch.pieces.iter().filter(|p| p.valeur >= 2).collect();
+                let p = utiles.get(i % utiles.len().max(1))?;
+                let spent = (p.valeur as u128 * *part as u128 / 65_536).max(1) as u64;
+                Some(Tx::Pay { id: *prochain, entree: p.outpoint, reste: p.valeur - spent.min(p.valeur - 1) })
+            }
+        }
+    }
+
+    fn etat_initial(valeurs: &[u64]) -> EtatCoeur {
+        EtatCoeur {
+            lignee: None, genese: None, sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![],
+            version: VERSION.into(), retour: None, capacite: 1, periode: 1, agent: String::new(), cree_daa: 0,
+            apports: valeurs.iter().map(|v| Apport { txid: txid(0).to_string(), sompi: *v, daa: 0 }).collect(), vues: vec![], achats: vec![],
+        }
+    }
+
+    fn total(e: &EtatCoeur) -> u64 {
+        e.achats.iter().map(|a| a.sompi).sum()
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 512, ..ProptestConfig::default() })]
+
+        /// Tronc commun, branche A (abandonnée : paiements de l'agent), branche B (finale) qui repart
+        /// de la fourche : elle rejoue tout ou partie des paiements de A, y intercale des paiements
+        /// concurrents (doubles dépenses des mêmes pièces) et des dépôts, puis continue.
+        /// `suivre` est appelé à chaque lecture du nœud.
+        ///  - Lectures serrées (une par transaction, et une à la fourche) : les achats reconnus
+        ///    valent EXACTEMENT la dépense de la branche finale, et aucune transaction n'est
+        ///    comptée deux fois.
+        ///  - Lectures espacées : l'écart entre les achats reconnus et la dépense finale ne
+        ///    dépasse jamais, dans un sens ou dans l'autre, ce que la branche abandonnée avait
+        ///    dépensé (sans réorganisation, le compte est exact).
+        #[test]
+        fn reorganisation_suivi_des_achats(
+            valeurs in prop::collection::vec(1_000_000u64..5_000_000_000, 1..4),
+            commun in prop::collection::vec(geste(true), 0..6),
+            suite_a in prop::collection::vec(geste(false), 1..8),
+            rejeu in prop::collection::vec((prop::bool::weighted(0.6), prop::option::weighted(0.3, geste(false))), 8),
+            suite_b in prop::collection::vec(geste(true), 0..8),
+            serre in any::<bool>(),
+            lectures in prop::collection::vec(any::<bool>(), 40),
+        ) {
+            let mut e = etat_initial(&valeurs);
+            let mut tronc = Ch { t: 100, ..Default::default() };
+            for (i, v) in valeurs.iter().enumerate() {
+                tronc.pieces.push(Piece { lignee: None, outpoint: op(0, i as u32), valeur: *v, creation: Some(100) });
+            }
+            let mut prochain = 0u32;
+            // Lecture après chaque dépôt, même en lectures espacées : un dépôt puis un paiement
+            // de la pièce déposée entre deux lectures échappe à `suivre` (limite indépendante des
+            // réorganisations, constatée par ce modèle : voir `depot_et_paiement_entre_deux_lectures`).
+            let mut lire = |e: &mut EtatCoeur, ch: &Ch, k: usize| {
+                let depot_frais = ch.pieces.iter().any(|p| p.outpoint.index == 0 && !e.vues.iter().any(|v| v.0 == cle(p)) && p.outpoint.transaction_id != txid(0));
+                if serre || depot_frais || lectures[k % lectures.len()] {
+                    suivre(e, &ch.pieces, ch.t);
+                }
+            };
+            suivre(&mut e, &tronc.pieces, tronc.t);
+            for (k, g) in commun.iter().enumerate() {
+                tronc.t += 10;
+                if let Some(tx) = fabriquer(&tronc, g, &mut prochain, &mut e) {
+                    tronc.inscrire(&tx);
+                }
+                lire(&mut e, &tronc, k);
+            }
+            suivre(&mut e, &tronc.pieces, tronc.t);
+            prop_assert_eq!(total(&e), tronc.perte);
+            // Branche A : ce que le nœud a d'abord montré.
+            let mut a = tronc.clone();
+            let mut diffusees = vec![];
+            for (k, g) in suite_a.iter().enumerate() {
+                a.t += 10;
+                if let Some(tx) = fabriquer(&a, g, &mut prochain, &mut e) {
+                    if a.inscrire(&tx) {
+                        diffusees.push(tx);
+                    }
+                }
+                lire(&mut e, &a, 10 + k);
+            }
+            suivre(&mut e, &a.pieces, a.t);
+            prop_assert_eq!(total(&e), a.perte, "branche A, lue jusqu'au bout");
+            // Réorganisation : B repart de la fourche, horloge comprise.
+            let mut b = tronc.clone();
+            if serre {
+                suivre(&mut e, &b.pieces, b.t);
+                prop_assert_eq!(total(&e), b.perte, "à la fourche, les achats de A sont défaits");
+            }
+            for (k, (tx, (rejouer, intrus))) in diffusees.iter().zip(&rejeu).enumerate() {
+                b.t += 7;
+                if let Some(g) = intrus {
+                    if let Some(autre) = fabriquer(&b, g, &mut prochain, &mut e) {
+                        b.inscrire(&autre);
+                    }
+                    lire(&mut e, &b, 20 + k);
+                }
+                if *rejouer {
+                    b.inscrire(tx);
+                }
+                lire(&mut e, &b, 30 + k);
+            }
+            for (k, g) in suite_b.iter().enumerate() {
+                b.t += 10;
+                if let Some(tx) = fabriquer(&b, g, &mut prochain, &mut e) {
+                    b.inscrire(&tx);
+                }
+                lire(&mut e, &b, k);
+            }
+            suivre(&mut e, &b.pieces, b.t);
+            let t = total(&e);
+            if serre {
+                prop_assert_eq!(t, b.perte, "achats reconnus = dépense réelle de la branche finale");
+                let mut ids: Vec<&String> = e.achats.iter().map(|x| &x.txid).collect();
+                ids.sort();
+                let n = ids.len();
+                ids.dedup();
+                prop_assert_eq!(ids.len(), n, "une transaction comptée deux fois : {:?}", e.achats);
+            } else {
+                // Lectures espacées : une réorganisation peut rester invisible (aucune pièce déjà vue
+                // ne réapparaît, par exemple quand la pièce intermédiaire d'une chaîne de paiements
+                // revient). L'écart est alors borné par ce que la branche abandonnée avait dépensé.
+                let abandonnee = a.perte - tronc.perte;
+                prop_assert!(t + abandonnee >= b.perte, "achats {} trop petits : dépense finale {}, abandonnée {}", t, b.perte, abandonnee);
+                prop_assert!(t <= b.perte + abandonnee, "achats {} trop grands : dépense finale {}, abandonnée {}", t, b.perte, abandonnee);
+            }
+        }
+    }
+
+    /// Cas choisis à la main : ce que fait `suivre` à chaque étape d'une réorganisation.
+    #[test]
+    fn reorganisation_suivi_cas_choisis() {
+        let p = |n: u32, i: u32, v: u64| Piece { lignee: None, outpoint: op(n, i), valeur: v, creation: Some(1) };
+        let ids = |e: &EtatCoeur| e.achats.iter().map(|a| (a.txid.clone(), a.sompi)).collect::<Vec<_>>();
+
+        // (1) Paiement 1 (300) confirmé et vu, puis défait ; un paiement concurrent 2 (100) de la
+        // même pièce est inscrit à la place. Un seul achat reste : le paiement 2.
+        let mut e = etat_initial(&[1_000]);
+        suivre(&mut e, &[p(0, 0, 1_000)], 10);
+        suivre(&mut e, &[p(1, 1, 700)], 20);
+        assert_eq!(ids(&e), vec![(txid(1).to_string(), 300)]);
+        suivre(&mut e, &[p(0, 0, 1_000)], 15); // réorganisation : la pièce réapparaît, l'horloge recule
+        assert!(e.achats.is_empty(), "l'achat défait n'est plus compté : {:?}", e.achats);
+        suivre(&mut e, &[p(2, 1, 900)], 25);
+        assert_eq!(ids(&e), vec![(txid(2).to_string(), 100)]);
+
+        // (2) Le même paiement est ré-inscrit après la réorganisation : compté une fois.
+        let mut e = etat_initial(&[1_000]);
+        suivre(&mut e, &[p(0, 0, 1_000)], 10);
+        suivre(&mut e, &[p(1, 1, 700)], 20);
+        suivre(&mut e, &[p(0, 0, 1_000)], 15);
+        suivre(&mut e, &[p(1, 1, 700)], 30);
+        assert_eq!(ids(&e), vec![(txid(1).to_string(), 300)], "ancien comportement : compté deux fois");
+
+        // (3) Deux paiements enchaînés défaits ensemble (la suite dépensait la continuation).
+        let mut e = etat_initial(&[1_000]);
+        suivre(&mut e, &[p(0, 0, 1_000)], 10);
+        suivre(&mut e, &[p(1, 1, 700)], 20);
+        suivre(&mut e, &[p(2, 1, 600)], 30);
+        assert_eq!(total(&e), 400);
+        suivre(&mut e, &[p(0, 0, 1_000)], 12);
+        assert!(e.achats.is_empty());
+
+        // (4) Réorganisation et paiement concurrent entre deux lectures (la pièce ne réapparaît
+        // jamais aux yeux de l'outil) : le total est exact quand le concurrent dépense plus ;
+        // quand il dépense moins, le total garde l'ancien chiffre (trop grand, jamais trop petit).
+        let mut e = etat_initial(&[1_000]);
+        suivre(&mut e, &[p(0, 0, 1_000)], 10);
+        suivre(&mut e, &[p(1, 1, 700)], 20);
+        suivre(&mut e, &[p(2, 1, 500)], 30);
+        assert_eq!(total(&e), 500, "exact : 1 000 − 500");
+        let mut e = etat_initial(&[1_000]);
+        suivre(&mut e, &[p(0, 0, 1_000)], 10);
+        suivre(&mut e, &[p(1, 1, 700)], 20);
+        suivre(&mut e, &[p(2, 1, 900)], 30);
+        assert_eq!(total(&e), 300, "limite : la dépense réelle est 100, l'affichage reste à 300");
+
+        // (5) Deux paiements de pièces différentes entre deux lectures forment un seul achat ; si
+        // un seul est défait, l'achat est recompté pour ce qui reste vrai.
+        let mut e = etat_initial(&[1_000, 1_000]);
+        suivre(&mut e, &[p(0, 0, 1_000), p(0, 1, 1_000)], 10);
+        suivre(&mut e, &[p(1, 1, 700), p(2, 1, 800)], 20);
+        assert_eq!(total(&e), 500);
+        suivre(&mut e, &[p(0, 0, 1_000), p(2, 1, 800)], 15);
+        assert_eq!(ids(&e), vec![(txid(2).to_string(), 200)], "seul le paiement 2 reste");
+    }
+
+    /// Limite constatée par le modèle (sans réorganisation) : un dépôt du propriétaire, puis un
+    /// paiement de l'agent depuis la pièce déposée, entre deux lectures. La pièce déposée n'a jamais
+    /// été vue : sa disparition n'est pas comptée, la continuation passe pour un revenu. L'achat
+    /// n'apparaît pas dans la liste. La perte nette affichée (apports − solde) reste exacte.
+    #[test]
+    fn depot_et_paiement_entre_deux_lectures() {
+        let p = |n: u32, i: u32, v: u64| Piece { lignee: None, outpoint: op(n, i), valeur: v, creation: Some(1) };
+        let mut e = etat_initial(&[1_000]);
+        suivre(&mut e, &[p(0, 0, 1_000)], 10);
+        e.apports.push(Apport { txid: txid(1).to_string(), sompi: 500, daa: 15 });
+        suivre(&mut e, &[p(0, 0, 1_000), p(2, 1, 400)], 20);
+        assert_eq!(total(&e), 0, "achat de 100 non listé (limite connue)");
+        let nette = e.apports.iter().map(|a| a.sompi).sum::<u64>() - 1_400;
+        assert_eq!(nette, 100, "la perte nette, elle, est exacte");
+    }
+
+    /// Double paiement après un échec apparent (chaos réseau, point 2). Un coffre à deux pièces
+    /// égales et prêtes ; l'agent paie 0,1 TKAS au vendeur V, la diffusion « échoue » (délai
+    /// dépassé, ou refus d'un nœud alors qu'un autre l'a relayé). L'agent relance la même demande.
+    #[test]
+    fn double_paiement_apres_echec_apparent() {
+        let k = |b: u8| Keypair::from_seckey_slice(secp256k1::SECP256K1, &[b; 32]).unwrap();
+        let c = super::tests::coeur(200_000_000, 864_000);
+        let art = c.artifact().unwrap();
+        let v = pay_to_address_script(&address(&k(9)));
+        let montant = 10_000_000u64;
+        let spent = montant + FEE;
+        let a = Piece { lignee: None, outpoint: op(1, 0), valeur: 1_000_000_000, creation: Some(0) };
+        let b = Piece { lignee: None, outpoint: op(1, 1), valeur: 1_000_000_000, creation: Some(0) };
+        let now = 2_000_000u64;
+        let choisie = piece_prete(&c, &[a.clone(), b.clone()], now, spent).unwrap().clone();
+        let autre = if choisie.outpoint == a.outpoint { b.clone() } else { a.clone() };
+        // Même pièce, même demande : la transaction reconstruite est la même (même identifiant) ;
+        // deux signatures sur une même pièce ne peuvent jamais être inscrites toutes les deux.
+        let tx1 = tx_payer(&c, &art, None, &choisie, v.clone(), montant, FEE, &k(2), None).unwrap();
+        let bis = tx_payer(&c, &art, None, &choisie, v.clone(), montant, FEE, &k(2), None).unwrap();
+        assert_eq!(tx1.id(), bis.id());
+        let rec = en_cours_de(&tx1, requete_payer(&v, montant)).unwrap();
+        assert_eq!(rec.entree, cle(&choisie));
+        let relu: Transaction = borsh::from_slice(&hex::decode(&rec.tx).unwrap()).unwrap();
+        assert_eq!(relu.id(), tx1.id(), "la transaction gardée se rediffuse à l'identique");
+
+        // (a) Le paiement 1 était en fait inscrit (réponse perdue). Sans mémoire, la relance
+        // choisit l'autre pièce, encore prête : un second paiement au même vendeur. C'était le
+        // comportement de `payer` et de l'agent x402 avant la correction.
+        let continuation = Piece { lignee: None, outpoint: TransactionOutpoint::new(tx1.id(), 1), valeur: tx1.outputs[1].value, creation: Some(now + 5) };
+        let apres = [autre.clone(), continuation];
+        assert_eq!(piece_prete(&c, &apres, now + 10, spent).map(|p| p.outpoint), Some(autre.outpoint), "sans mémoire : second paiement possible");
+        assert_eq!(sort_de(&rec, &apres), Sort::Inscrit, "avec mémoire : reconnu payé, rien de signé");
+
+        // (b) Le paiement 1 est encore en vol (au mempool, ou retombé après un refus d'un nœud) :
+        // sa pièce est toujours là. Le choix parmi des pièces égales dépend de l'ordre renvoyé par
+        // le nœud : la relance peut prendre l'autre pièce, et les deux paiements passer.
+        assert_ne!(
+            piece_prete(&c, &[a.clone(), b.clone()], now, spent).map(|p| p.outpoint),
+            piece_prete(&c, &[b.clone(), a.clone()], now, spent).map(|p| p.outpoint),
+            "deux pièces égales : la pièce choisie dépend de l'ordre de lecture"
+        );
+        assert_eq!(sort_de(&rec, &[b.clone(), a.clone()]), Sort::EnAttente, "avec mémoire : même transaction rediffusée");
+
+        // (c) Sa pièce a été dépensée sans continuation visible (paiement concurrent après une
+        // réorganisation, gel, regonflement) : issue inconnue, signalée une fois.
+        assert_eq!(sort_de(&rec, &[autre.clone()]), Sort::Inconnu);
+
+        // Registre sur disque : une entrée par demande, remplacée, bornée, oubliée.
+        let dir = std::env::temp_dir().join(format!("plafond-en-cours-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("etat.json.en-cours.json").to_string_lossy().into_owned();
+        let _ = std::fs::remove_file(&f);
+        en_cours_noter(&f, rec.clone()).unwrap();
+        en_cours_noter(&f, EnCours { txid: "autre".into(), ..rec.clone() }).unwrap();
+        assert_eq!(en_cours_lire(&f).len(), 1, "une seule entrée par demande");
+        for i in 0..30 {
+            en_cours_noter(&f, EnCours { requete: format!("r{i}"), ..rec.clone() }).unwrap();
+        }
+        let v20 = en_cours_lire(&f);
+        assert_eq!(v20.len(), 20);
+        assert!(!v20.iter().any(|x| x.requete == rec.requete), "les plus anciennes sortent d'abord");
+        for x in &v20 {
+            en_cours_oublier(&f, &x.requete);
+        }
+        assert!(!std::path::Path::new(&f).exists(), "registre vide : fichier retiré");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Gel et réorganisation (R58) : `SuiviGel` reprend dès qu'une pièce utilisable réapparaît,
+    /// même après avoir conclu. `geler` s'arrête, lui, à la première conclusion stable : une
+    /// réorganisation plus profonde que `GEL_STABLE` après cette conclusion n'est pas couverte
+    /// (limite documentée dans le rapport chaos réseau).
+    #[test]
+    fn gel_et_reorganisation_profonde() {
+        let piece = Piece { lignee: None, outpoint: op(1, 1), valeur: 1_000_000_000, creation: Some(500) };
+        let mut suivi = SuiviGel::default();
+        assert_eq!(suivi.observer(std::slice::from_ref(&piece), 1_000), EtatGel::ARapatrier);
+        assert_eq!(suivi.observer(&[], 1_005), EtatGel::EnAttente);
+        assert_eq!(suivi.observer(&[], 1_005 + GEL_STABLE), EtatGel::Stable);
+        // Réorganisation de plus de GEL_STABLE : le gel est défait, la pièce revient.
+        assert_eq!(suivi.observer(std::slice::from_ref(&piece), 1_004), EtatGel::ARapatrier, "le suivi, lui, ne reste pas sur « terminé »");
     }
 }

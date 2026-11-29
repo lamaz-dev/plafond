@@ -438,7 +438,27 @@ fn agent_buy(handle: &Handle, owner_pk: &[u8], agent: &Keypair, url: &str, mode:
     handle.block_on(liberer(&rpc))?;
     let vue = vue?;
     let spent = amount as u64 + FEE;
-    let prete = vue.pieces.iter().filter(|p| p.valeur > spent && p.creation.is_some_and(|cr| cr + vue.coeur.attente(spent as i64) + 20 <= vue.now)).max_by_key(|p| p.valeur);
+    // Chaos réseau : un paiement déjà remis pour cette même requête, resté sans issue constatée
+    // (vendeur muet, refus après remise, réorganisation). Jamais de second paiement sur une autre
+    // pièce tant que le premier peut encore être inscrit.
+    let requete = format!("x402:{}:{}:{}", request_hash("GET", url), pay_to, amount);
+    let chemin = coffre::chemin_en_cours();
+    let precedent = (mode == Mode::Normal).then(|| coffre::en_cours_lire(&chemin).into_iter().find(|r| r.requete == requete)).flatten();
+    let (reservee, decision) = decider_precedent(precedent.as_ref(), &vue.pieces);
+    if let Some(refus) = decision {
+        coffre::en_cours_oublier(&chemin, &requete);
+        println!("[AGENT] {refus}");
+        return Ok(Achat::refus(amount, refus));
+    }
+    let prete = match &reservee {
+        Some(k) => vue.pieces.iter().find(|p| format!("{}:{}", p.outpoint.transaction_id, p.outpoint.index) == *k).filter(|p| coffre::piece_prete(&vue.coeur, std::slice::from_ref(*p), vue.now, spent).is_some()),
+        None => coffre::piece_prete(&vue.coeur, &vue.pieces, vue.now, spent),
+    };
+    if let (Some(r), None) = (&precedent, prete) {
+        let raison = format!("le paiement {} déjà remis pour cette requête peut encore être inscrit et sa pièce n'est pas prête : pas de second paiement", r.txid);
+        println!("[AGENT] {raison}");
+        return Ok(Achat::refus(amount, raison));
+    }
     let piece = match (&mode, prete) {
         (_, Some(p)) => p.clone(),
         (&Mode::Normal, None) => {
@@ -482,7 +502,26 @@ fn agent_buy(handle: &Handle, owner_pk: &[u8], agent: &Keypair, url: &str, mode:
         }
     });
     println!("[AGENT] paiement signé depuis le coffre, envoi au vendeur");
-    Ok(conclure(http.get(url).set("PAYMENT-SIGNATURE", &B64.encode(payload.to_string())).call(), amount, &txid))
+    // Noté avant la remise : à partir d'elle, le vendeur détient une transaction valable (R64).
+    if mode == Mode::Normal {
+        coffre::en_cours_noter(&chemin, coffre::en_cours_de(&tx, requete.clone())?)?;
+    }
+    let achat = conclure(http.get(url).set("PAYMENT-SIGNATURE", &B64.encode(payload.to_string())).call(), amount, &txid);
+    if achat.refus.is_none() {
+        coffre::en_cours_oublier(&chemin, &requete);
+    }
+    Ok(achat)
+}
+
+/// Un paiement déjà remis pour la même requête (`precedent`), lu sur les pièces du coffre :
+/// (pièce à réutiliser obligatoirement, refus à rendre sans rien signer).
+fn decider_precedent(precedent: Option<&coffre::EnCours>, pieces: &[coffre::Piece]) -> (Option<String>, Option<String>) {
+    let Some(r) = precedent else { return (None, None) };
+    match coffre::sort_de(r, pieces) {
+        coffre::Sort::EnAttente => (Some(r.entree.clone()), None),
+        coffre::Sort::Inscrit => (None, Some(format!("le paiement {} remis pour cette requête a été inscrit : le vendeur est payé, pas de second paiement (contenu à réclamer au vendeur)", r.txid))),
+        coffre::Sort::Inconnu => (None, Some(format!("issue inconnue du paiement {} remis pour cette requête (sa pièce a été dépensée) : vérifier avant de racheter ; la requête suivante paiera", r.txid))),
+    }
 }
 
 /// Issue d'un achat une fois le paiement signé REMIS au vendeur (R64). À partir de là, le vendeur
@@ -647,6 +686,38 @@ mod vendeurs_malveillants {
         });
         let a = conclure(client_http_delai(Duration::from_secs(5)).get(&url).call(), 123, TXID);
         assert_eq!(a.refus.as_deref(), Some("refusé par le vendeur : non"));
+    }
+}
+
+/// Chaos réseau : un paiement remis au vendeur sans issue constatée (vendeur muet, 402 après la
+/// remise, réorganisation), puis la même requête relancée par l'appelant (clé d'idempotence neuve,
+/// routeur redémarré).
+#[cfg(test)]
+mod chaos_reseau {
+    use super::*;
+    use crate::coffre::{EnCours, Piece};
+    use kaspa_consensus_core::tx::{TransactionId, TransactionOutpoint};
+
+    fn piece(t: u8, i: u32) -> Piece {
+        Piece { lignee: None, outpoint: TransactionOutpoint::new(TransactionId::from_bytes([t; 32]), i), valeur: 1_000_000_000, creation: Some(0) }
+    }
+
+    #[test]
+    fn meme_requete_jamais_payee_deux_fois() {
+        let (a, b) = (piece(1, 0), piece(1, 1));
+        let paye = TransactionId::from_bytes([7; 32]);
+        let rec = EnCours { requete: "x402:h:v:1".into(), txid: paye.to_string(), entree: format!("{}:0", a.outpoint.transaction_id), tx: String::new() };
+        // Aucun paiement en cours : choix libre.
+        assert_eq!(decider_precedent(None, &[a.clone(), b.clone()]), (None, None));
+        // En vol : la pièce du premier paiement est imposée (les deux ne peuvent pas passer).
+        assert_eq!(decider_precedent(Some(&rec), &[b.clone(), a.clone()]), (Some(rec.entree.clone()), None));
+        // Inscrit (sa continuation est au coffre) : refus sans rien signer.
+        let cont = Piece { outpoint: TransactionOutpoint::new(paye, 1), ..piece(0, 0) };
+        let (p, refus) = decider_precedent(Some(&rec), &[b.clone(), cont]);
+        assert!(p.is_none() && refus.unwrap().contains("vendeur est payé"));
+        // Pièce dépensée sans trace : refus une fois (la requête suivante paiera).
+        let (p, refus) = decider_precedent(Some(&rec), std::slice::from_ref(&b));
+        assert!(p.is_none() && refus.unwrap().contains("issue inconnue"));
     }
 }
 

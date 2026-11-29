@@ -2,6 +2,7 @@
 
 import json
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -47,6 +48,9 @@ class FauxRouteur(BaseHTTPRequestHandler):
             return self._repondre(402, {"statut_vendeur": 402, "contenu": "", "paiement": None, "refus": "hors du budget du coffre"})
         if url.endswith("/rejoue"):
             return self._repondre(200, {"rejoue": True, "reponse": {"statut_vendeur": 200, "contenu": "déjà payé", "paiement": None}})
+        if url.endswith("/lent"):
+            time.sleep(1.5)  # le routeur paie, mais répond après le délai du client
+            return self._repondre(200, {"statut_vendeur": 200, "contenu": "payé", "paiement": None, "refus": None})
         if url.endswith("/interdit"):
             return self._repondre(403, {"erreur": "vendeur non autorisé"})
         self._repondre(404, {"erreur": "inconnu"})
@@ -94,6 +98,20 @@ class TestClient(unittest.TestCase):
         with self.assertRaises(ErreurCoffre) as e:
             VaultClient(self.url, "mauvaise").budget()
         self.assertEqual(e.exception.statut, 401)
+
+    def test_sans_reponse_la_cle_est_rendue_pour_relancer(self):
+        # Chaos réseau : le routeur a peut-être payé ; relancer avec une clé neuve paierait deux fois.
+        lent = VaultClient(self.url, CLE, delai=0.3)
+        with self.assertRaises(ErreurCoffre) as e:
+            lent.fetch("https://api.exemple.org/lent")
+        self.assertEqual(e.exception.statut, 0)
+        cle = e.exception.cle_idempotence
+        self.assertTrue(cle)
+        self.assertEqual(RECU[-1]["idem"], cle)
+        self.assertIn(cle, e.exception.message)
+        time.sleep(1.5)
+        self.vault.fetch("https://api.exemple.org/meteo", cle_idempotence=cle)
+        self.assertEqual(RECU[-1]["idem"], cle, "la relance porte la même clé")
 
     def test_budget(self):
         b = self.vault.budget()
