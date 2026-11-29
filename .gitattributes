@@ -1,3 +1,6 @@
 # Fins de ligne Unix partout (y compris sous Windows) : les empreintes publiées portent sur le texte des sources.
 * text=auto eol=lf
 *.bat text eol=crlf
+
+# Coloration des contrats SilverScript sur GitHub (conseil de La_Gauffre) : syntaxe proche de JavaScript.
+*.sil linguist-language=JavaScript
