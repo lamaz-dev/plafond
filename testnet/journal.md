@@ -2036,3 +2036,5 @@ Solde du propriétaire : 976.24500823 TKAS (4 UTXO)
 Coffre : pas encore déployé
 
 ```
+
+- 2026-11-29 16:24 UTC · endurance n°1 · paiement OK (frais 0.0000 KAS, masse ?) · coffre ? · ANOMALIE : tableau du coffre illisible
