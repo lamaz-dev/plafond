@@ -532,13 +532,32 @@ fn fusion(r: &mut Value, commun: &Value) {
     }
 }
 
+/// P9 : le journal de la console (adresses, montants, identifiants de mandat) est rangé dans le
+/// dossier du compte, celui du fichier d'état par défaut, et jamais dans le dossier de lancement.
+fn chemin_journal() -> std::path::PathBuf {
+    let etat = etat_par_defaut();
+    let dossier = std::path::Path::new(&etat).parent().filter(|p| !p.as_os_str().is_empty()).map(std::path::Path::to_path_buf).unwrap_or_else(|| ".".into());
+    dossier.join("console-journal.jsonl")
+}
+
 fn journal(entree: Value) {
     use std::io::Write;
     let ligne = json!({ "instant": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0), "action": entree });
-    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open("console-journal.jsonl") {
+    let chemin = chemin_journal();
+    if let Some(d) = chemin.parent() {
+        let _ = fs::create_dir_all(d);
+    }
+    // Lisible par le seul utilisateur (0600, ou liste d'accès privée sous Windows) dès sa création ;
+    // un journal laissé plus ouvert par une version précédente est restreint au passage.
+    if !chemin.exists() {
+        let _ = crate::prive::creer(&chemin);
+    } else if !crate::prive::est_prive(&chemin).unwrap_or(true) {
+        let _ = crate::prive::proteger(&chemin);
+    }
+    if let Ok(mut f) = fs::OpenOptions::new().append(true).open(&chemin) {
         let _ = writeln!(f, "{ligne}");
     }
-    crate::sobriete::borner("console-journal.jsonl", crate::sobriete::JOURNAL_MAX);
+    crate::sobriete::borner(&chemin.to_string_lossy(), crate::sobriete::JOURNAL_MAX);
 }
 
 /// La démo ouvre la console dans le navigateur par défaut (rien à recopier pour la filmer).
@@ -986,8 +1005,9 @@ pub type CompteOuvert = (Keypair, agents::Principal, cle::Enveloppe);
 /// Phase verrouillée : seules la page, l'état du compte, la création et la connexion répondent.
 pub fn porte(serveur: &tiny_http::Server, session: &Session, fichiers: &FichiersCompte) -> Res<CompteOuvert> {
     let port = serveur.server_addr().to_ip().map(|a| a.port()).unwrap_or(PORT);
-    let hotes = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
-    let origines = [format!("http://127.0.0.1:{port}"), format!("http://localhost:{port}")];
+    // P11 : 127.0.0.1 seulement. La console n'écoute que là ; « localhost » peut désigner [::1], où
+    // un autre programme de la machine peut écouter sur le même port et se faire passer pour elle.
+    let (hotes, origines) = ([format!("127.0.0.1:{port}")], [format!("http://127.0.0.1:{port}")]);
     let mut garde = Garde::neuve();
     // Corps lu et réponse écrite hors de la boucle (src/entree.rs) : un client lent ne fige rien.
     let ouvert = crate::entree::boucle(serveur, CORPS_MAX, crate::entree::sans_priorite, |req, corps_recu| {
@@ -1280,8 +1300,9 @@ fn resultat(r: Res<String>) -> Rep {
 pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, owner: Keypair, agent_principal: impl Into<agents::Principal>, chemin_cle: Option<String>, enveloppe: Option<cle::Enveloppe>) {
     let agent_principal: agents::Principal = agent_principal.into();
     let port = serveur.server_addr().to_ip().map(|a| a.port()).unwrap_or(PORT);
-    let hotes = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
-    let origines = [format!("http://127.0.0.1:{port}"), format!("http://localhost:{port}")];
+    // P11 : 127.0.0.1 seulement. La console n'écoute que là ; « localhost » peut désigner [::1], où
+    // un autre programme de la machine peut écouter sur le même port et se faire passer pour elle.
+    let (hotes, origines) = ([format!("127.0.0.1:{port}")], [format!("http://127.0.0.1:{port}")]);
     let mut cours = Cours::nouveau();
     let mut garde = Garde::neuve();
     // Secret de double authentification en cours d'activation (en mémoire seulement).

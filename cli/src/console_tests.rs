@@ -394,7 +394,7 @@ fn chaine_complete_sans_fuite_de_cle_ni_de_secret() {
     fil.join().unwrap();
     *ETAT_DEFAUT.lock().unwrap_or_else(|e| e.into_inner()) = None;
     // aucune fuite : réponses, journal de la console, fichiers restés côté console
-    let journal_console = std::fs::read_to_string("console-journal.jsonl").unwrap_or_default();
+    let journal_console = std::fs::read_to_string(d.join("console-journal.jsonl")).unwrap_or_default();
     let mut cote_console = String::new();
     for f in [d.join("agents.json"), d.join("agents").join(format!("{}.secrets.json", a.id)), d.join("evenements.jsonl")] {
         cote_console += &std::fs::read_to_string(f).unwrap_or_default();
@@ -1080,4 +1080,75 @@ fn page_sans_point_d_injection() {
     // (le troisième « target » est celui de la fonction `lien`, vérifiée juste au-dessus)
     assert_eq!(PAGE.matches("target=\"_blank\"").count(), PAGE.matches("target=\"_blank\" rel=\"noopener").count() + 1, "lien externe sans noopener");
     assert!(explorer("x").starts_with("https://"));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Suite du test d'intrusion (constats faibles P9 à P22, 29-30 novembre 2026)
+// ---------------------------------------------------------------------------------------------
+
+/// P9 : le journal de la console (adresses, montants, identifiants de mandat) va dans le dossier du
+/// compte, jamais dans le dossier de lancement, et il n'est lisible que par l'utilisateur, y compris
+/// après avoir été raccourci (copie puis renommage) et s'il avait été laissé ouvert avant.
+#[test]
+fn p9_journal_de_la_console_prive_dans_le_dossier_du_compte() {
+    let _verrou = VERROU_ETAT.lock().unwrap_or_else(|e| e.into_inner());
+    let d = std::env::temp_dir().join(format!("plafond-p9-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    *ETAT_DEFAUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(d.join("etat-coffre.json").to_string_lossy().into_owned());
+    let marque = format!("p9-{}", std::process::id());
+    journal(json!({ "essai": marque }));
+    let chemin = d.join("console-journal.jsonl");
+    let ecrit = fs::read_to_string(&chemin).unwrap_or_default();
+    let prive_cree = crate::prive::est_prive(&chemin).unwrap_or(false);
+    let droits_cree = crate::prive::droits(&chemin);
+    // assez de lignes pour dépasser 1 Mo : le journal est raccourci
+    let long = "x".repeat(2000);
+    for _ in 0..600 {
+        journal(json!({ "bourrage": long }));
+    }
+    let taille = fs::metadata(&chemin).map(|m| m.len()).unwrap_or(0);
+    let prive_raccourci = crate::prive::est_prive(&chemin).unwrap_or(false);
+    // un journal laissé lisible par tous (version précédente) est restreint à la ligne suivante
+    #[cfg(unix)]
+    let restreint = {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&chemin, fs::Permissions::from_mode(0o644));
+        journal(json!({ "essai": "après" }));
+        crate::prive::est_prive(&chemin).unwrap_or(false)
+    };
+    #[cfg(not(unix))]
+    let restreint = true;
+    *ETAT_DEFAUT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    let _ = fs::remove_dir_all(&d);
+    assert!(ecrit.contains(&marque), "le journal n'est pas dans le dossier du compte");
+    assert!(prive_cree, "journal créé lisible par les autres : {droits_cree}");
+    assert!(taille <= crate::sobriete::JOURNAL_MAX, "journal non raccourci : {taille} octets");
+    assert!(prive_raccourci, "journal raccourci devenu lisible par les autres");
+    assert!(restreint, "journal laissé lisible par les autres non restreint");
+}
+
+/// P11 : la console n'écoute que sur 127.0.0.1. Le nom « localhost » (qui peut désigner [::1], où un
+/// autre programme de la machine peut écouter sur le même port) n'est accepté ni comme hôte ni comme
+/// origine, ni pour échanger le ticket du lien, ni pour une action.
+#[test]
+fn p11_localhost_ni_hote_ni_origine() {
+    let (base, port, serveur, fil) = console_simple();
+    let statut = |r: Result<ureq::Response, ureq::Error>| match r {
+        Ok(r) => r.status(),
+        Err(ureq::Error::Status(c, _)) => c,
+        Err(e) => panic!("{e}"),
+    };
+    let localhost = format!("localhost:{port}");
+    let page = statut(ureq::get(&format!("{base}/")).set("Host", &localhost).call());
+    let api = statut(ureq::get(&format!("{base}/api/securite")).set("Host", &localhost).set("X-Jeton", "jeton-de-test").call());
+    let origine = format!("http://localhost:{port}");
+    let action = statut(ureq::post(&format!("{base}/api/regles")).set("X-Jeton", "jeton-de-test").set("Origin", &origine).send_string("{}"));
+    let echange = statut(ureq::post(&format!("{base}/api/session")).set("Origin", &origine).set("X-Ticket", "t").call());
+    // la console elle-même reste joignable par son adresse
+    let normale = statut(ureq::get(&format!("{base}/")).call());
+    serveur.unblock();
+    fil.join().unwrap();
+    assert_eq!((page, api), (421, 421), "« localhost » accepté comme hôte");
+    assert_eq!((action, echange), (403, 403), "« http://localhost » accepté comme origine");
+    assert_eq!(normale, 200);
 }

@@ -30,3 +30,4 @@ testnet/*.json
 testnet/*.jsonl
 testnet/journal.md
 __pycache__/
+**/console-journal.jsonl

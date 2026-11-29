@@ -75,7 +75,14 @@ pub fn borner(chemin: &str, max: u64) {
     }
     let reste = texte[debut..].split_once('\n').map(|(_, r)| r).unwrap_or("");
     let tmp = format!("{chemin}.nouveau");
-    if std::fs::write(&tmp, reste).is_ok() {
+    // Un journal privé (P9) le reste après le raccourcissement : la copie est créée privée.
+    let ecrit = if crate::prive::est_prive(Path::new(chemin)).unwrap_or(false) {
+        let _ = std::fs::remove_file(&tmp);
+        crate::prive::ecrire(Path::new(&tmp), reste.as_bytes()).is_ok()
+    } else {
+        std::fs::write(&tmp, reste).is_ok()
+    };
+    if ecrit {
         let _ = std::fs::rename(&tmp, chemin);
     }
 }
