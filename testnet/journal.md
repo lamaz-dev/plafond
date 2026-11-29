@@ -2088,3 +2088,5 @@ Connecté au testnet-10 : wss://alpha-10.kaspa.stream/kaspa/testnet-10/wrpc/bors
 Coffre FERMÉ : sa lignée est éteinte, son adresse de dépôt ne verse plus rien. Un dépôt qui y arriverait encore attendra que vous le renvoyiez (commande `sas-retour`).
 
 ```
+
+- 2026-11-29 19:34 UTC · endurance n°4 · paiement OK (frais 0.0000 KAS, masse ?) · coupure : même transaction, un seul paiement · coffre 2.6850 KAS
