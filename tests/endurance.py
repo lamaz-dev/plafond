@@ -165,23 +165,31 @@ def txid_de(texte):
 
 
 def masse_et_frais(txid):
-    """Real mass and fee from the public indexer, when it answers (defensive: None otherwise)."""
+    """Real mass and fee from the public indexer, when it answers (defensive: None otherwise).
+    The indexer may lag a few seconds behind the network and returns numbers as strings; a browser-like
+    User-Agent avoids being refused as an anonymous script."""
     if not txid:
         return None, None
-    for _ in range(4):
+    entier = lambda x: int(x) if isinstance(x, (int, str)) and str(x).isdigit() else None
+    req = urllib.request.Request(f"{REST}/transactions/{txid}?resolve_previous_outpoints=light",
+                                 headers={"User-Agent": "Mozilla/5.0 (plafond-endurance)", "Accept": "application/json"})
+    for _ in range(8):
         try:
-            with urllib.request.urlopen(f"{REST}/transactions/{txid}?resolve_previous_outpoints=light", timeout=20) as r:
+            with urllib.request.urlopen(req, timeout=20) as r:
                 t = json.loads(r.read())
-            masse = t.get("mass") or t.get("compute_mass")
-            entrees = [i.get("previous_outpoint_amount") for i in t.get("inputs") or []]
-            sorties = [o.get("amount") for o in t.get("outputs") or []]
-            frais = None
-            if entrees and all(isinstance(x, int) for x in entrees + sorties):
-                frais = sum(entrees) - sum(sorties)
-            return (int(masse) if masse is not None else None), frais
-        except Exception:
-            time.sleep(10)
+            masse = entier(t.get("mass") or t.get("compute_mass"))
+            entrees = [entier(i.get("previous_outpoint_amount")) for i in t.get("inputs") or []]
+            sorties = [entier(o.get("amount")) for o in t.get("outputs") or []]
+            frais = sum(entrees) - sum(sorties) if entrees and None not in entrees + sorties else None
+            if masse is not None or frais is not None:
+                return masse, frais
+        except Exception as e:
+            NOTES_INDEXEUR.append(f"{type(e).__name__}: {str(e)[:80]}")
+        time.sleep(15)
     return None, None
+
+
+NOTES_INDEXEUR = []
 
 
 def adresse_service():
@@ -335,11 +343,19 @@ def etape_paiement(jeton, ident, service, avant):
     t = tableau(jeton, ident)
     vu = next((a for a in achats(t) if a.get("txid") == txid), None)
     masse, frais_indexeur = masse_et_frais(txid)
-    M["paiement"].update(frais_sompi=(vu or {}).get("frais_sompi", frais_indexeur), frais_indexeur_sompi=frais_indexeur,
+    frais_console = (vu or {}).get("frais_sompi") or None  # the console reports 0 when it does not know
+    M["paiement"].update(frais_sompi=frais_indexeur if frais_indexeur is not None else frais_console,
+                         frais_console_sompi=frais_console, frais_indexeur_sompi=frais_indexeur,
                          masse=masse, vu_par_console=bool(vu))
+    if NOTES_INDEXEUR:
+        M["paiement"]["indexeur_erreurs"] = NOTES_INDEXEUR[-2:]
     if solde(avant) is not None and solde(t) is not None:
         baisse = solde(avant) - solde(t)
         M["paiement"]["baisse_coffre_sompi"] = baisse
+        if M["paiement"].get("frais_sompi") is None and baisse >= PAIEMENT:
+            # Last resort: for a single payment the vault's drop is exactly payment + network fee.
+            M["paiement"]["frais_sompi"] = baisse - PAIEMENT
+            M["paiement"]["frais_source"] = "baisse du coffre"
         if baisse > PAIEMENT + FRAIS_MAX:
             anomalie(f"le coffre a baissé de {baisse} sompi pour un paiement de {PAIEMENT} (frais max {FRAIS_MAX})")
 
