@@ -14,14 +14,14 @@ permettent déjà.**
 |---|---|
 | **Jamais la clé d'un propriétaire** | La passerelle ne charge que la clé de chaque agent et la clé *publique* de son propriétaire. Elle refuse de démarrer si une clé de propriétaire est présente dans son environnement. Si elle est piratée, la perte reste dans la limite du covenant de chaque coffre (`C × t / R`), et les fonds ne peuvent toujours revenir qu'à l'adresse de retour de chaque coffre. |
 | **Aucune clé d'API stockée** | Le fichier de configuration ne garde que l'empreinte SHA-256 des clés. Une copie volée du fichier ne permet pas d'appeler la passerelle. Les clés sont comparées en temps constant. |
-| **Arrêt d'urgence** | Une clé d'administration distincte arrête un agent ou tous, immédiatement. Une demande d'arrêt passe avant les requêtes d'agents déjà en attente : elle n'attend que l'achat en cours. L'arrêt est écrit sur le disque et survit à un redémarrage. (C'est un arrêt local : la passerelle refuse de payer. Le gel d'un coffre sur la chaîne reste l'affaire de son propriétaire.) |
+| **Arrêt d'urgence** | Une clé d'administration distincte arrête un agent ou tous, immédiatement. Une demande d'arrêt passe avant les requêtes d'agents déjà en attente : elle n'attend que l'achat en cours. L'arrêt est écrit sur le disque et survit à un redémarrage ; il est aussi relu dans le journal d'audit au démarrage : supprimer le fichier des arrêts ne le lève pas. (C'est un arrêt local : la passerelle refuse de payer. Le gel d'un coffre sur la chaîne reste l'affaire de son propriétaire.) |
 | **Journal d'audit chaîné** | Chaque ligne porte l'empreinte SHA-256 de la précédente. Une ligne modifiée, supprimée ou insérée casse la chaîne : la passerelle refuse de démarrer et `passerelle-verifier` désigne la ligne. La tête de chaîne est exposée pour être recopiée dans un SIEM : c'est ce qui empêche de réécrire tout le journal d'un coup. |
 | **Rien payé sans trace** | La demande est journalisée *avant* le paiement. Si le journal ne peut pas être écrit, le paiement est refusé. Les paramètres d'URL ne sont jamais journalisés (ils peuvent contenir des secrets). |
 | **Tout refusé par défaut** | Clé inconnue, agent arrêté, vendeur hors de la liste de l'agent, http, adresse interne ou de métadonnées cloud, URL ambiguë : refusés avant tout appel réseau. Hors démo, chaque agent doit avoir une liste de vendeurs explicite. |
 | **Clés d'agent privées** | La passerelle refuse de démarrer si le fichier de clé d'un agent est lisible par d'autres comptes de la machine. |
 | **Agents isolés** | Chaque agent a son coffre, sa liste de vendeurs, son plafond par requête, sa limite de débit et son cache d'idempotence. Un agent ne peut ni payer depuis le coffre d'un autre, ni rejouer ses réponses. |
 
-Les requêtes sont traitées une par une : deux achats ne lisent jamais le même état de coffre en même temps. Le corps des requêtes (64 Kio au plus) est lu et les réponses sont écrites hors de cette boucle : un client lent ou muet, même sans clé, ne retient ni les autres agents ni l'arrêt d'urgence. Les refus sont journalisés au plus 30 fois par minute et par agent ; au-delà ils sont comptés, et le total est écrit avec la ligne suivante.
+Les requêtes sont traitées une par une : deux achats ne lisent jamais le même état de coffre en même temps. Le corps des requêtes (64 Kio au plus) est lu et les réponses sont écrites hors de cette boucle : un client lent ou muet, même sans clé, ne retient ni les autres agents ni l'arrêt d'urgence. Les refus sont journalisés au plus 30 fois par minute et par agent ; au-delà ils sont comptés, et le total est écrit avec la ligne suivante. `GET /v1/coffre` et `GET /v1/financement` interrogent le nœud : 60 par minute et par agent, puis `429`, pour qu'un agent ne ralentisse pas les achats des autres.
 
 ## Installation
 
@@ -43,7 +43,8 @@ Les requêtes sont traitées une par une : deux achats ne lisent jamais le même
 Les agents utilisent la même API que le routeur à un seul agent : le SDK Python (`sdk/python`) fonctionne sans
 changement. Points d'entrée : `GET /v1/coffre`, `POST /v1/fetch`, et pour l'administration `GET /admin/etat`,
 `POST /admin/arret`, `POST /admin/reprise`. Une clé d'agent n'atteint pas `/admin`, et la clé d'administration
-ne peut pas payer.
+ne peut pas payer. Avec l'en-tête `Idempotency-Key`, une même clé ne paie jamais deux fois, et sa réponse n'est rejouée que
+pour le même achat (même URL, même plafond) ; réutilisée pour un autre achat, elle reçoit `422` et rien n'est payé.
 
 ## Demande de financement
 
@@ -71,3 +72,7 @@ vault-cli passerelle-verifier passerelle-journal.jsonl
   `exact` passe aujourd'hui par le relais kaspa-x402, pas encore par la passerelle elle-même.
 - La passerelle garde les clés des agents en mémoire. La lancer sur une machine dédiée, derrière TLS, avec des
   dossiers d'agents lisibles par son seul utilisateur, fait partie du déploiement.
+- La bibliothèque HTTP ouvre un fil par connexion, sans plafond. Placez la passerelle derrière un proxy qui limite
+  les connexions et met les corps de requête en tampon (réglage par défaut de la plupart).
+- Le journal d'audit est chaîné mais pas scellé par une clé : qui peut écrire tout le fichier peut tout réécrire.
+  Recopiez la tête de chaîne ailleurs (SIEM) et comparez.

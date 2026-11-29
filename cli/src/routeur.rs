@@ -218,14 +218,53 @@ impl Debit {
 pub struct Idempotence {
     reponses: HashMap<String, (u16, Value)>,
     ordre: VecDeque<String>,
+    /// P15 : empreinte de l'achat servi sous chaque clé (URL et plafond demandés).
+    achats: HashMap<String, [u8; 32]>,
+}
+
+/// Ce que vaut une clé d'idempotence déjà vue pour l'achat demandé.
+pub enum Rejeu {
+    /// Même achat : la réponse enregistrée est rejouée, rien n'est payé.
+    Reponse((u16, Value)),
+    /// Autre achat sous la même clé : refusé (ni rejeu trompeur, ni second paiement).
+    AutreAchat,
+}
+
+/// Empreinte d'une demande d'achat : l'URL et le plafond demandés (un corps illisible : ses octets).
+pub fn empreinte_achat(corps: &[u8]) -> [u8; 32] {
+    use sha2::Digest;
+    let texte = match serde_json::from_slice::<Value>(corps) {
+        Ok(v) => json!([v["url"], v["max_sompi"]]).to_string().into_bytes(),
+        Err(_) => corps.to_vec(),
+    };
+    sha2::Sha256::digest(&texte).into()
+}
+
+/// Refus d'une clé d'idempotence réutilisée pour un autre achat.
+pub fn refus_autre_achat() -> (u16, Value) {
+    (422, json!({ "erreur": "clé d'idempotence déjà utilisée pour un autre achat (autre URL ou autre plafond) : prenez une nouvelle clé" }))
 }
 
 impl Idempotence {
     pub fn new() -> Self {
-        Idempotence { reponses: HashMap::new(), ordre: VecDeque::new() }
+        Idempotence { reponses: HashMap::new(), ordre: VecDeque::new(), achats: HashMap::new() }
     }
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn lire(&self, cle: &str) -> Option<(u16, Value)> {
         self.reponses.get(cle).cloned()
+    }
+    /// P15 : la réponse gardée sous `cle` n'est rejouée que pour le même achat.
+    pub fn rejouer(&self, cle: &str, corps: &[u8]) -> Option<Rejeu> {
+        let r = self.reponses.get(cle)?;
+        match self.achats.get(cle) {
+            Some(e) if *e != empreinte_achat(corps) => Some(Rejeu::AutreAchat),
+            _ => Some(Rejeu::Reponse(r.clone())),
+        }
+    }
+    /// Garde la réponse d'un achat sous sa clé, avec l'empreinte de l'achat.
+    pub fn garder_achat(&mut self, cle: String, corps: &[u8], r: (u16, Value)) {
+        self.achats.insert(cle.clone(), empreinte_achat(corps));
+        self.garder(cle, r);
     }
     pub fn garder(&mut self, cle: String, r: (u16, Value)) {
         if self.reponses.insert(cle.clone(), r).is_none() {
@@ -233,6 +272,7 @@ impl Idempotence {
             if self.ordre.len() > 1000 {
                 if let Some(vieille) = self.ordre.pop_front() {
                     self.reponses.remove(&vieille);
+                    self.achats.remove(&vieille);
                 }
             }
         }
@@ -336,14 +376,16 @@ pub fn servir(serveur: &tiny_http::Server, attendu: &str, idem: &mut Idempotence
         let (statut, corps) = if !autorise {
             (401, json!({ "erreur": "clé d'API invalide" }))
         } else if methode == "POST" && chemin == "/v1/fetch" {
-            if let Some(r) = cle_idem.as_deref().and_then(|k| idem.lire(k)) {
-                (r.0, json!({ "rejoue": true, "reponse": r.1 }))
-            } else {
-                let r = routage(&methode, &chemin, &corps_recu);
-                if let (Some(k), true) = (cle_idem, r.0 == 200 || r.0 == 402) {
-                    idem.garder(k, r.clone());
+            match cle_idem.as_deref().and_then(|k| idem.rejouer(k, &corps_recu)) {
+                Some(Rejeu::Reponse(r)) => (r.0, json!({ "rejoue": true, "reponse": r.1 })),
+                Some(Rejeu::AutreAchat) => refus_autre_achat(),
+                None => {
+                    let r = routage(&methode, &chemin, &corps_recu);
+                    if let (Some(k), true) = (cle_idem, r.0 == 200 || r.0 == 402) {
+                        idem.garder_achat(k, &corps_recu, r.clone());
+                    }
+                    r
                 }
-                r
             }
         } else {
             routage(&methode, &chemin, &corps_recu)
@@ -657,6 +699,34 @@ mod tests {
         assert!(d.autoriser(t0));
         assert!(!d.autoriser(t0 + Duration::from_secs(30)));
         assert!(d.autoriser(t0 + Duration::from_secs(61)));
+    }
+
+    /// P15 (routeur) : même règle que la passerelle, de bout en bout par HTTP.
+    #[test]
+    fn p15_cle_d_idempotence_liee_a_l_achat() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        use std::sync::Arc;
+        let serveur = Arc::new(tiny_http::Server::http("127.0.0.1:0").unwrap());
+        let port = serveur.server_addr().to_ip().unwrap().port();
+        let achats = Arc::new(AtomicUsize::new(0));
+        let (s2, a2) = (serveur.clone(), achats.clone());
+        let boucle = std::thread::spawn(move || {
+            let mut idem = Idempotence::new();
+            servir(&s2, "Bearer cle-de-test-suffisamment-longue-0123456789", &mut idem, |_, _, _| {
+                a2.fetch_add(1, SeqCst);
+                (200, json!({ "contenu": "x" }))
+            });
+        });
+        let appel = |corps: &str| match ureq::post(&format!("http://127.0.0.1:{port}/v1/fetch")).set("Authorization", "Bearer cle-de-test-suffisamment-longue-0123456789").set("Idempotency-Key", "k").send_string(corps) {
+            Ok(r) => r.status(),
+            Err(ureq::Error::Status(c, _)) => c,
+            Err(e) => panic!("{e}"),
+        };
+        let statuts = [appel(r#"{"url":"https://v.exemple.org/a"}"#), appel(r#"{"url":"https://v.exemple.org/b"}"#), appel(r#"{"url":"https://v.exemple.org/a"}"#)];
+        serveur.unblock();
+        boucle.join().unwrap();
+        assert_eq!(statuts, [200, 422, 200]);
+        assert_eq!(achats.load(SeqCst), 1);
     }
 
     #[test]

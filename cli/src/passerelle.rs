@@ -58,7 +58,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::runtime::Handle;
 
-use crate::routeur::{Debit, Idempotence, Politique, egal_temps_constant, url_journal};
+use crate::routeur::{Debit, Idempotence, Politique, Rejeu, egal_temps_constant, refus_autre_achat, url_journal};
 use crate::*;
 
 pub const TOUS: &str = "*";
@@ -115,6 +115,27 @@ pub fn verifier_journal(chemin: &Path) -> Res<(u64, [u8; 32])> {
         n = num;
     }
     Ok((n, tete))
+}
+
+/// P16 : arrêts en vigueur d'après le journal, en rejouant ses lignes « arret » et « reprise »
+/// (la reprise générale lève tous les arrêts, comme à l'administration).
+fn arrets_du_journal(chemin: &Path) -> BTreeSet<String> {
+    let mut arrets = BTreeSet::new();
+    let Ok(f) = std::fs::File::open(chemin) else { return arrets };
+    for v in std::io::BufReader::new(f).lines().map_while(Result::ok).filter_map(|l| serde_json::from_str::<Value>(&l).ok()) {
+        let Some(nom) = v["agent"].as_str() else { continue };
+        match v["evenement"].as_str() {
+            Some("arret") => {
+                arrets.insert(nom.to_string());
+            }
+            Some("reprise") if nom == TOUS => arrets.clear(),
+            Some("reprise") => {
+                arrets.remove(nom);
+            }
+            _ => {}
+        }
+    }
+    arrets
 }
 
 impl Journal {
@@ -189,12 +210,18 @@ pub struct Agent {
     /// P5 : lignes de refus écrites au journal par minute (au-delà : comptées, écrites plus tard).
     refus: Debit,
     refus_tus: u64,
+    /// P14 : lectures du coffre et de la fiche de financement par minute (chacune interroge le nœud).
+    lectures: Debit,
     recharge: Option<crate::financement::Reglage>,
 }
 
 /// Refus journalisés par agent et par minute. Au-delà, le refus est toujours opposé à l'agent, mais
 /// sa ligne n'est plus écrite : elle est comptée et le total part avec la prochaine ligne écrite.
 const REFUS_JOURNALISES_PAR_MINUTE: usize = 30;
+
+/// P14 : lectures (`/v1/coffre`, `/v1/financement`) par agent et par minute. Chacune interroge le
+/// nœud dans la boucle unique : sans limite, un agent ralentissait les achats de tous les autres.
+const LECTURES_PAR_MINUTE: usize = 60;
 
 /// Lit un agent installé par `agent-installer` (même format que `agent-payer`).
 fn charger_agent(dossier: &Path) -> Res<(Vec<u8>, Keypair, Option<Regles>, String)> {
@@ -296,6 +323,7 @@ impl Passerelle {
                 debit: Debit::new(a.debit_par_minute.unwrap_or(30).max(1)),
                 refus: Debit::new(REFUS_JOURNALISES_PAR_MINUTE),
                 refus_tus: 0,
+                lectures: Debit::new(LECTURES_PAR_MINUTE),
                 recharge: a.recharge,
             });
         }
@@ -305,11 +333,20 @@ impl Passerelle {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeSet::new(),
             Err(e) => return Err(format!("{} : {e}", fichier_arrets.display()).into()),
         };
-        let journal = Journal::ouvrir(&rel(cfg.journal.as_deref().unwrap_or("passerelle-journal.jsonl")))?;
+        let chemin_journal = rel(cfg.journal.as_deref().unwrap_or("passerelle-journal.jsonl"));
+        let journal = Journal::ouvrir(&chemin_journal)?;
+        // P16 : les arrêts sont aussi relus dans le journal (vérifié juste au-dessus). Un fichier des
+        // arrêts supprimé ou remis à zéro ne fait plus repartir un agent arrêté au redémarrage.
+        let mut arrets = arrets;
+        let retrouves: Vec<String> = arrets_du_journal(&chemin_journal).into_iter().filter(|n| (n == TOUS || vus_noms.contains(n)) && !arrets.contains(n)).collect();
+        if !retrouves.is_empty() {
+            eprintln!("[PASSERELLE] arrêts absents de {} mais inscrits au journal, rétablis : {retrouves:?}", fichier_arrets.display());
+            arrets.extend(retrouves.iter().cloned());
+        }
         if cfg.vendeur_demo && !cfg.demo {
             return Err("vendeur_demo exige demo : true (réseau de test uniquement)".into());
         }
-        Ok(Passerelle {
+        let p = Passerelle {
             vendeur_demo: cfg.vendeur_demo,
             ecoute: cfg.ecoute.unwrap_or_else(|| format!("127.0.0.1:{}", routeur::PORT)),
             agents,
@@ -322,7 +359,11 @@ impl Passerelle {
             cours: Box::new(|| None),
             acheter,
             lire,
-        })
+        };
+        if !retrouves.is_empty() {
+            p.enregistrer_arrets().map_err(|e| format!("{} : arrêts rétablis mais non enregistrés : {e}", p.fichier_arrets.display()))?;
+        }
+        Ok(p)
     }
 
     pub fn noms(&self) -> Vec<String> {
@@ -483,6 +524,10 @@ impl Passerelle {
             self.journaliser_refus(i, json!({ "evenement": "refus-arret", "agent": nom, "chemin": chemin }));
             return (423, json!({ "erreur": "agent arrêté par l'administrateur" }));
         }
+        if r.methode == "GET" && matches!(r.chemin, "/v1/coffre" | "/v1/financement") && !self.agents[i].lectures.autoriser(Instant::now()) {
+            self.journaliser_refus(i, json!({ "evenement": "refus-lectures", "agent": nom, "chemin": r.chemin }));
+            return (429, json!({ "erreur": format!("trop de lectures par minute ({LECTURES_PAR_MINUTE} au plus) : chacune interroge le réseau") }));
+        }
         match (r.methode, r.chemin) {
             ("GET", "/v1/coffre") => match (self.lire)(&self.agents[i]) {
                 Ok(v) => (200, v),
@@ -493,12 +538,14 @@ impl Passerelle {
             ("GET", "/v1/financement") => (200, self.financement(i)),
             ("POST", "/v1/fetch") => {
                 let cle_idem = r.idempotence.map(|k| k.chars().take(128).collect::<String>());
-                if let Some(rejoue) = cle_idem.as_deref().and_then(|k| self.idem.get(&nom).and_then(|m| m.lire(k))) {
-                    return (rejoue.0, json!({ "rejoue": true, "reponse": rejoue.1 }));
+                match cle_idem.as_deref().and_then(|k| self.idem.get(&nom).and_then(|m| m.rejouer(k, r.corps.as_bytes()))) {
+                    Some(Rejeu::Reponse(rejoue)) => return (rejoue.0, json!({ "rejoue": true, "reponse": rejoue.1 })),
+                    Some(Rejeu::AutreAchat) => return refus_autre_achat(),
+                    None => {}
                 }
                 let rep = self.fetch(i, r.corps);
                 if let (Some(k), true) = (cle_idem, rep.0 == 200 || rep.0 == 402) {
-                    self.idem.entry(nom).or_insert_with(Idempotence::new).garder(k, rep.clone());
+                    self.idem.entry(nom).or_insert_with(Idempotence::new).garder_achat(k, r.corps.as_bytes(), rep.clone());
                 }
                 rep
             }
@@ -1058,5 +1105,72 @@ mod tests {
         let (k2, _) = nouvelle_cle().unwrap();
         assert!(k1.starts_with("plf_") && k1.len() == 68 && k1 != k2);
         assert_eq!(e1, hex::encode(empreinte(&k1)));
+    }
+
+    /// P14 : `/v1/coffre` et `/v1/financement` interrogent le nœud, dans la boucle unique. Un agent qui
+    /// les appelle sans arrêt ralentissait les achats des autres : 60 lectures par minute et par agent,
+    /// au-delà 429 sans interroger le nœud ; l'autre agent n'est pas touché.
+    #[test]
+    fn p14_lectures_limitees_par_agent() {
+        let b = banc("lectures");
+        let lectures = Rc::new(RefCell::new(0usize));
+        let l2 = lectures.clone();
+        let lire: Lecteur = Box::new(move |ag: &Agent| {
+            *l2.borrow_mut() += 1;
+            Ok(json!({ "agent": ag.nom }))
+        });
+        let mut p = Passerelle::depuis_fichier(&b.config, Box::new(|_: &Agent, _: &str, _: i64| Err("x".into())), lire).unwrap();
+        let (auth_a, auth_b) = (bearer(&b.cle_a), bearer(&b.cle_b));
+        let statuts: Vec<u16> = (0..200).map(|k| p.traiter(req("GET", if k % 2 == 0 { "/v1/coffre" } else { "/v1/financement" }, &auth_a, "")).0).collect();
+        assert_eq!(statuts.iter().filter(|s| **s == 200).count(), LECTURES_PAR_MINUTE, "lectures servies à un seul agent en une minute");
+        assert!(statuts[LECTURES_PAR_MINUTE..].iter().all(|s| *s == 429));
+        assert!(*lectures.borrow() <= LECTURES_PAR_MINUTE, "{} lectures du nœud pour un seul agent", lectures.borrow());
+        assert_eq!(p.traiter(req("GET", "/v1/coffre", &auth_b, "")).0, 200, "l'autre agent lit toujours");
+    }
+
+    /// P15 : une clé d'idempotence déjà vue rejouait la réponse même pour une autre URL (l'agent
+    /// recevait le contenu d'un autre achat). Elle n'est plus rejouée que pour le même achat ; pour un
+    /// autre, refus 422, sans paiement. Le même achat sous la même clé ne paie toujours qu'une fois.
+    #[test]
+    fn p15_cle_d_idempotence_liee_a_l_achat() {
+        let b = banc("idem-url");
+        let (mut p, appels) = passerelle(&b);
+        p.agents[0].politique.demo = true;
+        let auth = bearer(&b.cle_a);
+        let r = |corps: &'static str| Requete { methode: "POST", chemin: "/v1/fetch", autorisation: Some(&auth), idempotence: Some("k1"), corps };
+        assert_eq!(p.traiter(r(r#"{"url":"https://api.exemple.org/x"}"#)).0, 200);
+        let (s, v) = p.traiter(r(r#"{"url":"https://api.exemple.org/autre"}"#));
+        assert_eq!(s, 422, "autre URL sous la même clé : {v}");
+        assert!(v["rejoue"].is_null());
+        assert_eq!(p.traiter(r(r#"{"url":"https://api.exemple.org/x","max_sompi":5}"#)).0, 422, "autre plafond sous la même clé");
+        let (s, v) = p.traiter(r(r#"{ "url" : "https://api.exemple.org/x" }"#));
+        assert_eq!((s, v["rejoue"].as_bool()), (200, Some(true)), "même achat, autre mise en forme : rejoué");
+        assert_eq!(appels.borrow().len(), 1, "un seul paiement");
+    }
+
+    /// P16 : supprimer `passerelle-arrets.json` faisait oublier les arrêts au redémarrage. Ils sont
+    /// relus dans le journal d'audit (arrêts et reprises rejoués), puis le fichier est réécrit.
+    #[test]
+    fn p16_arrets_retrouves_dans_le_journal() {
+        let b = banc("arrets-journal");
+        let (mut p, _) = passerelle(&b);
+        let adm = bearer(&b.admin);
+        assert_eq!(p.traiter(req("POST", "/admin/arret", &adm, r#"{"agent":"a"}"#)).0, 200);
+        assert_eq!(p.traiter(req("POST", "/admin/arret", &adm, r#"{"agent":"b"}"#)).0, 200);
+        assert_eq!(p.traiter(req("POST", "/admin/reprise", &adm, r#"{"agent":"b"}"#)).0, 200);
+        drop(p);
+        let fichier = b._dossier.join("passerelle-arrets.json");
+        std::fs::remove_file(&fichier).unwrap();
+        let (mut p, _) = passerelle(&b);
+        assert_eq!(p.traiter(req("GET", "/v1/coffre", &bearer(&b.cle_a), "")).0, 423, "arrêt oublié avec le fichier");
+        assert_eq!(p.traiter(req("GET", "/v1/coffre", &bearer(&b.cle_b), "")).0, 200, "la reprise de b compte aussi");
+        assert!(std::fs::read_to_string(&fichier).unwrap().contains("\"a\""), "fichier des arrêts réécrit");
+        // reprise générale inscrite au journal : plus rien d'arrêté après une nouvelle suppression
+        assert_eq!(p.traiter(req("POST", "/admin/arret", &adm, r#"{"agent":"*"}"#)).0, 200);
+        assert_eq!(p.traiter(req("POST", "/admin/reprise", &adm, r#"{"agent":"*"}"#)).0, 200);
+        drop(p);
+        std::fs::remove_file(&fichier).unwrap();
+        let (mut p, _) = passerelle(&b);
+        assert_eq!(p.traiter(req("GET", "/v1/coffre", &bearer(&b.cle_a), "")).0, 200);
     }
 }
