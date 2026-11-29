@@ -9,6 +9,13 @@
 
 <p align="center">Plafond tells you how much your AI agents can lose at most, right now and over the next 24 hours, and the Kaspa network enforces it, even if an agent is hacked.<br><sub>Testnet only, not audited yet: do not use with real funds.</sub></p>
 
+<p align="center">
+<a href="https://github.com/lamaz-dev/plafond/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/lamaz-dev/plafond/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+<a href="https://github.com/lamaz-dev/plafond/releases"><img alt="Release" src="https://img.shields.io/github/v/release/lamaz-dev/plafond?include_prereleases&label=release"></a>
+<a href="LICENSE"><img alt="License: ISC" src="https://img.shields.io/badge/license-ISC-blue"></a>
+<img alt="Network: testnet-10" src="https://img.shields.io/badge/network-testnet--10-orange">
+</p>
+
 <p align="center"><a href="https://lamaz-dev.github.io/plafond/">Website</a> · <a href="https://github.com/lamaz-dev/plafond/releases/latest">Download</a> · <a href="GATEWAY.md">Gateway</a> · <a href="DEMO.md">Run the demo</a> · <a href="ROADMAP.md">Roadmap</a> · <a href="SECURITY.md">Security</a></p>
 
 # Plafond
@@ -27,6 +34,14 @@ Agents will only be trusted with money at scale if their financial exposure is m
 The budgets, vaults and payment modes underneath are the means; the guaranteed worst case is the product ([risk engine spec](spec/moteur-de-risque.md)).
 
 *English · [Français](README.fr.md)*
+
+## Try it in 3 steps (testnet, no install)
+
+1. **Download** the file for your system from the [latest release](https://github.com/lamaz-dev/plafond/releases) and unpack it.
+2. **Run** `Plafond.bat` (Windows) or `./plafond` (Linux, macOS): the console opens in your browser, with a test account and two addresses.
+3. **Get free test coins** from the [testnet-10 faucet](https://faucet-tn10.kaspanet.io/) on the treasury address, then *Create a mandate* and *Test the agent*: a payment over the cap is refused by the network.
+
+Prefer the command line or want to build from source? See [Build & Test](#build--test) and [DEMO.md](DEMO.md).
 
 **Status**
 

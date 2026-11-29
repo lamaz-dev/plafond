@@ -9,6 +9,13 @@
 
 <p align="center">Plafond vous dit combien vos agents IA peuvent perdre au maximum, maintenant et sur les prochaines 24 heures, et le réseau Kaspa l'impose, même si un agent est piraté.<br><sub>Réseau de test seulement, pas encore audité : n'utilisez pas de vrais fonds.</sub></p>
 
+<p align="center">
+<a href="https://github.com/lamaz-dev/plafond/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/lamaz-dev/plafond/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+<a href="https://github.com/lamaz-dev/plafond/releases"><img alt="Release" src="https://img.shields.io/github/v/release/lamaz-dev/plafond?include_prereleases&label=release"></a>
+<a href="LICENSE"><img alt="License: ISC" src="https://img.shields.io/badge/license-ISC-blue"></a>
+<img alt="Network: testnet-10" src="https://img.shields.io/badge/network-testnet--10-orange">
+</p>
+
 <p align="center"><a href="https://lamaz-dev.github.io/plafond/">Site</a> · <a href="https://github.com/lamaz-dev/plafond/releases/latest">Télécharger</a> · <a href="GATEWAY.fr.md">Passerelle</a> · <a href="DEMO.fr.md">Lancer la démo</a> · <a href="ROADMAP.md">Feuille de route</a> · <a href="SECURITY.md">Sécurité</a></p>
 
 # Plafond
@@ -27,6 +34,14 @@ Les agents ne se verront confier de l'argent à grande échelle que si leur expo
 Les budgets, coffres et modes de paiement sont les moyens ; le pire scénario garanti est le produit ([spécification du moteur](spec/moteur-de-risque.md)).
 
 *[English](README.md) · Français*
+
+## Essayer en 3 étapes (réseau de test, sans installation)
+
+1. **Téléchargez** le fichier pour votre système dans la [dernière version](https://github.com/lamaz-dev/plafond/releases) et décompressez-le.
+2. **Lancez** `Plafond.bat` (Windows) ou `./plafond` (Linux, macOS) : la console s'ouvre dans votre navigateur, avec un compte d'essai et deux adresses.
+3. **Obtenez des jetons de test gratuits** sur le [robinet du testnet-10](https://faucet-tn10.kaspanet.io/) pour l'adresse de trésorerie, puis *Créer un mandat* et *Tester l'agent* : un paiement au-delà du plafond est refusé par le réseau.
+
+En ligne de commande, ou pour compiler vous-même : voir [DEMO.fr.md](DEMO.fr.md).
 
 > ⚠️ **Prototype non audité, testnet-10 uniquement.** Ne déposez jamais de vrais KAS (mainnet) dans ces
 > contrats. Le code est en revue publique avant audit : voir [`SECURITY.md`](SECURITY.md) pour signaler une
