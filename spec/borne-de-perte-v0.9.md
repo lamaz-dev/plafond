@@ -249,8 +249,9 @@ consensus copiées dans les tests (verrou relatif, sorties ≤ entrées).
 | `lignee::tests::versions_precedentes_archivees_a_l_identique` | sources et bytecodes v0.8, v0.7 et sas v0.1 inchangés |
 | `tests/coeur_tests.rs::lignee_une_seule_heritiere`, `tests/sas_tests.rs::le_depot_ne_va_que_dans_la_lignee_du_coffre` | les mêmes règles dans le dépôt du compilateur figé |
 
-**Non vérifié :** tout ce qui demande un nœud. Aucune transaction v0.9 n'a été diffusée. Restent à
-observer sur testnet-10 : une genèse à plusieurs pièces, le relais d'une dépense sans signature
+**Vérifié sur testnet-10 depuis :** le cœur v0.9.2 et le sas v0.2.1 ont été essayés le 28 nov. 2026
+(`spec/essai-testnet-2026-11-28-v0.9.2.md`) et un agent connecté a payé seul le 29 nov. (`testnet/journal.md`).
+Ce paragraphe date d'avant ces essais ; restaient alors à observer sur testnet-10 : une genèse à plusieurs pièces, le relais d'une dépense sans signature
 portant une lignée, les frais réels (une pièce à lignée pèse deux unités de stockage, KIP-9).
 
 ## 9. Retrait partiel (cœur v0.9.2)

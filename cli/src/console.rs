@@ -1500,7 +1500,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                         let c = cours.lire();
                         match avec_coffre(&a.etat, a.regles, agents::xonly_pub(a, &agent_principal), || handle.block_on(tableau(&owner, &k, c))) {
                             Ok(mut t) => {
-                                t["agent"] = json!({ "id": a.id, "nom": a.nom, "identifiant": agents::xonly_pub(a, &agent_principal).map(hex::encode), "connexion": connexion_json(a), "regles": a.regles.as_ref().map(regles_json) });
+                                t["agent"] = json!({ "id": a.id, "nom": a.nom, "cours_creation_usd": a.cours_creation_usd, "identifiant": agents::xonly_pub(a, &agent_principal).map(hex::encode), "connexion": connexion_json(a), "regles": a.regles.as_ref().map(regles_json) });
                                 if matches!(t["sante"].as_str(), Some("aucun") | Some("gele")) {
                                     if let Some(f) = fermeture_json(a, &address(&owner).to_string()) {
                                         if t["historique"].as_array().is_none_or(|h| h.is_empty()) {
@@ -1572,6 +1572,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                                 }
                                 if ret.is_some() {
                                     let _ = agents::fixer_retour(&defaut, &a.id, ret.clone());
+                                    let _ = agents::noter_cours(&defaut, &a.id, cours.lire().and_then(|c| c["usd"].as_f64()));
                                     a.retour = ret;
                                 }
                                 let r = agents::cle(&a, &agent_principal).and_then(|k| {

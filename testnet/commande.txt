@@ -1,4 +1,4 @@
-# Third run: the console reads the vault before the agent pays, as the open page does.
+# Cycle 1 (29 Nov 2026): KAS sent directly to a closed vault address (no lineage) must be returned by the console button.
 etat
-essai-connexion
+essai-hors-lignee
 etat

@@ -43,6 +43,10 @@ pub struct Agent {
     /// fermé ne se rouvre pas, on en crée un nouveau. Simple mémo d'affichage, rien de secret.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ferme: Option<Fermeture>,
+    /// Cours du KAS en dollars au moment de la création (indicatif). La borne est exacte en KAS :
+    /// en devise elle suit le cours ; la page affiche l'écart depuis la création (cycle 1, 29 nov.).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cours_creation_usd: Option<f64>,
 }
 
 /// Fermeture d'un coffre, telle que la console l'a faite (preuves publiques sur le registre).
@@ -110,6 +114,14 @@ pub fn fixer_retour(etat_defaut: &str, id: &str, retour: Option<String>) -> Res<
     enregistrer(etat_defaut, &agents)
 }
 
+/// Note le cours du KAS (en dollars) au moment de la création du mandat.
+pub fn noter_cours(etat_defaut: &str, id: &str, usd: Option<f64>) -> Res<()> {
+    let mut agents = charger(etat_defaut);
+    let a = agents.iter_mut().find(|a| a.id == id).ok_or("mandat inconnu")?;
+    a.cours_creation_usd = usd.filter(|x| x.is_finite() && *x > 0.0);
+    enregistrer(etat_defaut, &agents)
+}
+
 /// Note la fermeture définitive du coffre d'un mandat (après une fermeture réussie).
 pub fn marquer_ferme(etat_defaut: &str, id: &str, f: Fermeture) -> Res<()> {
     let mut agents = charger(etat_defaut);
@@ -140,7 +152,7 @@ pub fn charger(etat_defaut: &str) -> Vec<Agent> {
     let lu: Option<Vec<Agent>> = std::fs::read_to_string(chemin_registre(etat_defaut)).ok().and_then(|t| serde_json::from_str(&t).ok());
     match lu {
         Some(v) if !v.is_empty() => v,
-        _ => vec![Agent { id: PRINCIPAL.into(), nom: "Agent principal".into(), regles: None, etat: etat_defaut.into(), cle: "env".into(), cree_le: 0, publique: None, connecte_le: None, echeance: None, retour: None, ferme: None }],
+        _ => vec![Agent { id: PRINCIPAL.into(), nom: "Agent principal".into(), regles: None, etat: etat_defaut.into(), cle: "env".into(), cree_le: 0, publique: None, connecte_le: None, echeance: None, retour: None, ferme: None, cours_creation_usd: None }],
     }
 }
 
@@ -189,6 +201,7 @@ pub fn nouveau(etat_defaut: &str, nom: &str, regles: Option<crate::Regles>, enve
         echeance: None,
         retour: None,
         ferme: None,
+        cours_creation_usd: None,
     };
     agents.push(a.clone());
     enregistrer(etat_defaut, &agents)?;
