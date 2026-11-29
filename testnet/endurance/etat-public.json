@@ -1,9 +1,11 @@
 {
-  "runs": 1,
+  "runs": 2,
   "phase": "connecte",
   "agent": "ag-c160658cadc9",
   "cree_le": "2026-11-29T16:25:38+00:00",
   "pieces_demandees": 3,
   "creation_tx": "59f8cb893883c226d692e55bc59cdf531167581d0f31948339e41a16a00f7bf3",
-  "connecte_le": "2026-11-29T16:25:39+00:00"
+  "connecte_le": "2026-11-29T16:25:39+00:00",
+  "adresse_coffre": "kaspatest:pzqs43vuhup0nstegly6ewfr34gayddyfgpue963yxvp4apry58qu5lfrjmvn",
+  "pieces_reelles": 3
 }
