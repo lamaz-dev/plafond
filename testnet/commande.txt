@@ -1,4 +1,4 @@
-# Second run: the purchase read on the chain includes the network fee.
+# Third run: the console reads the vault before the agent pays, as the open page does.
 etat
 essai-connexion
 etat

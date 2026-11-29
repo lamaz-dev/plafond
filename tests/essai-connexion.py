@@ -113,6 +113,10 @@ def main():
         s, r = appel("POST", "/api/connecter/confirmer", jeton, {"agent": ident, "confirmation": "CONNECTER"})
         etape("connexion confirmée, console sans la clé de l'agent", s == 200, "" if s == 200 else str(r))
 
+        # The console page polls the vaults every few seconds: one read now, as the open page would,
+        # so the console knows the vault's coins before the agent pays.
+        appel("GET", "/api/agents", jeton)
+
         # Vendor: the test service address.
         out = subprocess.run([CLI, "adresses"], capture_output=True, text=True).stdout
         vendeur = re.search(r"Service pay\S* par l'agent\s*:\s*(kaspatest:[0-9a-z]+)", out).group(1)
