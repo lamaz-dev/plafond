@@ -357,7 +357,7 @@ pièce neuve, d'âge nul ; un retrait fait attendre l'agent comme le ferait un r
 | Ajouter une pièce à la lignée, fusionner des pièces | impossible | impossible (§9.2) |
 
 
-**Correctif du 29 nov. 2026 (F4, trouvaille d'un audit externe par IA, Gemini).** Jusqu'ici ce tableau
+**Correctif du 29 nov. 2026 (F4, trouvaille d'une relecture externe).** Jusqu'ici ce tableau
 disait « envoyer l'argent ailleurs : impossible (lemme R) ». Le lemme R est exact, mais il ne porte que
 sur le retrait partiel. La branche « gel » de `ownerControl` ne contrôle que SA sortie (adresse de
 retour, au moins `v − C`) : une clé volée peut donc placer la marge `C` sur une autre sortie, chez

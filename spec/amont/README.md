@@ -1,6 +1,6 @@
 # Correctif proposé au relais `kaspa-x402` (pièce marquée d'une lignée)
 
-*Fable, 28 novembre 2026. Rien n'a été envoyé : ni demande de fusion, ni message. Philippe décide de l'envoi.*
+*Proposition du 28 novembre 2026, pour discussion avec les mainteneurs de `kaspa-x402`.*
 
 ## La question
 
