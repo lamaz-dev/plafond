@@ -35,7 +35,7 @@ Les budgets, coffres et modes de paiement sont les moyens ; le pire scénario ga
 **Statut**
 
 - ✅ testnet-10
-- ✅ **cœur v0.7, sans mémoire** : 289 octets, 5 paramètres, une seule règle pour l'agent (attendre en proportion de ce qu'on dépense), imposée par le verrou relatif du réseau ([contrat](contracts/archive/coeur-v0.7.sil))
+- ✅ **règle sans mémoire depuis le cœur v0.7 (archivé)** : 289 octets, 5 paramètres, une seule règle pour l'agent (attendre en proportion de ce qu'on dépense), imposée par le verrou relatif du réseau ([contrat](contracts/archive/coeur-v0.7.sil))
 - ✅ **coffre à lignée avec sas de rechargement sans clé** (ce que l'outil crée maintenant ; essayé sur testnet-10, voir le [compte rendu](spec/essai-testnet-2026-11-28-v0.9.2.md)) : cœur v0.9.2 (550 octets) et une adresse de sas de 264 octets. Le coffre est une lignée de pièces (KIP-20) dont le nombre est fixé à la création et ne peut plus jamais augmenter : le plafond tient pour le coffre entier, sur toute fenêtre, même sous attaque active ; l'argent envoyé au sas ne peut que regonfler une pièce de cette lignée ou revenir à l'adresse de retour, et une pièce de poussière envoyée à l'adresse du coffre ne peut ni recevoir un dépôt ni être dépensée par l'agent. La v0.9.2 ajoute le retrait partiel : le propriétaire reprend une partie d'une pièce vers l'adresse de retour sans fermer le coffre, et les frais de ce retrait sont comptés au rythme du contrat, comme un paiement de l'agent : une clé de propriétaire volée ne peut pas brûler le coffre en frais ; et tout ce qui part à l'adresse de retour est une pièce ordinaire, sans aucun identifiant de lignée ([cœur v0.9.2](contracts/coeur.sil), [sas v0.2.1](contracts/sas.sil), [preuve](spec/borne-de-perte-v0.9.md), notes Red Team : [lignée](spec/red-team/lignee-2026-11-27.md), [retrait partiel](spec/red-team/retrait-2026-11-27.md), [v0.9.2](spec/red-team/coeur-v0.9.2-2026-11-28.md) ; [cœur v0.9](contracts/archive/coeur-v0.9.sil), [v0.9.1](contracts/archive/coeur-v0.9.1.sil) et [sas v0.2](contracts/archive/sas-v0.2.sil) archivés à l'identique ; étape précédente, sans lignée : [cœur v0.8](contracts/archive/coeur-v0.8.sil), [note](spec/red-team/sas-2026-11-27.md))
 - ✅ **adresse de retour** : même avec la clé du propriétaire, l'argent d'un coffre ne peut revenir qu'au coffre ou à l'adresse de retour choisie à la création (par défaut la trésorerie ; au choix un Ledger, une multisignature ou un conservateur), sauf au plus `C` par pièce, une fois, au gel : la marge de frais du gel peut partir chez un tiers au lieu des mineurs ([F4](spec/red-team/coeur-v0.9.2-2026-11-28.md))
 - ✅ **borne de perte** : un coffre créé avec `k` pièces (1 à 4) perd au plus `k × (C + C·D/R)` sur toute fenêtre de `D` unités DAA, et environ `k × C·t/R` depuis sa création, plafonné à son capital, quoi que fasse l'agent ; démontrée sur papier et vérifiée par tests contre le vrai moteur de Kaspa ([preuve v0.9](spec/borne-de-perte-v0.9.md)). Exacte en KAS et en blocs du réseau : en euros elle suit le cours du KAS, et le rythme s'accélère si le réseau produit plus de blocs par seconde ([modèle de menace R6](spec/threat-model.md))
@@ -59,30 +59,33 @@ Kaspa (covenant SilverScript), pas par un logiciel.
 ## Architecture
 
 ```
-contracts/   archive/coeur-v0.7.sil (le coffre déployé), coeur.sil (v0.9.2, lignée et retrait partiel) et sas.sil (v0.2.1) (rechargement sans clé, pas encore déployés), DeliveryEscrow (paiement à la livraison), Ardoise ; ancien AgentBudget v0.5.1
-tests/       tests des contrats dans le moteur de script de Kaspa ; l'outil a 94 tests, dont le fuzzing de la borne
+contracts/   coeur.sil (v0.9.2, le cœur en vigueur), sas.sil (v0.2.1, adresse de dépôt sans clé), archive/ (anciens cœurs), DeliveryEscrow (paiement à la livraison), Ardoise ; ancien AgentBudget v0.5.1
+tests/       tests des contrats dans le moteur de script de Kaspa, essais testnet automatisés ; l'outil a plus de 230 tests, dont le fuzzing de la borne
 cli/         outil en ligne de commande : déployer, payer, récupérer, démo x402 sur le testnet-10
 spec/        spécification du profil x402 « covenant-budget » (paiement direct depuis le coffre)
-testnet/     commandes à exécuter (commande.txt), journal des résultats, état public du coffre
+testnet/     commandes à exécuter (commande.txt) ; journal et état des coffres d'essai sur la branche testnet-journal
 .github/     exécution automatique sur le testnet via GitHub Actions
 ```
 
-## Le coffre : cœur v0.6 (prototype non audité)
+## Le coffre : cœur v0.9.2 (non audité)
 
-Une seule règle : pour dépenser une somme, la pièce du coffre doit avoir attendu un temps
+Une seule règle pour l'agent : pour dépenser une somme, la pièce du coffre doit avoir attendu un temps
 proportionnel à cette somme depuis sa création. C'est le réseau Kaspa qui vérifie ce délai (verrou
-relatif) : il n'y a ni compteur, ni date fournie par l'agent, ni état à suivre.
+relatif) : il n'y a ni compteur, ni date fournie par l'agent.
 
-- **Quatre paramètres** : propriétaire, agent, capacité `C` (le plafond par achat, frais compris),
-  période `R` (le temps pour regagner toute la capacité).
-- **Courbe promise à la création** : perte totale au plus `C × t / R` au bout du temps `t`, jamais plus
-  que le capital déposé. Un mandat neuf démarre à zéro et son budget se remplit au fil du temps.
-- **L'adresse est l'identité du coffre** : le script ne change jamais. Un vendeur recompile le script
-  à partir des quatre paramètres et vérifie la pièce sur la chaîne, sans indexeur ni lignée.
-- **Un tiers de frais en moins** que la v0.5.1, et des coffres plus petits possibles (0,08 KAS).
-- **Contrôle total du propriétaire** : rechargement (une pièce existante est regonflée : le rythme du mandat ne change pas), gel de toutes les pièces.
-- **Ce que la v0.6 ne fait pas** : pas de rafale (un achat d'au plus `C`, puis attente), pas de liste
-  blanche de vendeurs dans le contrat. Détail : [comparaison](spec/comparaison-v0.5.1-v0.6.md).
+- **Paramètres** : propriétaire, agent, capacité `C` (le plafond par achat, frais compris), période `R`
+  (le temps pour regagner toute la capacité), adresse de retour.
+- **Le coffre est une lignée KIP-20** de `k` pièces (1 à 4), fixée à la création : **il s'identifie par
+  son adresse ET sa lignée**, jamais par l'adresse seule (d'autres pièces peuvent se trouver à la même
+  adresse sans en faire partie).
+- **Borne** : au plus `k × (C + C·D/R)` sur toute fenêtre `D`, plafonnée au capital
+  ([preuve](spec/borne-de-perte-v0.9.md)). Exacte en KAS et en blocs du réseau.
+- **Propriétaire** : rechargement, retrait partiel (frais au rythme du contrat) ou gel, seulement vers le
+  coffre ou l'adresse de retour (au gel, au plus `C` par pièce, une fois, peut partir ailleurs :
+  [F4](spec/red-team/coeur-v0.9.2-2026-11-28.md)).
+- **Adresse de dépôt sans clé** (sas v0.2.1) : un dépôt ne peut que rejoindre la lignée de son coffre ou
+  revenir à l'adresse de retour ([vérification](spec/verification-sas.md)).
+- Anciens cœurs (v0.6 à v0.9.1) : `contracts/archive/`.
 
 Modèle de menace : `spec/threat-model.md`. Prime aux bugs : `BUG-BOUNTY.md`.
 

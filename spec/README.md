@@ -1,0 +1,32 @@
+# Specifications: what is current
+
+Most documents are in French; each current one is summarised here in English.
+
+## Current (core v0.9.2, deposit airlock v0.2.1)
+
+| Document | What it is |
+|---|---|
+| [`borne-de-perte-v0.9.md`](borne-de-perte-v0.9.md) | **The loss-bound proof.** A vault created with `k` coins (1 to 4) of one KIP-20 lineage loses at most `k × (C + C·D/R)` over any window of `D` DAA units, even if both the agent key and the owner key are stolen; the owner's partial withdrawals pay fees at the same rate; a freeze may lose at most `C` per coin, once (F4). Lemmas, sabotage tests and limits. |
+| [`verification-sas.md`](verification-sas.md) | How a payer checks a deposit address without trusting anyone: recompute the vault and airlock scripts and the lineage id from public parameters, audit the creation transaction, require two nodes to agree. |
+| [`coeur-bytecode.md`](coeur-bytecode.md) | The compiled core read byte by byte, with the checks the compiler adds itself. |
+| [`threat-model.md`](threat-model.md) | Threat model: actors, assumptions (consensus, pinned compiler, network cadence R6), what is covered and what is not. |
+| [`moteur-de-risque.md`](moteur-de-risque.md) | The risk engine: how the console computes the maximum loss now, over 24 h, per agent and per vendor. |
+| [`kaspa-covenant-budget-v0.md`](kaspa-covenant-budget-v0.md) | The x402 `covenant-budget` payment profile (draft, in English). |
+| [`pre-audit.md`](pre-audit.md) | Pre-audit file for an external auditor: scope, transaction layouts, consensus assumptions, open questions. |
+| [`questions-relecteurs.md`](questions-relecteurs.md) | Open questions for reviewers. |
+| [`affirmations.md`](affirmations.md) | **Register of claims**: every reassuring sentence the project repeats, where it appears, what backs it, how fragile it is. |
+| [`essai-testnet-2026-11-28-v0.9.2.md`](essai-testnet-2026-11-28-v0.9.2.md) | Real runs of v0.9.2 on testnet-10 (attacks refused by the network). Raw logs: branch [`testnet-journal`](https://github.com/lamaz-dev/plafond/blob/testnet-journal/testnet/journal.md). |
+| [`red-team/`](red-team/) | Red-team notes, newest first: `outil-2026-11-29` (identity, verification, integration), `coeur-v0.9.2-2026-11-28` (F1 to F4), `systeme`, `genese`, `retrait`, `sas`, `lignee`. |
+| [`cycles/`](cycles/) | Review cycles (black-box review of the bare contracts, economic stress of the bound). |
+| [`advisories/`](advisories/) | Security advisories for past versions. |
+| [`research/`](research/) | Research notes (token vault, additive micropayments, exact relay). |
+
+## Superseded (kept for history; do not use for the current core)
+
+| Document | Concerns |
+|---|---|
+| [`borne-de-perte.md`](borne-de-perte.md) | proof for AgentBudget v0.5.1 |
+| [`borne-de-perte-v0.6.md`](borne-de-perte-v0.6.md) | proof for core v0.6 / v0.7 (address = identity, no lineage) |
+| [`comparaison-v0.5.1-v0.6.md`](comparaison-v0.5.1-v0.6.md) | comparison of v0.5.1 and v0.6 |
+| [`invariants.md`](invariants.md), [`mutations.md`](mutations.md) | invariants and mutation tests of AgentBudget v0.5.1 |
+| [`essai-testnet-2026-11-24-v0.6.md`](essai-testnet-2026-11-24-v0.6.md), [`attaques-testnet-2026-11-20.md`](attaques-testnet-2026-11-20.md), [`demo-testnet-2026-11-22.md`](demo-testnet-2026-11-22.md) | testnet runs of earlier cores |

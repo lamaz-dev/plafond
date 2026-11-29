@@ -6,7 +6,7 @@
 
 A vault payment creates a new output for the vendor. KIP-9 storage mass grows as `C / amount` for each
 output, so a payment below about 0.02 KAS exceeds the network limit of 500,000 g. Confirmed on testnet-10:
-a 0.01 TKAS payment was rejected at 1,000,055 g ([journal, L337](../../testnet/journal.md#L337)).
+a 0.01 TKAS payment was rejected at 1,000,055 g ([journal, L337](https://github.com/lamaz-dev/plafond/blob/testnet-journal/testnet/journal.md#L337)).
 
 ## Idea
 

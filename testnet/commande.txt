@@ -1,4 +1,2 @@
-# Cycle 1 (29 Nov 2026): KAS sent directly to a closed vault address (no lineage) must be returned by the console button.
-etat
-essai-hors-lignee
+# Check that the log now goes to the testnet-journal branch (29 Nov 2026).
 etat

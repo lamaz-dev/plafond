@@ -18,9 +18,16 @@ Accusé de réception sous 7 jours. Divulgation publique : 30 jours après le si
 
 ## Scope / Périmètre
 
-Contracts `contracts/agent_budget.sil` (v0.5.1) and `contracts/delivery_escrow.sil` (v0.2), and the vendor-side
-verification of the x402 "covenant-budget" profile (`cli/src/x402.rs`). Testnet only: **this code is a
-prototype, not audited, and must not hold mainnet funds.**
+Current contracts `contracts/coeur.sil` (core v0.9.2) and `contracts/sas.sil` (deposit airlock v0.2.1), the
+claims of the loss-bound proof (`spec/borne-de-perte-v0.9.md`), the third-party verification of a vault
+(`cli/src/verification.rs`, `vault-cli sas-verifier`), the owner console and gateway (key handling), and the
+vendor-side verification of the x402 "covenant-budget" profile (`cli/src/x402.rs`). Older contracts
+(`contracts/archive/`, AgentBudget v0.5.1, DeliveryEscrow) are in scope only for existing vaults.
+Testnet only: **this code is a prototype, not audited, and must not hold mainnet funds.**
+
+Périmètre : le cœur v0.9.2 et le sas v0.2.1, les affirmations de la preuve de borne, la vérification d'un
+coffre par un tiers, la console et la passerelle (gestion des clés), la vérification côté vendeur du profil
+x402. Réseau de test seulement : **prototype non audité, à ne jamais utiliser avec de vrais fonds.**
 
 Rules, out-of-scope items and the planned bounty: see [`BUG-BOUNTY.md`](BUG-BOUNTY.md).
 Threat model: [`spec/threat-model.md`](spec/threat-model.md). Pre-audit package: [`spec/pre-audit.md`](spec/pre-audit.md).

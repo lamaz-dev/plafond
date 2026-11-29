@@ -1,0 +1,19 @@
+name: Bug
+description: Something does not work as described (testnet only).
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Security issue?** Do not open a public issue: use *Report a vulnerability* (Security tab) or see SECURITY.md."
+  - type: input
+    id: version
+    attributes: { label: Version, placeholder: "v0.9.3 (console) / commit" }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: What you did, description: Steps, commands, testnet transaction ids if any. }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: What you expected and what happened }
+    validations: { required: true }

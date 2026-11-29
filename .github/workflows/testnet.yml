@@ -1,7 +1,8 @@
 name: testnet-10
 
 # Exécute les commandes listées dans testnet/commande.txt sur le testnet-10 de Kaspa,
-# puis enregistre le résultat dans testnet/journal.md (et l'état public du coffre).
+# puis enregistre le résultat dans testnet/journal.md (et l'état public du coffre) sur la branche
+# `testnet-journal` : main ne garde que le code et testnet/commande.txt.
 # Dépôt lab : mêmes règles que le dépôt public, plus l'essai du relais vers Kaspa x402.
 on:
   push:
@@ -26,6 +27,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: true
+      - name: Récupérer le journal et l'état des coffres d'essai (branche testnet-journal)
+        run: |
+          git fetch --depth=1 origin testnet-journal
+          git worktree add /tmp/journal FETCH_HEAD
+          cp -r /tmp/journal/testnet/. testnet/
       - uses: actions/cache@v4
         with:
           path: |
@@ -115,10 +121,12 @@ jobs:
             done < testnet/commande.txt
             echo '```'
           } | tee -a testnet/journal.md
-      - name: Enregistrer le journal
+      - name: Enregistrer le journal (branche testnet-journal)
         run: |
+          rsync -a --exclude commande.txt testnet/ /tmp/journal/testnet/
+          cd /tmp/journal
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git add -A testnet/
-          git commit -m "Journal testnet [skip ci]" || echo "rien à enregistrer"
-          git push
+          git commit -m "Journal testnet" || echo "rien à enregistrer"
+          git push origin HEAD:testnet-journal

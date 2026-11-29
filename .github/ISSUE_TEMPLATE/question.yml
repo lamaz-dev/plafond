@@ -1,0 +1,8 @@
+name: Question or idea
+description: A question about the design, the contracts or the tool, or a suggestion.
+labels: [question]
+body:
+  - type: textarea
+    id: text
+    attributes: { label: Your question or idea, description: "Links to the lines or specs concerned help a lot." }
+    validations: { required: true }

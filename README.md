@@ -31,7 +31,7 @@ The budgets, vaults and payment modes underneath are the means; the guaranteed w
 **Status**
 
 - ✅ testnet-10
-- ✅ **stateless core v0.7**: 289 bytes, 5 parameters, one rule for the agent (wait in proportion to what you spend), enforced by the network's relative lock ([contract](contracts/archive/coeur-v0.7.sil))
+- ✅ **stateless rule since core v0.7 (archived)**: 289 bytes, 5 parameters, one rule for the agent (wait in proportion to what you spend), enforced by the network's relative lock ([contract](contracts/archive/coeur-v0.7.sil))
 - ✅ **lineage vault with a keyless refill airlock** (what the tool creates now; tried on testnet-10, see the [report](spec/essai-testnet-2026-11-28-v0.9.2.md)): core v0.9.2 (550 bytes) and a 264-byte airlock address. The vault is a KIP-20 lineage of coins whose count is fixed at creation and can never grow, so the cap holds for the whole vault on any window, even under active attack; money sent to the airlock can only top up a coin of that lineage or go back to the return address, and a dust coin sent to the vault address can neither receive a deposit nor be spent by the agent. v0.9.2 adds a partial withdrawal: the owner takes part of a coin back to the return address without closing the vault, and the fees of that withdrawal are rate-limited like an agent payment, so a stolen owner key cannot burn the vault in fees; and whatever goes to the return address is a plain coin that carries no covenant id at all ([core v0.9.2](contracts/coeur.sil), [airlock v0.2.1](contracts/sas.sil), [proof](spec/borne-de-perte-v0.9.md), red-team notes: [lineage](spec/red-team/lignee-2026-11-27.md), [partial withdrawal](spec/red-team/retrait-2026-11-27.md), [v0.9.2](spec/red-team/coeur-v0.9.2-2026-11-28.md); [core v0.9](contracts/archive/coeur-v0.9.sil), [v0.9.1](contracts/archive/coeur-v0.9.1.sil) and [airlock v0.2](contracts/archive/sas-v0.2.sil) archived unchanged; previous step without lineage: [core v0.8](contracts/archive/coeur-v0.8.sil), [note](spec/red-team/sas-2026-11-27.md))
 - ✅ **return address**: even with the owner's key, vault funds can only go back to the vault or to the return address chosen at creation (by default the owner's treasury; optionally a Ledger, multisig or custodian address), except at most `C` per coin, once, when a coin is frozen: the freeze fee margin can be sent to a third party instead of miners ([F4](spec/red-team/coeur-v0.9.2-2026-11-28.md))
 - ✅ **loss bound**: a vault created with `k` coins (1 to 4) loses at most `k × (C + C·D/R)` over any window of `D` DAA units, and about `k × C·t/R` since creation, capped at its capital, whatever the agent does; proven on paper and verified by tests against the real Kaspa script engine ([proof v0.9, in French](spec/borne-de-perte-v0.9.md)). Exact in KAS and in network blocks: in euros it moves with the KAS price, and the rate speeds up if the network produces more blocks per second ([threat model R6](spec/threat-model.md))
@@ -52,12 +52,19 @@ and software are compromised.
 
 The repository contains the vault contract, payment modes and a demo tool:
 
-- [`contracts/archive/coeur-v0.7.sil`](contracts/archive/coeur-v0.7.sil) (core v0.7, stateless): to spend `s`, the vault coin must be
-  at least `ceil(s × R / C)` DAA units old, which the network checks itself (relative lock). No counter, no
-  agent-supplied time, no lineage: the address is the vault's identity. Four parameters (owner, agent,
-  capacity `C` = cap per purchase, period `R`) plus the return address, single-input spends, one payee;
-  the owner can freeze, withdraw or refill, but only to the vault itself or to the return address. A new
-  mandate starts at zero and fills up over time; there is no burst beyond one purchase of `C`.
+- [`contracts/coeur.sil`](contracts/coeur.sil) (core v0.9.2, current, 550 bytes): to spend `s`, a vault coin
+  must be at least `ceil(s × R / C)` DAA units old, which the network checks itself (relative lock). No
+  counter, no agent-supplied time. The vault is a **KIP-20 lineage** of `k` coins (1 to 4) fixed at
+  creation: **the vault is identified by its address and its lineage, never by the address alone** (other
+  coins can sit at the same address and are not part of it). Parameters: owner, agent, capacity `C`
+  (cap per purchase), period `R`, return address. Agent: one payee per spend, single input. Owner: refill,
+  partial withdrawal (fees at the contract's rate) or freeze, only to the vault or to the return address
+  (freeze: at most `C` per coin, once, may go elsewhere, [F4](spec/red-team/coeur-v0.9.2-2026-11-28.md)).
+  Loss bound: `k × (C + C·D/R)` over any window `D` ([proof](spec/borne-de-perte-v0.9.md)).
+- [`contracts/sas.sil`](contracts/sas.sil) (deposit airlock v0.2.1, 264 bytes): a keyless deposit address
+  that can only pour into its own vault lineage or go back to the return address
+  ([verification](spec/verification-sas.md)).
+- [`contracts/archive/`](contracts/archive/): previous cores (v0.6 to v0.9.1), kept for reference.
 - [`contracts/agent_budget.sil`](contracts/agent_budget.sil) (AgentBudget v0.5.1, previous core): kept so
   existing vaults can be frozen.
 - [`contracts/delivery_escrow.sil`](contracts/delivery_escrow.sil) (DeliveryEscrow v0.3): pay on delivery.
@@ -107,13 +114,13 @@ CI runs this check on every push.
 ## Testnet-10
 
 Commands are run by GitHub Actions from [`testnet/commande.txt`](testnet/commande.txt) and logged in
-[`testnet/journal.md`](testnet/journal.md). The log includes, among others:
+[`testnet/journal.md`](https://github.com/lamaz-dev/plafond/blob/testnet-journal/testnet/journal.md). The log includes, among others:
 
-- payments above the per-payment cap ([L83](testnet/journal.md#L83)) and above the remaining budget
-  ([L104](testnet/journal.md#L104)) rejected by script verification;
-- a forged delivery proof rejected ([L292](testnet/journal.md#L292)), an early refund rejected by the
-  sequence lock ([L312](testnet/journal.md#L312)) and accepted after the timeout;
-- a 0.01 TKAS payment rejected with a storage mass of 1,000,055 grams, Kaspa's mass unit ([L337](testnet/journal.md#L337)),
+- payments above the per-payment cap ([L83](https://github.com/lamaz-dev/plafond/blob/testnet-journal/testnet/journal.md#L83)) and above the remaining budget
+  ([L104](https://github.com/lamaz-dev/plafond/blob/testnet-journal/testnet/journal.md#L104)) rejected by script verification;
+- a forged delivery proof rejected ([L292](https://github.com/lamaz-dev/plafond/blob/testnet-journal/testnet/journal.md#L292)), an early refund rejected by the
+  sequence lock ([L312](https://github.com/lamaz-dev/plafond/blob/testnet-journal/testnet/journal.md#L312)) and accepted after the timeout;
+- a 0.01 TKAS payment rejected with a storage mass of 1,000,055 grams, Kaspa's mass unit ([L337](https://github.com/lamaz-dev/plafond/blob/testnet-journal/testnet/journal.md#L337)),
   the value computed by `cli/src/masse.rs`. The smallest payment from a vault is about 0.02 KAS.
 
 The CLI prints its messages in French.

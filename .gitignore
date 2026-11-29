@@ -25,3 +25,7 @@ demo-compilation.log
 # Dossier du compte Plafond (clé chiffrée, clé de l agent, états) : jamais dans le dépôt
 /compte/
 **/compte/
+# Journal et état des coffres d'essai : branche testnet-journal (écrits par le workflow testnet-10)
+testnet/*.json
+testnet/*.jsonl
+testnet/journal.md
