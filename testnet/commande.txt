@@ -1,5 +1,4 @@
-# Console improvements before v0.9.3 (29 Nov 2026): "Test the agent" button (over-cap refused, small payment
-# accepted), then the connected agent pays and the console finds the purchase on the chain for the live feed.
+# Second run: the purchase read on the chain includes the network fee.
 etat
 essai-connexion
 etat

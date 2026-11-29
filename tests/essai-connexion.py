@@ -139,7 +139,7 @@ def main():
             s, r = appel("GET", "/api/agents", jeton)
             mien = [a for a in (r or {}).get("agents", []) if a.get("id") == ident]
             recents = mien[0].get("achats_recents", []) if mien else []
-            if any(x.get("montant_sompi") == 10_000_000 for x in recents):
+            if any((x.get("montant_sompi") or 0) >= 10_000_000 for x in recents):  # amount read on chain includes the fee
                 vu = True
                 break
             time.sleep(15)
