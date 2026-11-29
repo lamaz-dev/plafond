@@ -133,9 +133,18 @@ def env_agent():
     return env
 
 
+DERNIERE_ERREUR_TABLEAU = [""]
+
+
 def tableau(jeton, ident):
-    s, r = appel("GET", f"/api/tableau?agent={ident}", jeton)
-    return r if s == 200 and isinstance(r, dict) else {}
+    # The vault state can be briefly busy (agent paying, network read failing): read up to 3 times.
+    for essai in range(3):
+        s, r = appel("GET", f"/api/tableau?agent={ident}", jeton)
+        if s == 200 and isinstance(r, dict):
+            return r
+        DERNIERE_ERREUR_TABLEAU[0] = f"{s} {court(r)}"
+        time.sleep(10)
+    return {}
 
 
 def achats(t):
@@ -482,7 +491,7 @@ def controles(jeton, ident, e, t):
                    "exposition_immediate_sompi": t.get("exposition_immediate_sompi"), "pire_24h_sompi": t.get("pire_24h_sompi"),
                    "hors_lignee_sompi": t.get("hors_lignee_sompi"), "adresse": (t.get("technique") or {}).get("adresse_coffre")}
     if not t:
-        anomalie("tableau du coffre illisible")
+        anomalie(f"tableau du coffre illisible ({DERNIERE_ERREUR_TABLEAU[0]})")
         return
     e.setdefault("adresse_coffre", M["coffre"]["adresse"])
     e.setdefault("pieces_reelles", k)
