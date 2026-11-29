@@ -1,5 +1,4 @@
-# Very small deposits (29 Nov 2026): a 0.01 KAS deposit is sent back whole with the console button, vault open,
-# then a late 0.01 KAS deposit at the old deposit address of the closed vault is sent back the same way.
+# Very small deposits (29 Nov 2026, second run: deposit address read from the vault board).
 etat
 essai-petits-depots
 etat

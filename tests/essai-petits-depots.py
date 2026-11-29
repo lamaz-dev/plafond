@@ -105,9 +105,8 @@ def main():
         # Deposit address, once the creation is confirmed.
         depot = None
         for _ in range(12):
-            s, r = appel("GET", "/api/agents", jeton)
-            mien = [x for x in (r.get("agents", []) if isinstance(r, dict) else []) if isinstance(x, dict) and x.get("id") == ident]
-            cand = adresses_depot(mien[0] if mien else r)
+            s, r = appel("GET", f"/api/tableau?agent={ident}", jeton)
+            cand = adresses_depot(r)
             if cand:
                 print("  adresses trouvées :", cand, flush=True)
                 depot = cand[0][1]
@@ -115,6 +114,7 @@ def main():
             time.sleep(15)
         etape("adresse de dépôt affichée", depot is not None, depot or json.dumps(r, ensure_ascii=False)[:600])
         if not depot:
+            appel("POST", "/api/geler", jeton, {"agent": ident, "confirmation": "GELER"})  # never leave a vault behind
             return
 
         # 1) Vault open.
