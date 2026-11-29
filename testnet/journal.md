@@ -2042,3 +2042,49 @@ Coffre : pas encore déployé
 - 2026-11-29 16:46 UTC · endurance n°2 · paiement OK (frais 0.0000 KAS, masse ?) · coffre 2.8700 KAS
 
 - 2026-11-29 17:58 UTC · endurance n°3 · paiement OK (frais 0.0000 KAS, masse ?) · coffre 2.8050 KAS
+
+## 2026-11-29 18:43 UTC
+
+```
+$ vault-cli deployer
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Coffre créé (cœur v0.9.2, à lignée) : 5 TKAS en 1 pièce(s) à l'adresse kaspatest:prz2mprrqq9ppuf9ps5fnteej0jlt9283twhp3t0aqse7gh4cq0ujqrhsvgfv
+Une pièce : un achat à la fois ; au pire, l'agent sort un plafond d'achat d'un coup, puis au rythme du budget.
+Lignée du coffre : 403a114b91560fece854a3f58b2ad8a2931ab73cabd784b0f5dd4a660ea92e10
+Adresse de retour (reprise, fermeture) : kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz
+Transaction : https://tn10.kaspa.stream/transactions/163aef541e574fa8373bbb6ebf7cc23c44aa50965dfe55d199c463b315e1eea1
+Adresse de dépôt (sas), signée par le propriétaire : kaspatest:pqft9888znhpfdrcecmq7375f0l7k80jj9f03vpuraypgfpr78nms6r6f4pv5
+  dépôt minimal versé automatiquement : 0.5035 TKAS
+
+$ vault-cli pause 2900
+(pause de 2900 s)
+
+$ node tests/juge-kaspa-x402/essai-testnet.mjs
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Porte-monnaie du relais : kaspatest:qz3mjp07l8e09zrjzfwckrz0cupuu84ae70mqsu7sn6ujcnvawqwugghhl3s4 (29699999 sompi)
+Diagnostic /health : HTTP 200
+  {"ok":true,"enabled":true,"gateway":"kaspa-x402-testnet","releaseVersion":"1.0.1","hostedExactSettlementEnabled":true,"exactProfile":"standard-native","chainBroadcastMode":"pnn","chainEvidenceSource":"pnn","chainTrustMode":"trusted-single-source","chainEvidenceAuthorities":1}
+Diagnostic /canary : HTTP 200
+  {"ok":true,"enabled":true,"exactHeads":{"total":0,"available":0,"claimed":0,"unavailable":0,"retired":0},"canary":{"checkedAt":"2026-11-29T19:30:34.487Z","trigger":"scheduled","ok":true,"checks":[{"name":"kaspa-chain","status":"ok","detail":"PNN chain health returned testnet-10 evidence","evidence":{"ok":true,"networkId":"testnet-10","endpoint":"wss://vector-10.kaspa.green","virtualDaaScore":"636448537"}},{"name":"schema-url","status":"ok","detail":"payment-required schema resolved","evidence":{
+Diagnostic /exact : HTTP 402 (offre 402 : {"accepts":[{"amount":"20000000","asset":"KAS","extra":{"binding":"kaspa-exact-v2","finality":"accepted","payToScriptPublicKey":"000020bee817fbf708b7ad2b12530bcc99e285805ab64faeea22f6d31e2bbcb164edf9ac","paymentFlow":"upfront","profile":"standard-native","transactionEncoding":"kaspa-sdk-safe-json-v2)
+GET https://demo.kaspa-x402.org/exact
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+(nœud injoignable, essai 1/3 : réseau de test injoignable (aucun nœud n'a répondu en 20 s) : vérifiez votre connexion, ou indiquez un nœud avec NOEUD_WRPC ; nouvel essai)
+Connecté au testnet-10 : wss://neutrino-10.kaspa.stream/kaspa/testnet-10/wrpc/borsh
+Transaction de paiement signée 2026-11-29T19:32:42.856Z : tentative 66d313699f4505af03ffa9ef314569d42247cc60514dbbeb9ccecce64566b574, transaction c63f50a2ef413265e706240f816be696aadb6a058dc24407705874b6b752d454, entrées 2f7ef089b39f98b423e44a45fb32d01a471c01e99d0aa2a3baab83ffb309f254:1, df9bd0b0ff7a5b257a7d7ec5c19710aecfd51e7351d50d2a2060d56034b21f16:1
+Réponse à la tentative payée : HTTP 200 (2026-11-29T19:32:58.693Z)
+  content-type: application/json; charset=utf-8
+  payment-response: eyJhbW91bnQiOiIyMDAwMDAwMCIsImV4dGVuc2lvbnMiOnsia2FzcGEiOnsiZXhhY3RQcm9maWxlIjoic3RhbmRhcmQtbmF0aXZlIiwiZmluYWxpdHkiOiJhY2NlcHRlZCIsInBheW1lbnRPdXRwdXRJbmRleCI6MCwicmVxdWVzdEhhc2giOiI2M2ZhNjUzMmJmNTEzODQ3YTFjNTg0NjMyYTdhM2IzNWVlNDQ0MTM4ZWQ5NDRmNzdkYTA4NGQ3YTk1YTIwZTBmIiwidHJhbnNhY3Rpb25FbmNvZGluZyI6
+  corps : {"ok":true,"network":"kaspa:testnet-10","profile":"exact","resource":"https://demo.kaspa-x402.org/exact","requestFingerprint":"63fa6532bf513847a1c584632a7a3b35ee444138ed944f77da084d7a95a20e0f","paymentIdentifier":"lamaz_relais_testnet_1795980737062","payment":{"scheme":"exact","transactionId":"c63f50a2ef413265e706240f816be696aadb6a058dc24407705874b6b752d454","paymentOutputIndex":0,"finality":"accepted"}}
+Réponse du vendeur : HTTP 200
+Corps : {"ok":true,"network":"kaspa:testnet-10","profile":"exact","resource":"https://demo.kaspa-x402.org/exact","requestFingerprint":"63fa6532bf513847a1c584632a7a3b35ee444138ed944f77da084d7a95a20e0f","paymentIdentifier":"lamaz_relais_testnet_1795980737062","payment":{"scheme":"exact","transactionId":"c63f50a2ef413265e706240f816be696aadb6a058dc24407705874b6b752d454","paymentOutputIndex":0,"finality":"acce
+Règlement : success=true, transaction c63f50a2ef413265e706240f816be696aadb6a058dc24407705874b6b752d454, montant 20000000 sompi, réseau kaspa:testnet-10
+  https://tn10.kaspa.stream/transactions/c63f50a2ef413265e706240f816be696aadb6a058dc24407705874b6b752d454
+VERDICT : le vendeur public Kaspa x402 a accepté et réglé le paiement du coffre.
+
+$ vault-cli recuperer
+Connecté au testnet-10 : wss://alpha-10.kaspa.stream/kaspa/testnet-10/wrpc/borsh
+1 pièce(s) et dépôt(s) renvoyés à kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz : 4.985 TKAS, https://tn10.kaspa.stream/transactions/3b1619033acdb884c624b7ff9145fbbda76cfc7e3b93434e491030146a4386a5
+Coffre FERMÉ : sa lignée est éteinte, son adresse de dépôt ne verse plus rien. Un dépôt qui y arriverait encore attendra que vous le renvoyiez (commande `sas-retour`).
+
+```
