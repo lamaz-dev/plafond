@@ -8,7 +8,8 @@ Most documents are in French; each current one is summarised here in English.
 |---|---|
 | [`borne-de-perte-v0.9.md`](borne-de-perte-v0.9.md) | **The loss-bound proof.** A vault created with `k` coins (1 to 4) of one KIP-20 lineage loses at most `k × (C + C·D/R)` over any window of `D` DAA units, even if both the agent key and the owner key are stolen; the owner's partial withdrawals pay fees at the same rate; a freeze may lose at most `C` per coin, once (F4). Lemmas, sabotage tests and limits. |
 | [`verification-sas.md`](verification-sas.md) | How a payer checks a deposit address without trusting anyone: recompute the vault and airlock scripts and the lineage id from public parameters, audit the creation transaction, require two nodes to agree. |
-| [`coeur-bytecode.md`](coeur-bytecode.md) | The compiled core read byte by byte, with the checks the compiler adds itself. |
+| [`coeur-bytecode-v0.9.2.md`](coeur-bytecode-v0.9.2.md) | **The compiled v0.9.2 core (550 bytes) and airlock (264 bytes) read opcode by opcode**: each of the 26 + 10 source `require`s mapped to its opcodes, none missing; the compiler adds only signature-size checks and the `[0, 2^32)` range check before each relative lock. |
+| [`coeur-bytecode.md`](coeur-bytecode.md) | Earlier byte-by-byte reading (core v0.6) and version deltas. |
 | [`threat-model.md`](threat-model.md) | Threat model: actors, assumptions (consensus, pinned compiler, network cadence R6), what is covered and what is not. |
 | [`moteur-de-risque.md`](moteur-de-risque.md) | The risk engine: how the console computes the maximum loss now, over 24 h, per agent and per vendor. |
 | [`kaspa-covenant-budget-v0.md`](kaspa-covenant-budget-v0.md) | The x402 `covenant-budget` payment profile (draft, in English). |
