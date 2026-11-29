@@ -773,6 +773,29 @@ mod tests {
         assert!(lu && tampon.starts_with(b"HTTP/1.1 401"), "le corps enfin envoyé : réponse normale (401, clé inconnue)");
     }
 
+    /// P1b (intrusion du 29 nov. 2026) : un corps annoncé gigantesque puis une connexion coupée
+    /// n'arrête plus le programme. Sans le correctif de `vendor/tiny_http` (tampon borné), la
+    /// bibliothèque allouait d'un coup tout le reste annoncé (ici 100 Go) : arrêt net du processus.
+    #[test]
+    fn p1b_corps_gigantesque_puis_coupure_n_arrete_pas_la_passerelle() {
+        use std::io::Write;
+        let b = banc("geant");
+        let (base, port, serveur, fil, achats) = passerelle_http(&b, 0);
+        for annonce in ["900000000", "100000000000"] {
+            let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            c.write_all(format!("POST /v1/fetch HTTP/1.1\r\nHost: x\r\nContent-Length: {annonce}\r\n\r\n").as_bytes()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(c);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let paye = appel("POST", &format!("{base}/v1/fetch"), &b.cle_b, "{\"url\":\"https://data.exemple.net/x\"}");
+        let arret = appel("POST", &format!("{base}/admin/arret"), &b.admin, "{\"agent\":\"*\"}");
+        serveur.unblock();
+        fil.join().unwrap();
+        assert_eq!((paye, arret), (200, 200), "la passerelle doit rester en vie et servir");
+        assert_eq!(achats.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
     /// P7 (intrusion du 29 nov. 2026) : l'arrêt d'urgence ne fait pas la queue derrière les achats
     /// en attente. Il n'attend que l'achat en cours ; les suivants sont refusés (423), pas payés.
     #[test]

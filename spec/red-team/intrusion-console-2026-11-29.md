@@ -44,8 +44,8 @@ Suite de tests : 239 au départ, 249 à la fin, 0 échec
 
 | Id | Gravité | Constat | État |
 |---|---|---|---|
-| P1 | Haute | Une seule requête sans clé ni jeton fige ou arrête la console, le routeur et la passerelle (arrêt d'urgence compris) | **Corrigé en partie** : le gel et une des deux façons d'arrêter le programme sont corrigés ; un arrêt net reste possible (P1b) |
-| P1b | Moyenne à haute | Corps annoncé gigantesque puis connexion coupée : le programme s'arrête net | **Ouvert** : demande de modifier la bibliothèque HTTP (décision à prendre, correctif d'une ligne proposé) |
+| P1 | Haute | Une seule requête sans clé ni jeton fige ou arrête la console, le routeur et la passerelle (arrêt d'urgence compris) | **Corrigé** (P1b compris, par la copie corrigée `cli/vendor/tiny_http`) |
+| P1b | Moyenne à haute | Corps annoncé gigantesque puis connexion coupée : le programme s'arrête net | **Corrigé** : copie corrigée de la bibliothèque HTTP (`cli/vendor/tiny_http`), test de non-régression |
 | P2 | Haute | Compte protégé : le lien de session seul permettait de sortir la trésorerie (mandat à adresse de retour extérieure, puis fermeture), sans mot de passe ni code | **Corrigé** |
 | P3 | Moyenne | Raccourcir un journal contenant des accents arrêtait net le programme (console, routeur) | **Corrigé** |
 | P4 | Moyenne | Le vendeur x402 choisissait la « transaction » écrite au journal d'audit et dans le lien de preuve | **Corrigé** |
@@ -99,7 +99,16 @@ départ), `console::tests::p1_corps_demesure_et_client_qui_ne_lit_pas`,
 Essai réel sur les binaires, `Content-Length: 18446744073709551615` : avant, le programme s'arrête ;
 après, il reste en vie et `/admin/etat` répond 200.
 
-### P1b. Corps annoncé gigantesque : arrêt net (moyenne à haute, OUVERT)
+### P1b. Corps annoncé gigantesque : arrêt net (moyenne à haute, CORRIGÉ)
+
+**Correctif (même jour)** : copie de tiny_http 0.12.0 dans `cli/vendor/tiny_http`, utilisée par
+`[patch.crates-io]`, avec un tampon borné à 8 Kio (`src/util/equal_reader.rs`, voir `PLAFOND-PATCH.md`).
+Test `passerelle::tests::p1b_corps_gigantesque_puis_coupure_n_arrete_pas_la_passerelle` : sans la copie corrigée,
+le processus de test s'arrête (« memory allocation of 100000000000 bytes failed », SIGABRT) ; avec, il passe.
+Essai réel sur le binaire de la passerelle avec `Content-Length: 900000000` puis coupure : le processus reste en vie.
+À retirer dès qu'une version officielle de tiny_http corrige le défaut.
+
+Description d'origine :
 
 En libérant une requête dont le corps n'a pas été lu en entier, la bibliothèque alloue un tampon de la
 taille du **reste annoncé** (`vec![0; remaining_to_read]`). Le programme plafonne sa mémoire à 512 Mo
@@ -325,9 +334,8 @@ ni mot de passe, ni phrase, ni clé, ni valeur de secret (test existant
 
 ## 7. Ce qui reste
 
-1. **P1b, à décider.** Modifier la bibliothèque HTTP (une ligne, section 3) ou la remplacer. Tant que
-   ce n'est pas fait : une requête suffit à arrêter la console ou une passerelle exposée sans proxy.
-   Écrire dans `GATEWAY.md` que le proxy doit mettre le corps en tampon et borner sa taille.
+1. **P1b : corrigé le jour même** (copie corrigée `cli/vendor/tiny_http`). Reste à surveiller : retirer la copie
+   quand une version officielle corrige le défaut.
 2. **P6.** Seconde source de cours indépendante, ou afficher le montant du réseau à côté de la
    devise dans le récapitulatif d'envoi (aujourd'hui exclu par choix produit).
 3. **P2, ergonomie.** Vérifier à l'écran le parcours de création d'un mandat sur un compte protégé

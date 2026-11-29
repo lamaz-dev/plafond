@@ -41,3 +41,7 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Securit
 
 [dev-dependencies]
 proptest = "1"
+
+[patch.crates-io]
+# Bounded body skipping (pentest P1b), see vendor/tiny_http/PLAFOND-PATCH.md
+tiny_http = { path = "vendor/tiny_http" }
