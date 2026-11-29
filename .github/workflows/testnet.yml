@@ -86,6 +86,11 @@ jobs:
                   unset AK GK AE GE
                   echo ""
                   continue ;;
+                essai-connexion)
+                  echo "\$ python3 tests/essai-connexion.py (agent connecté qui paie seul)"
+                  python3 tests/essai-connexion.py "$PWD/cli/target/release/vault-cli" 2>&1 || echo "(code de sortie $?)"
+                  echo ""
+                  continue ;;
                 essai-relais)
                   echo "\$ node tests/juge-kaspa-x402/essai-testnet.mjs"
                   node tests/juge-kaspa-x402/essai-testnet.mjs "$PWD/cli/target/release/vault-cli" 2>&1 || echo "(code de sortie $?)"

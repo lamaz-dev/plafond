@@ -1,10 +1,6 @@
-# Third-party verification of a deposit address on the network (28 Nov 2026): create a lineage vault, export its
-# deposit sheet, verify it as a payer would (sheet recomputed, creation read back and audited, two nodes in exact
-# agreement), close the vault, then verify the same sheet again: it must now be refused (old airlock).
+# Connected agent pays on its own (29 Nov 2026): the console creates a mandate, prepares the connection kit,
+# the agent installs it, the console erases its copy of the agent key, then the agent pays 0.1 KAS from its vault,
+# a 2 KAS payment over the 1 KAS cap is refused by the network, and the vault is closed back to the treasury.
 etat
-deployer
-sas-fiche /tmp/fiche-depot.json
-sas-verifier /tmp/fiche-depot.json
-recuperer
-sas-verifier /tmp/fiche-depot.json
+essai-connexion
 etat
