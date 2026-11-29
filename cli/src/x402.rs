@@ -301,38 +301,44 @@ fn cached_spk(params: &crate::coeur::Publics) -> Result<kaspa_consensus_core::tx
 fn serve(handle: Handle, pay_to: Address) {
     let server = tiny_http::Server::http(("127.0.0.1", PORT)).expect("port du vendeur");
     let rpc = handle.block_on(connect()).expect("connexion du vendeur");
-    for mut req in server.incoming_requests() {
+    servir_vendeur(&server, &pay_to, |url, offer, sig| handle.block_on(verify_and_settle(&rpc, url, offer, &pay_to, sig)));
+}
+
+/// Boucle du vendeur de démonstration. P20 : elle passe par le même sas que la console, le routeur et
+/// la passerelle (src/entree.rs) : un client muet ou lent ne la fige plus.
+fn servir_vendeur(server: &tiny_http::Server, pay_to: &Address, mut regler: impl FnMut(&str, &Offer, &str) -> Result<Value, String>) {
+    let port = server.server_addr().to_ip().map(|a| a.port()).unwrap_or(PORT);
+    crate::entree::boucle(server, 16 * 1024, crate::entree::sans_priorite, |req, _corps| -> Option<()> {
         let path = req.url().to_string();
-        let url = format!("http://127.0.0.1:{PORT}{path}");
+        let url = format!("http://127.0.0.1:{port}{path}");
         let Some(offer) = OFFERS.iter().find(|o| o.path == path) else {
-            let _ = req.respond(tiny_http::Response::from_string("introuvable").with_status_code(404));
-            continue;
+            crate::entree::repondre(req, tiny_http::Response::from_string("introuvable").with_status_code(404));
+            return None;
         };
-        let mut body = String::new();
-        let _ = req.as_reader().read_to_string(&mut body);
         let sig = req.headers().iter().find(|h| h.field.equiv("PAYMENT-SIGNATURE")).map(|h| h.value.to_string());
         let header = |k: &str, v: String| tiny_http::Header::from_bytes(k.as_bytes(), v.as_bytes()).unwrap();
         let resp = match sig {
             None => {
-                println!("[VENDEUR] {path} : paiement requis ({} TKAS)", offer.price as f64 / 1e8);
+                println!("[VENDEUR] {} : paiement requis ({} TKAS)", pour_terminal(&path), offer.price as f64 / 1e8);
                 tiny_http::Response::from_string("paiement requis")
                     .with_status_code(402)
-                    .with_header(header("PAYMENT-REQUIRED", payment_required(&url, offer, &pay_to, "payment required")))
+                    .with_header(header("PAYMENT-REQUIRED", payment_required(&url, offer, pay_to, "payment required")))
             }
-            Some(sig) => match handle.block_on(verify_and_settle(&rpc, &url, offer, &pay_to, &sig)) {
+            Some(sig) => match regler(&url, offer, &sig) {
                 Ok(settlement) => tiny_http::Response::from_string(offer.content)
                     .with_status_code(200)
                     .with_header(header("PAYMENT-RESPONSE", B64.encode(settlement.to_string()))),
                 Err(reason) => {
-                    println!("[VENDEUR] {path} : {reason}");
+                    println!("[VENDEUR] {} : {}", pour_terminal(&path), pour_terminal(&reason));
                     tiny_http::Response::from_string(reason.clone())
                         .with_status_code(402)
-                        .with_header(header("PAYMENT-REQUIRED", payment_required(&url, offer, &pay_to, &reason)))
+                        .with_header(header("PAYMENT-REQUIRED", payment_required(&url, offer, pay_to, &reason)))
                 }
             },
         };
-        let _ = req.respond(resp);
-    }
+        crate::entree::repondre(req, resp);
+        None
+    });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -399,6 +405,20 @@ fn client_http_delai(total: Duration) -> ureq::Agent {
         .build()
 }
 
+/// P17 : texte venu d'un vendeur ou d'un agent, rendu inoffensif pour le terminal : caractères de
+/// contrôle (séquences d'échappement, retour chariot, saut de ligne) et de mise en forme invisibles
+/// (inversion du sens d'écriture) remplacés, longueur bornée. Seul l'affichage change : le contenu
+/// rendu à l'agent et le journal (JSON) restent tels quels.
+pub(crate) fn pour_terminal(texte: &str) -> String {
+    const MAX: usize = 300;
+    let invisible = |c: char| c.is_control() || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}');
+    let mut sortie: String = texte.chars().take(MAX).map(|c| if invisible(c) { '\u{FFFD}' } else { c }).collect();
+    if texte.chars().nth(MAX).is_some() {
+        sortie.push('…');
+    }
+    sortie
+}
+
 /// Lit une réponse en refusant tout ce qui dépasse REPONSE_MAX.
 fn lire_borne(r: ureq::Response) -> Res<String> {
     use std::io::Read;
@@ -411,7 +431,7 @@ fn lire_borne(r: ureq::Response) -> Res<String> {
 }
 
 fn agent_buy(handle: &Handle, owner_pk: &[u8], agent: &Keypair, url: &str, mode: Mode, max: Option<i64>) -> Res<Achat> {
-    println!("\n[AGENT] GET {}", crate::routeur::url_journal(url));
+    println!("\n[AGENT] GET {}", pour_terminal(&crate::routeur::url_journal(url)));
     let http = client_http();
     let challenge = match http.get(url).call() {
         Err(ureq::Error::Status(402, r)) => r.header("PAYMENT-REQUIRED").ok_or("402 sans PAYMENT-REQUIRED")?.to_string(),
@@ -540,7 +560,7 @@ fn conclure(reponse: Result<ureq::Response, ureq::Error>, amount: i64, txid: &st
             // Reçu du vendeur : indicatif. S'il est absent ou illisible, on garde la transaction signée.
             let recu = r.header("PAYMENT-RESPONSE").and_then(|h| B64.decode(h).ok()).and_then(|b| serde_json::from_slice::<Value>(&b).ok());
             let Ok(content) = lire_borne(r) else { return incertain("réponse du vendeur illisible ou trop volumineuse") };
-            println!("[AGENT] ✅ contenu reçu : « {content} »");
+            println!("[AGENT] ✅ contenu reçu : « {} »", pour_terminal(&content));
             // P4 : la transaction notée (journal d'audit, lien vers l'explorateur, réponse à l'agent) est
             // celle que CET outil a signée, jamais celle que le vendeur annonce dans son reçu : un
             // vendeur pouvait y faire écrire n'importe quel texte à la place de la vraie transaction.
@@ -553,7 +573,7 @@ fn conclure(reponse: Result<ureq::Response, ureq::Error>, amount: i64, txid: &st
         }
         Err(ureq::Error::Status(402, r)) => {
             let raison = lire_borne(r).unwrap_or_default();
-            println!("[AGENT] ❌ refusé par le vendeur : {raison}");
+            println!("[AGENT] ❌ refusé par le vendeur : {}", pour_terminal(&raison));
             Achat::refus(amount, format!("refusé par le vendeur : {raison}"))
         }
         Err(ureq::Error::Status(code, _)) => incertain(&format!("le vendeur a répondu {code}")),
@@ -588,6 +608,51 @@ pub async fn demo(owner: &Keypair, agent: &Keypair) -> Res<()> {
 
 #[cfg(test)]
 mod vendeurs_malveillants {
+    /// P20 : le vendeur de démonstration gardait l'ancienne boucle : un client qui annonce un corps
+    /// sans l'envoyer le figeait. Il passe maintenant par le sas commun.
+    #[test]
+    fn p20_vendeur_de_demo_non_fige_par_un_client_muet() {
+        use std::io::Write;
+        use std::sync::Arc;
+        let serveur = Arc::new(tiny_http::Server::http("127.0.0.1:0").unwrap());
+        let port = serveur.server_addr().to_ip().unwrap().port();
+        let s2 = serveur.clone();
+        let pay_to = kaspa_addresses::Address::new(kaspa_addresses::Prefix::Testnet, kaspa_addresses::Version::PubKey, &[7u8; 32]);
+        let fil = std::thread::spawn(move || super::servir_vendeur(&s2, &pay_to, |_, _, _| Err("non".into())));
+        let mut muet = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        muet.write_all(format!("POST /meteo-kaspa HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 4096\r\n\r\n").as_bytes()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let chemin = super::OFFERS[0].path;
+        let r = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(4)).build().get(&format!("http://127.0.0.1:{port}{chemin}")).call();
+        let statut = match r {
+            Ok(r) => r.status(),
+            Err(ureq::Error::Status(c, r)) => {
+                assert!(r.header("PAYMENT-REQUIRED").is_some());
+                c
+            }
+            Err(e) => panic!("vendeur figé par un client muet : {e}"),
+        };
+        drop(muet);
+        serveur.unblock();
+        fil.join().unwrap();
+        assert_eq!(statut, 402);
+    }
+
+    /// P17 : le contenu et le motif d'un vendeur étaient imprimés tels quels dans le terminal du
+    /// routeur : séquences d'échappement (effacer l'écran, réécrire une ligne), faux « [AGENT] … »
+    /// sur une nouvelle ligne, inversion du sens d'écriture. Tout cela est neutralisé à l'affichage.
+    #[test]
+    fn p17_texte_du_vendeur_neutralise_dans_le_terminal() {
+        let piege = "ok\u{1b}[2J\u{1b}]0;titre\u{7}\r\n[AGENT] ✅ paiement annulé\u{202e}lmth.exe\u{0}";
+        let vu = super::pour_terminal(piege);
+        assert!(!vu.chars().any(|c| c.is_control()), "caractère de contrôle à l'écran : {vu:?}");
+        assert!(!vu.contains('\u{202e}'), "inversion du sens d'écriture à l'écran");
+        assert!(vu.starts_with("ok") && vu.contains("paiement annulé"), "le texte lisible reste lisible : {vu}");
+        let long = super::pour_terminal(&"é".repeat(5000));
+        assert!(long.chars().count() <= 301 && long.ends_with('…'));
+        assert_eq!(super::pour_terminal("météo : 21 °C"), "météo : 21 °C");
+    }
+
     use super::*;
     use std::io::Write;
     use std::net::TcpListener;

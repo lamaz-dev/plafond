@@ -413,7 +413,7 @@ fn traiter_fetch(handle: &Handle, cfg: &Config, pol: &Politique, debit: &mut Deb
         return (429, json!({ "erreur": "trop de requêtes payantes par minute" }));
     }
     let max = v["max_sompi"].as_i64().map(|m| m.min(pol.max_requete)).unwrap_or(pol.max_requete);
-    println!("[ROUTEUR] l'agent demande {}", url_journal(&url));
+    println!("[ROUTEUR] l'agent demande {}", crate::x402::pour_terminal(&url_journal(&url)));
     match x402::acheter(handle, &cfg.owner_pk, &cfg.agent, &url, Some(max)) {
         Ok(a) => {
             let paiement = a.txid.as_ref().map(|t| json!({ "montant_sompi": a.montant, "transaction": t, "explorateur": explorer(t) }));
