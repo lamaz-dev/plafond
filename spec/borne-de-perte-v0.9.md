@@ -351,9 +351,19 @@ pièce neuve, d'âge nul ; un retrait fait attendre l'agent comme le ferait un r
 
 | | v0.9 | v0.9.2 |
 |---|---|---|
-| Envoyer l'argent ailleurs qu'au coffre ou à l'adresse de retour | impossible | impossible (lemme R) |
+| Envoyer l'argent ailleurs qu'au coffre ou à l'adresse de retour, ou le détruire en frais, **au gel** | au plus `C` par pièce, une seule fois, **au total** (en frais ou vers un tiers : les autres sorties d'un gel sont libres) | idem (correctif du 29 nov., F4) |
+| Idem, **par retrait partiel** | — | impossible hors frais (lemme R : une entrée, deux sorties) ; frais au rythme du contrat, dans la borne `k × (C + C·D/R)`, partagée avec l'agent |
 | Ajouter une pièce à la lignée, fusionner des pièces | impossible | impossible (§9.2) |
-| Détruire de l'argent en frais | au plus `C` par pièce, une fois (gel : la pièce quitte la lignée) | idem pour le gel ; par retrait partiel, au rythme du contrat : dans la borne `k × (C + C·D/R)`, partagée avec l'agent |
+
+
+**Correctif du 29 nov. 2026 (F4, trouvaille d'un audit externe par IA, Gemini).** Jusqu'ici ce tableau
+disait « envoyer l'argent ailleurs : impossible (lemme R) ». Le lemme R est exact, mais il ne porte que
+sur le retrait partiel. La branche « gel » de `ownerControl` ne contrôle que SA sortie (adresse de
+retour, au moins `v − C`) : une clé volée peut donc placer la marge `C` sur une autre sortie, chez
+elle, au lieu de la laisser aux mineurs. Même montant qu'avant, une fois par pièce (elle quitte la
+lignée) : **la borne et le théorème ne changent pas**, seule la phrase sur les destinations était trop
+forte. Le commentaire d'en-tête de `contracts/coeur.sil` (« ne peut aller nulle part ailleurs ») a la
+même inexactitude ; il n'est pas modifié, pour garder l'empreinte du source publiée (EMPREINTES.txt).
 
 **Variante écartée.** Borner les frais du retrait par `C` seulement, comme ceux du gel, aurait été
 plus simple (une règle de moins, pas d'attente). Mais un gel ne se répète pas (la pièce est partie),

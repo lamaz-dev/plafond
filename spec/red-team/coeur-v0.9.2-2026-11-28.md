@@ -27,6 +27,7 @@ lignées construit par la fonction du nœud, compilateur SilverScript figé (`7e
 | F1 | Aiguillage rechargement / retrait dans `ownerControl` | nouveau point d'attention, couvert par une attaque et un sabotage |
 | F2 | Bénéficiaire d'un `pay` marqué d'une lignée neuve | **risque d'intégration** (reclassé le 29 nov.) : sans effet sur la borne, mais un vendeur qui vérifie lui-même doit refuser une sortie payée portant une lignée |
 | F3 | Le sas grossit de 37 octets | assumé |
+| F4 | Marge `C` du gel extractible vers un tiers | **documenté** (audit externe Gemini, 29 nov.) : au plus `C` par pièce, une fois, en frais OU vers un tiers ; borne inchangée ; énoncé du §9.4 corrigé |
 
 103 attaques nommées refusées (61 de la v0.9, 34 sur le retrait, 8 sur les pièces marquées), 41
 sabotages détectés, fuzzing du coffre entier avec tentatives de pièces marquées à chaque gel et à
@@ -73,6 +74,25 @@ la sortie payée ne porte aucune lignée (sinon il pourrait livrer contre une pi
 portefeuille n'affiche pas). Le relais x402 de Plafond reçoit le paiement dans le porte-monnaie de
 l'agent, puis paie le vendeur par une transaction ordinaire : le vendeur n'est pas exposé par ce
 chemin. Figé par un test pour que cela ne change pas sans être vu.
+
+## F4 : destination de la marge `C` lors d'un gel (29 nov., audit externe)
+
+Lors d'un gel (`ownerControl`, branche `else`), le script vérifie seulement que la sortie `i` va à
+l'adresse de retour avec au moins `v − C`, sans borner les autres sorties. Une clé de propriétaire
+volée peut donc ajouter une sortie vers sa propre adresse et y mettre jusqu'à `C` (moins les frais)
+au lieu de les laisser aux mineurs. Pas besoin de transaction mixte : un gel à une entrée et deux
+sorties suffit.
+
+- **Borne :** inchangée. Ces `C` par pièce, une fois, étaient déjà comptés comme perte possible du
+  gel ; ils peuvent simplement changer de destinataire. Total au gel : au plus `C` par pièce, frais
+  et tiers confondus.
+- **Ce qui était faux :** la phrase « l'argent ne peut aller nulle part ailleurs » (tableau du §9.4,
+  commentaire d'en-tête de `coeur.sil`). Le tableau est corrigé ; le commentaire du contrat ne l'est
+  pas, pour ne pas changer l'empreinte du source en cours de relecture : erratum ici.
+- **Pour le prochain contrat (stablecoin, Fable) :** `capacity > 0 && period > 0` dans toutes les
+  entrées (R63 étendue) ; choisir entre garder des sorties libres au gel (gel par lots, frais payés
+  par une pièce externe ; une clé volée extrait au plus `k × C`) et une fermeture stricte (aucune
+  sortie hors coffre et adresse de retour, au prix d'un gel moins souple).
 
 ## F1 : l'aiguillage dans `ownerControl`
 

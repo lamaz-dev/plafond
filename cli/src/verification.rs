@@ -114,6 +114,13 @@ pub struct Lecture {
     pub pieces: Vec<(TransactionOutpoint, u64, Option<Hash>)>,
 }
 
+/// Perte maximale sur 24 h annoncée par la borne, k × (C + C·D/R) avec D = un jour, en sompi
+/// (saturée : des réglages aberrants donnent un chiffre énorme, qui se voit).
+pub fn perte_24h(k: usize, c: i64, r: i64) -> u64 {
+    let (k, c, r, d) = (k as u128, c.max(0) as u128, r.max(1) as u128, crate::JOUR_DAA as u128);
+    (k * (c + c * d / r)).min(u64::MAX as u128) as u64
+}
+
 /// Verdict d'une vérification complète.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rapport {
@@ -346,7 +353,7 @@ pub async fn verifier_en_ligne(f: &Fiche) -> Res<Rapport> {
 /// Texte du verdict, pour la ligne de commande et la console.
 pub fn texte(f: &Fiche, r: &Rapport) -> String {
     let mut t = format!(
-        "ADRESSE VÉRIFIÉE : {}\n  coffre {} ; lignée {}\n  propriétaire (clé publique, à comparer avec celle que vous connaissez) : {}\n  pièces à la création : {} (c'est le k de la borne) ; pièces vivantes de la lignée : {} ; valeur : {} KAS\n  dépôt minimal versé automatiquement : {} KAS\n  création du coffre : {}\n  nœuds d'accord : {}",
+        "ADRESSE VÉRIFIÉE : {}\n  coffre {} ; lignée {}\n  propriétaire (clé publique, à comparer avec celle que vous connaissez) : {}\n  pièces à la création : {} (c'est le k de la borne) ; pièces vivantes de la lignée : {} ; valeur : {} KAS\n  réglages : au plus {} KAS par paiement (C), regagnés en {} unités DAA (R) ; perte maximale sur 24 h : {} KAS (k × (C + C × 24 h / R))\n  dépôt minimal versé automatiquement : {} KAS\n  création du coffre : {}\n  nœuds d'accord : {}",
         f.adresse_depot,
         f.adresse_coffre,
         f.lignee,
@@ -354,6 +361,9 @@ pub fn texte(f: &Fiche, r: &Rapport) -> String {
         r.k,
         r.vivantes,
         r.valeur as f64 / 1e8,
+        f.coffre.capacite as f64 / 1e8,
+        f.coffre.periode,
+        perte_24h(r.k, f.coffre.capacite, f.coffre.periode) as f64 / 1e8,
         f.depot_minimal_sompi as f64 / 1e8,
         if r.genese_relue { "relue sur le réseau et auditée (toutes les sorties de la lignée sont au script du coffre)" } else { "non relue (voir note) ; prouvée par le calcul de l'identifiant" },
         r.noeuds.join(", ")
@@ -566,6 +576,9 @@ mod tests {
         let r = verdict(&f, &[lecture("a", &tx, vivantes.clone()), lecture("b", &tx, vivantes.clone())]).unwrap();
         assert_eq!((r.k, r.vivantes, r.valeur, r.etrangeres, r.genese_relue), (2, 2, 2 * V, 0, true));
         assert!(texte(&f, &r).starts_with("ADRESSE VÉRIFIÉE"));
+        // Réglages et perte maximale en clair (C = 0,5 KAS, R = 1 h, k = 2 : 2 × (0,5 + 0,5 × 24) = 25 KAS).
+        assert!(texte(&f, &r).contains("perte maximale sur 24 h : 25 KAS"), "{}", texte(&f, &r));
+        assert_eq!(perte_24h(1, i64::MAX, 1), u64::MAX, "réglages aberrants : chiffre saturé, visible");
         // Un seul nœud, ou deux fois le même : pas de verdict.
         assert!(verdict(&f, &[lecture("a", &tx, vivantes.clone())]).unwrap_err().contains("au moins 2"));
         assert!(verdict(&f, &[lecture("a", &tx, vivantes.clone()), lecture("a", &tx, vivantes.clone())]).unwrap_err().contains("au moins 2"));
