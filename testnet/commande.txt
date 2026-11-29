@@ -1,2 +1,5 @@
-# Check that the log now goes to the testnet-journal branch (29 Nov 2026).
-etat
+# Retest kaspa-x402 #40 against the #45 deployment (29 Nov 2026), fresh UTXO and payment id
+deployer
+pause 2900
+essai-relais
+recuperer
