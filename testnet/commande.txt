@@ -1,4 +1,5 @@
-# Very small deposits (29 Nov 2026, second run: deposit address read from the vault board).
+# Console improvements before v0.9.3 (29 Nov 2026): "Test the agent" button (over-cap refused, small payment
+# accepted), then the connected agent pays and the console finds the purchase on the chain for the live feed.
 etat
-essai-petits-depots
+essai-connexion
 etat

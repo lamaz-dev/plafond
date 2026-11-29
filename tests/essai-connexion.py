@@ -79,6 +79,21 @@ def main():
         if not ident:
             return
 
+        # "Test the agent" button (console still holds the agent key): over-cap refused, small payment accepted.
+        teste = False
+        for essai in range(8):
+            s, r = appel("POST", "/api/tester", jeton, {"agent": ident, "confirmation": "TESTER"})
+            rf, pm = (r or {}).get("refus", {}), (r or {}).get("paiement", {})
+            print(f"  (tester {essai + 1}) refus={rf.get('ok')} paiement={pm.get('ok')} {pm.get('detail', '')[:120]}", flush=True)
+            if s == 200 and rf.get("ok") is True and pm.get("ok"):
+                teste = True
+                break
+            if rf.get("ok") is False:
+                break
+            time.sleep(45)
+        etape("bouton Tester : refus au-delà du plafond, petit paiement accepté", teste,
+              (pm.get("explorateur") or "") + " | " + (rf.get("detail") or "")[:160])
+
         s, r = appel("POST", "/api/connecter/preparer", jeton, {"agent": ident})
         ok = s == 200 and "kit" in (r or {})
         etape("kit de connexion préparé", ok, "" if ok else str(r))
@@ -118,8 +133,17 @@ def main():
         etape("paiement au-delà du plafond refusé par le réseau", c == 2 and "REFUS" in out,
               out.splitlines()[-1] if out else str(c))
 
-        s, r = appel("GET", f"/api/evenements?agent={ident}", jeton)
-        print("  évènements :", json.dumps(r, ensure_ascii=False)[:800], flush=True)
+        # The console must find the connected agent's purchase on the chain ("En direct" feed).
+        vu = False
+        for _ in range(8):
+            s, r = appel("GET", "/api/agents", jeton)
+            mien = [a for a in (r or {}).get("agents", []) if a.get("id") == ident]
+            recents = mien[0].get("achats_recents", []) if mien else []
+            if any(x.get("montant_sompi") == 10_000_000 for x in recents):
+                vu = True
+                break
+            time.sleep(15)
+        etape("achat de l'agent connecté retrouvé par la console (En direct)", vu, json.dumps(recents)[:300])
 
         # 3) Close: everything goes back to the treasury.
         s, r = appel("POST", "/api/geler", jeton, {"agent": ident, "confirmation": "GELER"})

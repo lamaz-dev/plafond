@@ -93,6 +93,15 @@ fn depot_qui_tient(budget: u64, minimum: u64, capital: u64, tresorerie: u64) -> 
     Some((possible / b * b).max(minimum))
 }
 
+/// Montant de départ conseillé quand la trésorerie ne couvre pas tout : peu au départ (trois périodes
+/// de budget au plus, une au moins), dans la limite de ce qui tient. Le reste se met plus tard avec
+/// « Ajouter » : le risque reste petit et la trésorerie n'est pas vidée d'un coup.
+const PERIODES_CONSEILLEES: u64 = 3;
+fn depot_conseille(budget: u64, minimum: u64, capital: u64, tresorerie: u64) -> Option<u64> {
+    let tient = depot_qui_tient(budget, minimum, capital, tresorerie)?;
+    Some(tient.min(budget.max(1).saturating_mul(PERIODES_CONSEILLEES).max(minimum)))
+}
+
 /// Message de refus quand la trésorerie ne couvre pas le capital bloqué à la création.
 fn refus_capital(depot: u64, tresorerie: u64, propose: Option<u64>) -> String {
     let j = |x: u64| format!("{:.2}", x as f64 / 1e8);
@@ -1346,6 +1355,9 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                                     ligne[cle] = t[cle].clone();
                                 }
                                 ligne["achats"] = json!(t["historique"].as_array().map(|h| h.iter().filter(|m| m["genre"] == "achat").count()).unwrap_or(0));
+                                // Achats retrouvés sur la chaîne, y compris ceux de l'agent connecté (que la console
+                                // ne signe pas) : la page les montre dans « En direct » dès qu'elle les découvre.
+                                ligne["achats_recents"] = json!(t["historique"].as_array().map(|h| h.iter().filter(|m| m["genre"] == "achat").take(10).map(|m| json!({ "txid": m["txid"], "montant_sompi": m["montant_sompi"], "frais_sompi": m["frais_sompi"] })).collect::<Vec<_>>()).unwrap_or_default());
                                 ligne["depots_a_verser"] = t["depot"]["a_verser"].clone();
                                 if !actif {
                                     if let Some(f) = fermeture_json(a, &address(&owner).to_string()) {
@@ -1543,7 +1555,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                                 liberer(&c).await?;
                                 Ok::<u64, Box<dyn std::error::Error>>(s)
                             }).ok()?;
-                            (!capital_tient(r.depot, solde)).then(|| (r.depot, solde, depot_qui_tient(r.budget as u64, depot_minimum(r).min(*capital), *capital, solde)))
+                            (!capital_tient(r.depot, solde)).then(|| (r.depot, solde, depot_conseille(r.budget as u64, depot_minimum(r).min(*capital), *capital, solde)))
                         });
                         let mandat = mandat.map(|(m, _)| m);
                         let duree = mandat.as_ref().ok().and_then(|(_, d)| *d);
@@ -1694,6 +1706,50 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                         }
                         resultat(r)
                     }
+                    _ => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                },
+                // Tester l'agent (avant de le connecter, tant que la console a sa clé) : 1) un paiement
+                // au-delà du plafond par achat, outil bridé levé : c'est le réseau qui doit le refuser ;
+                // 2) un petit paiement normal. Les deux vont vers la trésorerie : l'argent revient chez soi.
+                // Le refus d'abord : un paiement normal en attente rendrait la pièce indisponible et le
+                // refus serait celui d'une double dépense, pas celui du contrat.
+                ("POST", "/api/tester") => match (&cible, cle_cible) {
+                    _ if v["confirmation"].as_str() != Some("TESTER") => json_rep(400, json!({ "erreur": "confirmation requise" })),
+                    (Some(a), _) if agents::est_connecte(a) => json_rep(409, json!({ "erreur": "agent connecté : la console n'a plus sa clé ; le test se fait depuis le serveur de l'agent", "motif": "connecte" })),
+                    (Some(a), Some(Ok(k))) => match a.regles {
+                        None => json_rep(409, json!({ "erreur": "mandat sans règles : rien à tester" })),
+                        Some(rg) => {
+                            let vers = kaspa_txscript::pay_to_address_script(&address(&owner));
+                            let trop = (rg.capacite.max(0) as u64).saturating_add(10_000_000);
+                            let refus = avec_coffre(&a.etat, a.regles, agents::xonly_pub(a, &agent_principal), || {
+                                handle.block_on(crate::coffre::payer(&xonly(&owner), &k, trop, vers.clone(), true, 0))
+                            });
+                            let (refus_ok, refus_txt) = match &refus {
+                                // refus du contrat : le script du coffre a répondu « faux »
+                                Err(e) if e.to_string().starts_with("REFUSÉ") && e.to_string().contains("script") => (Some(true), e.to_string()),
+                                Err(e) => (None, e.to_string()),
+                                Ok(tx) => (Some(false), explorer(tx)),
+                            };
+                            let paiement = avec_coffre(&a.etat, a.regles, agents::xonly_pub(a, &agent_principal), || {
+                                handle.block_on(crate::coffre::payer(&xonly(&owner), &k, 5_000_000, vers.clone(), false, 30))
+                            });
+                            if paiement.is_ok() {
+                                agents::noter(&defaut, &a.nom, "paiement", Some(5_000_000));
+                            }
+                            if refus_ok == Some(true) {
+                                agents::noter(&defaut, &a.nom, "bloque", Some(trop as i64));
+                            }
+                            journal(json!({ "tester": a.id, "refus": refus_txt, "paiement": paiement.as_ref().map_err(|e| e.to_string()) }));
+                            json_rep(200, json!({
+                                "refus": { "ok": refus_ok, "demande_sompi": trop, "plafond_sompi": rg.capacite, "detail": refus_txt },
+                                "paiement": match &paiement {
+                                    Ok(tx) => json!({ "ok": true, "sompi": 5_000_000, "explorateur": explorer(tx) }),
+                                    Err(e) => json!({ "ok": false, "detail": e.to_string() }),
+                                },
+                            }))
+                        }
+                    },
+                    (Some(_), Some(Err(e))) => json_rep(409, json!({ "erreur": e.to_string() })),
                     _ => json_rep(404, json!({ "erreur": "agent inconnu" })),
                 },
                 ("POST", "/api/geler-tout") => {
@@ -2872,6 +2928,10 @@ mod tests {
         assert_eq!(depot_qui_tient(2_000_000_000, 2_000_000_000, 60_000_000_000, 10_000_000_000), Some(8_000_000_000));
         assert_eq!(depot_qui_tient(2_000_000_000, 2_000_000_000, 60_000_000_000, 100_000_000_000), Some(60_000_000_000), "jamais plus que le capital");
         assert_eq!(depot_qui_tient(2_000_000_000, 2_000_000_000, 60_000_000_000, 1_000_000_000), None, "même une période ne tient pas");
+        // conseil : peu au départ (trois périodes), jamais plus que ce qui tient, jamais moins que le minimum
+        assert_eq!(depot_conseille(2_000_000_000, 2_000_000_000, 60_000_000_000, 100_000_000_000), Some(6_000_000_000));
+        assert_eq!(depot_conseille(2_000_000_000, 2_000_000_000, 60_000_000_000, 5_000_000_000), Some(4_000_000_000));
+        assert_eq!(depot_conseille(2_000_000_000, 2_000_000_000, 60_000_000_000, 1_000_000_000), None);
         assert!(refus_capital(60_000_000_000, 10_000_000_000, Some(8_000_000_000)).contains("Ajouter"));
     }
 
