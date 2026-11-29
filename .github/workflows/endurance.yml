@@ -1,0 +1,88 @@
+name: endurance testnet-10
+
+# Essai d'endurance d'une semaine sur le testnet-10 de Kaspa : un passage par heure, sans
+# l'ordinateur de personne. Un mandat de longue durée (3 pièces, agent connecté) est gardé entre les
+# passages sur la branche `testnet-journal`, sous testnet/endurance/ (état privé chiffré avec une clé
+# dérivée de VAULT_PHRASE, mesures publiques dans mesures.jsonl). S'arrête de lui-même après le
+# 2026-12-06 23:59 UTC ; le dernier jour, le coffre est fermé et l'argent revient à la trésorerie.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      fermer:
+        description: "Fermer le coffre d'endurance maintenant (argent rendu à la trésorerie)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# Même groupe que testnet-10 : jamais deux exécutions en même temps sur la même trésorerie.
+concurrency:
+  group: testnet
+  cancel-in-progress: false
+
+jobs:
+  run:
+    # Seul le propriétaire du dépôt peut déclencher une exécution qui a accès au secret.
+    if: github.actor == github.repository_owner && github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Date de fin de l'essai (2026-12-06 23:59 UTC)
+        id: garde
+        run: |
+          if [ "$(date -u +%s)" -gt "$(date -u -d '2026-12-06 23:59:59' +%s)" ]; then
+            echo "Essai d'endurance terminé (après le 2026-12-06 23:59 UTC) : rien à faire."
+            echo "actif=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "actif=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit 0
+      - uses: actions/checkout@v4
+        if: steps.garde.outputs.actif == 'true'
+        with:
+          persist-credentials: true
+      - name: Récupérer le journal et l'état de l'endurance (branche testnet-journal)
+        if: steps.garde.outputs.actif == 'true'
+        run: |
+          git fetch --depth=1 origin testnet-journal
+          git worktree add /tmp/journal FETCH_HEAD
+          cp -r /tmp/journal/testnet/. testnet/
+      - uses: actions/cache@v4
+        if: steps.garde.outputs.actif == 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            cli/target
+          key: cli-${{ hashFiles('cli/Cargo.toml', 'cli/Cargo.lock') }}
+      - name: Compiler l'outil
+        if: steps.garde.outputs.actif == 'true'
+        run: cd cli && cargo build --release --locked
+      - name: Passage d'endurance
+        if: steps.garde.outputs.actif == 'true'
+        env:
+          VAULT_PHRASE: ${{ secrets.VAULT_PHRASE }}
+          ENDURANCE_FERMER: ${{ github.event.inputs.fermer == 'true' && '1' || '' }}
+        run: |
+          set -o pipefail
+          python3 tests/endurance.py "$PWD/cli/target/release/vault-cli" 2>&1 | tee /tmp/endurance.log
+      - name: Enregistrer le journal et l'état (branche testnet-journal)
+        if: always() && steps.garde.outputs.actif == 'true'
+        run: |
+          [ -d /tmp/journal ] || { echo "branche testnet-journal non récupérée : rien à enregistrer"; exit 0; }
+          rsync -a --exclude commande.txt testnet/ /tmp/journal/testnet/
+          cd /tmp/journal
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A testnet/
+          git commit -m "Endurance testnet : passage du $(date -u '+%Y-%m-%d %H:%M UTC')" || { echo "rien à enregistrer"; exit 0; }
+          for essai in 1 2 3; do
+            git push origin HEAD:testnet-journal && exit 0
+            echo "envoi refusé (essai $essai) : reprise sur la dernière version de la branche"
+            git fetch origin testnet-journal && git rebase FETCH_HEAD || { git rebase --abort; exit 1; }
+            sleep 5
+          done
+          exit 1
