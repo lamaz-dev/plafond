@@ -15,6 +15,17 @@ permissions:
   contents: read
 
 jobs:
+  deny:
+    name: Chaîne d'approvisionnement (cargo deny : licences, sources, interdits, vulnérabilités)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: cli/Cargo.toml
+          command: check
   audit:
     name: Vulnérabilités connues des dépendances (cargo audit, base RustSec)
     runs-on: ubuntu-latest

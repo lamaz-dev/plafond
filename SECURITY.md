@@ -163,3 +163,5 @@ Comment l'outil conserve ce qu'il doit garder (comportement de l'outil, pas une 
   (fixed in v0.5, found by our own loss-bound test / corrigé en v0.5, trouvé par notre propre test de borne).
 - [2026-11-20, first independent review: survival-mode decoy, owner freeze priority, parameter guards](spec/advisories/2026-11-20-v0.5-relecture-independante.md)
   (fixed in v0.5.1 / corrigé en v0.5.1).
+
+Incident response plan / Plan de réponse à incident : [`INCIDENT-RESPONSE.md`](INCIDENT-RESPONSE.md).

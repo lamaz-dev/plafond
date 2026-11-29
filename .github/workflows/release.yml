@@ -107,6 +107,13 @@ jobs:
           set -o pipefail
           ls -l
           sha256sum plafond-*.tar.gz plafond-*.zip | tee SHA256SUMS.txt
+      - name: Liste des composants (SBOM, format SPDX) de l'outil
+        uses: anchore/sbom-action@v0
+        with:
+          path: cli
+          format: spdx-json
+          output-file: paquets/plafond-sbom.spdx.json
+          upload-artifact: false
       - name: Attestation de provenance (chaque paquet : construit par ce workflow, depuis ce commit)
         uses: actions/attest-build-provenance@v2
         with:
@@ -131,4 +138,4 @@ jobs:
           (\`contracts/EMPREINTES.txt\`), and over-budget spends rejected by the real Kaspa script engine.
           SHA-256 checksums: \`SHA256SUMS.txt\`.
           EOF
-          gh release create "$VERSION" paquets/plafond-*.tar.gz paquets/plafond-*.zip paquets/SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "Plafond $VERSION (testnet)" --notes-file notes.md
+          gh release create "$VERSION" paquets/plafond-*.tar.gz paquets/plafond-*.zip paquets/plafond-sbom.spdx.json paquets/SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "Plafond $VERSION (testnet)" --notes-file notes.md

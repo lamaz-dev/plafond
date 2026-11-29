@@ -21,6 +21,7 @@ etape() {
 teste() { local out; out=$(cargo test --release "$1" -- --exact "$1" 2>&1) || { echo "$out"; return 1; }; echo "$out" | grep -q "test result: ok. 1 passed" || { echo "$out"; echo "test introuvable ou non exécuté : $1"; return 1; }; }
 
 echo "Plafond, cœur v0.6 à v0.9.2 : vérification de la borne de perte (FUZZ_CASES=$FUZZ_CASES)"
+echo "Résumé pour relecteur : spec/audit-summary.md (English), spec/synthese-audit.md (français)"
 echo
 etape "0. Compilation (contrat SilverScript + moteur kaspa-txscript)" cargo build -q --release --locked
 etape "1. Empreintes : bytecode compilé = contracts/EMPREINTES.txt" \
@@ -44,10 +45,18 @@ etape "17. Retrait partiel : une clé volée ne brûle pas le coffre en frais" t
 etape "18. Pièce de retour ordinaire, sans lignée (W10 fermé)" teste lignee::tests::w10_piece_de_retour_ordinaire
 etape "19. Archives à l'identique ; pay et absorb inchangés" teste lignee::tests::versions_precedentes_archivees_a_l_identique
 etape "20. Suite complète (dont l'ancien coffre v0.5.1, séquestre, ardoise)" cargo test -q --release
+# Preuve par solveur SMT (Z3) : arithmétique 64 bits de la règle compilée et récurrence par pièce.
+# Facultative si Z3 n'est pas installé : pip install z3-solver
+if python3 -c "import z3" 2>/dev/null; then
+  etape "21. Solveur Z3 : arithmétique 64 bits du contrat compilé" bash -c 'python3 ../tools/z3/arithmetique.py --rapide | tail -1 | grep -q "tous les énoncés sont prouvés"'
+  etape "22. Solveur Z3 : borne par pièce prouvée par récurrence" bash -c 'python3 ../tools/z3/induction.py | grep -q "récurrence prouvée"'
+else
+  echo "21-22. Solveur Z3 : non installé (pip install z3-solver), étape sautée"
+fi
 
 echo
 if [ "$echec" = 0 ]; then
-  echo "RÉSULTAT : PASS. Preuves écrites : spec/borne-de-perte-v0.6.md, spec/borne-de-perte-v0.9.md (lignée ; §9 : retrait partiel ; §10 : pièce de retour)"
+  echo "RÉSULTAT : PASS. Preuves écrites : spec/borne-de-perte-v0.6.md, spec/borne-de-perte-v0.9.md (lignée ; §9 : retrait partiel ; §10 : pièce de retour) ; preuve machine : spec/preuve-machine-v0.9.2.md"
 else
   echo "RÉSULTAT : FAIL"
 fi
