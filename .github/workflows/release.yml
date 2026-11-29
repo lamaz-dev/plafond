@@ -114,7 +114,7 @@ jobs:
           format: spdx-json
           output-file: paquets/plafond-sbom.spdx.json
           upload-artifact: false
-      - name: Attestation de provenance (chaque paquet : construit par ce workflow, depuis ce commit)
+      - name: "Attestation de provenance (chaque paquet : construit par ce workflow, depuis ce commit)"
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: "paquets/plafond-*"

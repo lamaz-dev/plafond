@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   deny:
-    name: Chaîne d'approvisionnement (cargo deny : licences, sources, interdits, vulnérabilités)
+    name: "Chaîne d'approvisionnement (cargo deny : licences, sources, interdits, vulnérabilités)"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
