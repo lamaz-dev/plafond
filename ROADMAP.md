@@ -48,6 +48,10 @@ open an issue, or report vulnerabilities privately as described in [SECURITY.md]
    from the vault's public settings and its creation, signed by the owner key, and checked by the payer with
    `vault-cli sas-verifier`. Vaults already created with core v0.7 remain manageable. Not done yet: race tests and
    keyless recovery (survival mode) for lineage vaults.
+   - Ecosystem conventions (no contract change): KCC-23 metadata binding the mandate (C, R, k, return
+     address hash) to the vault's covenant id at creation, so explorers and wallets can show its worst case;
+     an independent indexer (KasCov) as an extra witness in deposit-address verification;
+     [`spec/descriptor-v0.9.2.md`](spec/descriptor-v0.9.2.md) for wallets and explorers.
 3. **External testers.** Run the demo on other machines and agents; fix what breaks. English messages in the demo script.
 4. **Faster console refresh** (it currently re-reads the chain for each older agent).
 5. **Human security audit** of the contracts before any mainnet use.
@@ -61,6 +65,15 @@ open an issue, or report vulnerabilities privately as described in [SECURITY.md]
 ## After launch
 
 1. **Ledger support for the owner key** (the key that closes a vault and takes funds back never leaves a hardware wallet).
+
+## Research (future contract versions)
+
+- **Token budgets (KCC-20)**: a vault that owns KCC-20 tokens, for example a stablecoin, through the KCC-2
+  `covenant-id` owner scheme, so tokens move only under the vault's rules. A new contract, not a variant:
+  the bound would live in the covenant state instead of the coin value, and issuer freeze powers change
+  the guarantees.
+- **Vendor policy through inter-covenant calls**: the vault asks a separate policy covenant ("is this payee
+  allowed?") instead of growing the 550-byte core.
 
 ## On hold
 
