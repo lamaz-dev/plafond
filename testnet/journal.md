@@ -1997,3 +1997,31 @@ Solde du propriétaire : 976.33500823 TKAS (4 UTXO)
 Coffre : pas encore déployé
 
 ```
+
+## 2026-11-29 13:42 UTC
+
+```
+$ vault-cli etat
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 636239947
+Solde du propriétaire : 976.33500823 TKAS (4 UTXO)
+Coffre : pas encore déployé
+
+$ python3 tests/essai-hors-lignee.py (KAS envoyés directement au coffre, rendus)
+[OK] session ouverte
+[OK] mandat créé, coffre ouvert : https://tn10.kaspa.stream/transactions/04e131d8ed66239ee1300730d726294bccb0a837c6ae08ea37124f5fbcad6666
+[OK] adresse du coffre lue : kaspatest:ppwvpwyjljvvsge4p27jc88sur5uua5272f6s6r7tumsamyx9cq7ypcd3lz7d
+[OK] coffre fermé : https://tn10.kaspa.stream/transactions/2af32bd33ecb5612e1fd48a3663d2133188ec30a81155f13cfdbb5d1c94da721
+[OK] 1 KAS envoyé directement à l'adresse du coffre fermé (sans lignée) : https://tn10.kaspa.stream/transactions/592b8b214fdf7d1a2c5ddec537bd8c541d3fbbb6af8423ba2b01ebd628defb5a
+  (renvoi 1) 200 {"explorateur": "https://tn10.kaspa.stream/transactions/7bbb44467a4e2e0795f79686b9ec514a94766552bc5202dee3ab4dba55f037ba", "ok": true, "transactions": ["7bbb44467a4e2e0795f79686b9ec514a94766552bc5202d
+[OK] pièce sans lignée rendue à l'adresse de retour : https://tn10.kaspa.stream/transactions/7bbb44467a4e2e0795f79686b9ec514a94766552bc5202dee3ab4dba55f037ba
+
+BILAN : 6/6 étapes réussies
+
+$ vault-cli etat
+Connecté au testnet-10 : wss://electron-10.kaspa.stream/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 636240559
+Solde du propriétaire : 976.24500823 TKAS (4 UTXO)
+Coffre : pas encore déployé
+
+```
