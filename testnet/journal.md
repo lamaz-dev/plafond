@@ -1963,3 +1963,37 @@ Solde du propriétaire : 976.54000823 TKAS (5 UTXO)
 Coffre : pas encore déployé
 
 ```
+
+## 2026-11-29 03:58 UTC
+
+```
+$ vault-cli etat
+(nœud injoignable, essai 1/3 : réseau de test injoignable (aucun nœud n'a répondu en 20 s) : vérifiez votre connexion, ou indiquez un nœud avec NOEUD_WRPC ; nouvel essai)
+(nœud injoignable, essai 2/3 : réseau de test injoignable (aucun nœud n'a répondu en 20 s) : vérifiez votre connexion, ou indiquez un nœud avec NOEUD_WRPC ; nouvel essai)
+Error: "réseau de test injoignable (aucun nœud n'a répondu en 20 s) : vérifiez votre connexion, ou indiquez un nœud avec NOEUD_WRPC"
+(code de sortie 1)
+
+$ python3 tests/essai-connexion.py (agent connecté qui paie seul)
+[OK] session ouverte
+[OK] mandat créé, coffre ouvert : https://tn10.kaspa.stream/transactions/a55a3ce87274bbf568db3c1982bb67fe445b292b66085b22d0c854722ed91079
+  (tester 1) refus=True paiement=True 
+[OK] bouton Tester : refus au-delà du plafond, petit paiement accepté : https://tn10.kaspa.stream/transactions/ded31f425e3bf9662f59d4970d85a290d584098f5244476c999b1089d95e9937 | REFUSÉ par le réseau : RPC Server (remote error) -> Rejected transaction ceb03aaed142d2adab17247f1e6726c51a59599ca762260fd06ec1dbced62f9e: failed to verify the 
+[OK] kit de connexion préparé
+[OK] kit installé côté agent : Le fichier du kit (/tmp/essai-cx-id3ju3tm/kit-connexion-ag-c354d95c8ba4.json) a été effacé : il ne sert plus.
+[OK] fichier du kit effacé
+[OK] connexion confirmée, console sans la clé de l'agent
+  (essai 1) Error: "budget pas encore disponible : prochain paiement de ce montant possible dans 47 s"
+[OK] l'agent connecté paie seul (0,1 KAS) : Paiement accepté par le réseau : https://tn10.kaspa.stream/transactions/375f13427207bfa84fb9ea1268775e980758ca6057a381dfed91fea72c9287b1
+[OK] paiement au-delà du plafond refusé par le réseau : Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+[OK] achat de l'agent connecté retrouvé par la console (En direct) : [{"frais_sompi": 0, "montant_sompi": 11500000, "txid": "375f13427207bfa84fb9ea1268775e980758ca6057a381dfed91fea72c9287b1"}]
+[OK] coffre fermé, argent revenu : {"explorateur": "https://tn10.kaspa.stream/transactions/dfd0f34a7d1968db397c0616c583f36243819ca7964f7cd773d22acd4a960ecb", "transaction": "dfd0f34a7d1968db397c0616c583f36243819ca7964f7cd773d22acd4a960ecb"}
+
+BILAN : 11/11 étapes réussies
+
+$ vault-cli etat
+Connecté au testnet-10 : wss://quark-10.kaspa.red/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 635891324
+Solde du propriétaire : 976.33500823 TKAS (4 UTXO)
+Coffre : pas encore déployé
+
+```
