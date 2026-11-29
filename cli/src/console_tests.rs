@@ -1152,3 +1152,35 @@ fn p11_localhost_ni_hote_ni_origine() {
     assert_eq!((action, echange), (403, 403), "« http://localhost » accepté comme origine");
     assert_eq!(normale, 200);
 }
+
+/// P12 : le script de la page n'est autorisé que par son empreinte (CSP), sans `'unsafe-inline'` :
+/// un script injecté ne s'exécuterait pas. La page n'a qu'un script, sans source extérieure, et
+/// aucun gestionnaire d'événement écrit dans le HTML (que l'empreinte n'autoriserait pas).
+#[test]
+fn p12_script_autorise_par_son_empreinte_seulement() {
+    use base64::Engine;
+    use sha2::Digest;
+    let (base, _, serveur, fil) = console_simple();
+    let r = ureq::get(&format!("{base}/")).call().unwrap();
+    let csp = r.header("Content-Security-Policy").unwrap_or("").to_string();
+    let servie = r.into_string().unwrap();
+    serveur.unblock();
+    fil.join().unwrap();
+    let script_src = csp.split(';').map(str::trim).find(|d| d.starts_with("script-src")).unwrap_or("").to_string();
+    assert!(!script_src.contains("unsafe-inline") && !script_src.contains("unsafe-eval"), "scripts en ligne permis : {script_src}");
+    assert_eq!(servie.matches("<script").count(), 1, "un seul script dans la page");
+    let script = servie.split_once("<script>").unwrap().1.split_once("</script>").unwrap().0.replace("\r\n", "\n");
+    let empreinte = base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(script.as_bytes()));
+    assert_eq!(script_src, format!("script-src 'sha256-{empreinte}'"), "empreinte du script de la page");
+    let html = servie.split_once("<script>").unwrap().0;
+    let gestionnaire = attribut_on(html);
+    assert!(gestionnaire.is_none(), "gestionnaire d'événement dans le HTML, bloqué par la CSP : {gestionnaire:?}");
+}
+
+/// Premier attribut ` onxxx=` trouvé dans un morceau de HTML (sans dépendance d'expression régulière).
+fn attribut_on(html: &str) -> Option<String> {
+    html.match_indices(" on").map(|(i, _)| &html[i + 1..]).find_map(|r| {
+        let nom: String = r.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+        (nom.len() > 2 && r[nom.len()..].starts_with('=')).then_some(nom)
+    })
+}

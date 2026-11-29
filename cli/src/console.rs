@@ -39,7 +39,29 @@ fn reponse(statut: u16, type_: &str, corps: Vec<u8>) -> tiny_http::Response<std:
         .with_header(h("X-Frame-Options", "DENY"))
         .with_header(h("X-Content-Type-Options", "nosniff"))
         .with_header(h("Referrer-Policy", "no-referrer"))
-        .with_header(h("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"))
+        .with_header(h("Content-Security-Policy", politique_csp()))
+}
+
+/// Politique CSP de la console. P12 : le script de la page n'est autorisé que par son empreinte
+/// SHA-256 (plus de `'unsafe-inline'` pour les scripts) ; un script injecté un jour dans la page ne
+/// s'exécuterait pas. Les styles en ligne restent permis (la page en pose par `style`).
+fn politique_csp() -> &'static str {
+    static CSP: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CSP.get_or_init(|| {
+        use base64::Engine;
+        use sha2::Digest;
+        format!(
+            "default-src 'none'; script-src 'sha256-{}'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(script_de_la_page().as_bytes()))
+        )
+    })
+}
+
+/// Texte du script de la page tel que le navigateur le hache : fins de ligne ramenées à LF, comme
+/// le fait l'analyseur HTML.
+fn script_de_la_page() -> String {
+    let script = PAGE.split_once("<script>").and_then(|(_, r)| r.split_once("</script>")).map(|(s, _)| s).unwrap_or("");
+    script.replace("\r\n", "\n").replace('\r', "\n")
 }
 
 fn json_rep(statut: u16, v: Value) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
