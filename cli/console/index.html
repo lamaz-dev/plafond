@@ -275,7 +275,7 @@ input[type=radio],input[type=checkbox]{width:auto!important;margin:0;flex:none;a
           <ul class="note"><li data-t="g_ok1">✓ Argent mis de côté dans les budgets : le réseau refuse tout paiement au-delà de ces chiffres, même si un agent est piraté.</li><li data-t="g_ok3">✓ Un budget ne peut jamais perdre plus que l'argent mis de côté pour lui.</li><li data-t="g_ok4">✓ Chaque budget suit la courbe promise à sa création : ce qu'il peut perdre ne la dépasse jamais.</li><li data-t="g_non4">⚠ Révocation automatique à l'échéance : seulement si la console est ouverte (le capital alloué, lui, reste garanti).</li><li id="c-g-vendeurs"></li><li data-t="g_non2">✗ Argent hors des budgets (par exemple un portefeuille ordinaire donné à un agent).</li><li data-t="g_non3">✗ Votre propre clé, si elle était volée : elle peut tout faire.</li><li data-t="g_non5">✗ Votre propre clé, si elle était volée, peut aussi bloquer un agent sans rien voler : remettre à zéro le délai d'un budget, encore et encore. La console le signale ; la parade est de fermer le budget.</li></ul>
         </details>
         <p class="note" data-t="si_compromis">Si un agent est piraté : ces limites sont imposées par le réseau, pas par nos serveurs. Votre argent disponible reste hors d'atteinte des agents.</p>
-        <button id="b-ajouter-treso" class="btn">+ <span data-t="ajouter_fonds">Ajouter des fonds</span></button>
+        <button id="b-ajouter-treso" class="btn">+ <span data-t="ajouter_fonds">Ajouter de l'argent</span></button>
       </div>
       <div class="carte">
         <div class="etiq" data-t="agents_l">Budgets</div>
@@ -347,7 +347,7 @@ input[type=radio],input[type=checkbox]{width:auto!important;margin:0;flex:none;a
           <div class="sous"><span data-t="pire_24h">Au pire sur 24 h</span> : <span class="mono" id="v-periode">–</span></div>
         </div>
       </div>
-      <div class="gestes"><button id="b-ajouter" class="btn">+ <span data-t="ajouter_fonds">Ajouter des fonds</span></button>
+      <div class="gestes"><button id="b-ajouter" class="btn">+ <span data-t="ajouter_fonds">Ajouter de l'argent</span></button>
         <button id="b-reprendre" class="btn sec" data-t="reprendre" hidden>Récupérer une partie</button>
         <button id="b-geler-agent" class="btn rouge" data-t="arreter_agent">Fermer ce budget</button></div>
       <p class="note" id="d-gestes-note" hidden data-t="gestes_note">Ajouter : recharge le coffre. Reprendre : renvoie une partie à votre adresse de retour, le coffre reste ouvert. Fermer : définitif, tout revient à votre adresse de retour.</p>
@@ -581,7 +581,7 @@ input[type=radio],input[type=checkbox]{width:auto!important;margin:0;flex:none;a
 <!-- ===================== Modale « Ajouter des fonds » ===================== -->
 <div id="m-fonds" class="modale" role="dialog" aria-modal="true" aria-labelledby="f-titre">
   <div class="carte">
-    <div class="tete"><div class="val" id="f-titre" data-t="ajouter_fonds">Ajouter des fonds</div><button class="fermer" id="f-fermer" aria-label="Fermer">×</button></div>
+    <div class="tete"><div class="val" id="f-titre" data-t="ajouter_fonds">Ajouter de l'argent</div><button class="fermer" id="f-fermer" aria-label="Fermer">×</button></div>
 
     <!-- Niveau 1 : la trésorerie suffit -->
     <div id="f-n1">
@@ -729,7 +729,7 @@ const T={
   aucun_txt:"Ouvrez ce budget : l'agent pourra payer seul, dans les limites ci-dessous, garanties hors de votre infrastructure.",creer:"Ouvrir le budget",
   budget:"Budget garanti par période",depense:"Dépensé depuis l'ouverture",exposition:"Dépensable au pire, maintenant",exposition_txt:"Ce qu'un agent compromis pourrait dépenser à l'instant, au plus.",
   solde:"Mis de côté, restant",solde_txt:"Jamais plus ne peut être perdu.",plafond:"Au plus par paiement",periode:"Période",derniers:"Derniers achats de l'agent",
-  ajouter_fonds:"Ajouter des fonds",solde_dispo:"Solde disponible",manque:"Manque",ajouter_coffre:"Ajouter de l'argent",approvisionner_lien:"Ajouter de l'argent",
+  ajouter_fonds:"Ajouter de l'argent",solde_dispo:"Solde disponible",manque:"Manque",ajouter_coffre:"Ajouter de l'argent",approvisionner_lien:"Ajouter de l'argent",
   apercu:"+ {n} ajoutées",apercu_insuffisant:"Pas assez d'argent disponible pour ce montant.",
   tresorerie_titre:"Ajouter de l'argent",raison_manque:"Il manque {m} dans votre argent disponible pour ajouter {x} à ce budget.",libre:"Montant libre",
   mode_carte:"Carte bancaire",mode_virement:"Virement bancaire",mode_crypto:"Crypto",
