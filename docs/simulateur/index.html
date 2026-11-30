@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plafond : une clé d'agent publique, une perte bornée</title>
+<meta name="description" content="La clé privée de cet agent est publique. Il ne peut pourtant pas dépenser plus que son budget : 5 TKAS par jour, garanti par le réseau Kaspa. Simulez aussi le pire pour vos propres agents.">
+<link rel="icon" type="image/svg+xml" href="../assets/plafond-icone.svg">
+<style>
+@font-face{font-family:"Space Grotesk";src:url(../assets/fonts/SpaceGrotesk.woff2) format("woff2");font-weight:300 700;font-display:swap}
+:root{--nuit:#06080B;--nuit2:#0C1116;--ligne:#1B242C;--craie:#F5F7F8;--doux:#9AA6B1;--menthe:#3DDBB4;--menthe-f:#0E7F67;--ambre:#F0B44C;--rouge:#FF7A66}
+*{box-sizing:border-box}
+body{margin:0;background:var(--nuit);color:var(--craie);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+h1,h2,h3,.chiffre{font-family:"Space Grotesk",Inter,sans-serif}
+a{color:var(--menthe)}a:hover{color:#8ff0d6}
+.page{max-width:1040px;margin:0 auto;padding:0 24px}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:20px 0;border-bottom:1px solid var(--ligne)}
+.logo{display:flex;align-items:center;gap:10px;font:700 21px "Space Grotesk",sans-serif;color:var(--craie);text-decoration:none}
+.langues button{background:none;border:1px solid var(--ligne);color:var(--doux);padding:8px 12px;border-radius:8px;font:inherit;cursor:pointer;min-height:40px}
+.langues button[aria-pressed=true]{color:var(--craie);border-color:var(--menthe)}
+.hero{padding:56px 0 28px}
+.hero h1{font-size:clamp(30px,5vw,46px);line-height:1.12;margin:0 0 16px}
+.hero p{font-size:19px;color:#c9d1d9;max-width:760px;margin:0}
+.carte{background:var(--nuit2);border:1px solid var(--ligne);border-radius:16px;padding:24px}
+.direct{border:2px solid var(--menthe-f)}
+.pastille{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--menthe);background:#0b211c;padding:5px 11px;border-radius:99px}
+.pastille i{width:8px;height:8px;border-radius:4px;background:var(--menthe);display:inline-block}
+.cle{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0 6px}
+.cle code{font:14px ui-monospace,SFMono-Regular,Menlo,monospace;background:#000;border:1px dashed var(--ambre);color:var(--ambre);padding:10px 12px;border-radius:8px;word-break:break-all;flex:1 1 420px}
+.btn{background:var(--menthe);color:#04130f;border:0;border-radius:10px;padding:12px 18px;font:700 16px Inter,system-ui,sans-serif;cursor:pointer;min-height:44px}
+.btn.sec{background:none;color:var(--craie);border:1px solid #30363d;font-weight:600}
+.grille{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:20px}
+.case{background:#0f161c;border:1px solid var(--ligne);border-radius:12px;padding:16px}
+.etiq{font-size:14px;color:var(--doux)}
+.chiffre{font-size:28px;font-weight:700;margin-top:4px}
+.ok{color:var(--menthe)}.non{color:var(--rouge)}
+.attaque{margin-top:18px;padding:16px;border-radius:12px;background:#1a1012;border:1px solid #4a2626}
+.attaque .titre{font-weight:700;color:var(--rouge);font-size:18px}
+.note{font-size:14px;color:var(--doux)}
+section{margin:44px 0}
+section h2{font-size:clamp(24px,3.4vw,32px);margin:0 0 8px}
+.champs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:20px 0}
+label{display:block;font-weight:600;margin-bottom:6px}
+.saisie{display:flex;align-items:center;background:#0f161c;border:1px solid #30363d;border-radius:10px;padding:0 12px}
+.saisie input{flex:1;min-width:0;background:none;border:0;color:var(--craie);font:600 20px Inter,system-ui,sans-serif;padding:12px 0}
+.saisie input:focus{outline:none}.saisie:focus-within{border-color:var(--menthe)}
+.saisie span{color:var(--doux)}
+.erreur{color:var(--rouge);font-size:15px;min-height:22px}
+table{width:100%;border-collapse:collapse}
+td{padding:12px 4px;border-bottom:1px solid var(--ligne)}
+td.n{text-align:right;font-weight:700;font-family:"Space Grotesk",sans-serif;font-size:19px;white-space:nowrap}
+.barre{height:8px;border-radius:4px;background:#1f2a33;margin-top:6px}
+.barre div{height:8px;border-radius:4px;background:var(--menthe)}
+.journal{margin-top:16px;display:flex;flex-direction:column;gap:6px;font-size:16px}
+.journal div{padding:8px 12px;border-radius:8px;background:#0f161c;border:1px solid var(--ligne)}
+.bilan{margin-top:12px;padding:16px;border-radius:12px;background:#0b211c;border:1px solid var(--menthe-f);font-size:17px}
+ul.garanties{padding-left:20px}ul.garanties li{margin:8px 0}
+footer{border-top:1px solid var(--ligne);padding:24px 0 48px;color:var(--doux);font-size:14px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="page">
+<header>
+  <a class="logo" href="../"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3DDBB4" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 20v-6M12 20V9M19 20V4M3 3h18"/></svg>plafond</a>
+  <div class="langues" role="group" aria-label="Langue / Language">
+    <button type="button" data-langue="fr" aria-pressed="true">FR</button>
+    <button type="button" data-langue="en" aria-pressed="false">EN</button>
+  </div>
+</header>
+
+<div class="hero">
+  <h1 data-t="titre">Donnez un budget à vos agents, pas toute votre trésorerie.</h1>
+  <p data-t="sous_titre">La clé privée de l'agent ci-dessous est publique. Avec elle, n'importe qui peut le faire payer. Sa perte reste pourtant bornée par le réseau.</p>
+</div>
+
+<div class="carte direct" aria-live="polite">
+  <span class="pastille"><i></i><span data-t="en_direct">En direct sur le réseau de test Kaspa</span></span>
+  <h2 style="margin:14px 0 4px" data-t="agent_titre">L'agent public</h2>
+  <div class="note" data-t="agent_regles">Budget : 5 TKAS par jour · au plus 0,5 TKAS par paiement · TKAS = jetons de test, sans valeur</div>
+  <div class="cle">
+    <code id="cle">…</code>
+    <button class="btn sec" type="button" id="copier" data-t="copier">Copier la clé</button>
+  </div>
+  <div class="note" data-t="cle_note">Clé privée de l'agent, publiée volontairement. La clé du propriétaire, elle, reste secrète.</div>
+
+  <div class="grille">
+    <div class="case"><div class="etiq" data-t="dans_coffre">Dans le coffre de l'agent</div><div class="chiffre" id="solde">–</div></div>
+    <div class="case"><div class="etiq" data-t="depense_total">Payé avec cette clé, depuis le début</div><div class="chiffre" id="depense">–</div><div class="note" id="depense-note"></div></div>
+    <div class="case"><div class="etiq" data-t="maximum">Maximum possible</div><div class="chiffre ok" data-t="maximum_val">5 TKAS / jour</div><div class="note" data-t="maximum_note">par n'importe qui, quoi qu'il tente</div></div>
+  </div>
+
+  <div class="attaque" id="attaque" hidden>
+    <div class="titre" id="att-titre"></div>
+    <div id="att-detail" style="margin-top:6px"></div>
+    <div class="note" id="att-quand" style="margin-top:6px"></div>
+  </div>
+  <p class="note" id="att-compte"></p>
+  <p class="note"><span data-t="attaques_note">Une attaque automatique est lancée chaque heure. Les tentatives refusées des autres visiteurs ne laissent aucune trace : le réseau les rejette sans les inscrire. Tout ce qui est réellement payé, lui, est visible sur le registre.</span> <a id="lien-coffre" href="#" target="_blank" rel="noopener" data-t="voir_coffre">Voir le coffre sur l'explorateur</a></p>
+  <p class="note" id="etat-journal"></p>
+</div>
+
+<section aria-labelledby="sim-titre">
+  <h2 id="sim-titre" data-t="sim_titre">Et pour vos agents : combien risquez-vous ?</h2>
+  <p class="note" data-t="sim_txt">Trois réglages. Le simulateur applique exactement les calculs du contrat.</p>
+  <div class="champs">
+    <div><label for="s-total" data-t="q_total">Mis de côté pour l'agent, au total</label><div class="saisie"><input id="s-total" inputmode="decimal" value="100"><span class="dev">€</span></div></div>
+    <div><label for="s-jour" data-t="q_jour">Il peut dépenser, par jour</label><div class="saisie"><input id="s-jour" inputmode="decimal" value="10"><span class="dev">€</span></div></div>
+    <div><label for="s-max" data-t="q_max">Au plus, par paiement</label><div class="saisie"><input id="s-max" inputmode="decimal" value="1"><span class="dev">€</span></div></div>
+  </div>
+  <div class="erreur" id="s-erreur" role="alert"></div>
+  <div class="carte">
+    <table><tbody id="s-resultats"></tbody></table>
+    <p class="note" data-t="sim_note">« Au pire » : même si l'agent est piraté, et même s'il n'a encore rien dépensé. Ce qui n'est pas dépensé vous revient.</p>
+    <button class="btn" type="button" id="s-pirater" data-t="pirater">Simuler un agent piraté</button>
+    <div class="journal" id="s-journal" aria-live="polite"></div>
+  </div>
+</section>
+
+<section aria-labelledby="g-titre">
+  <h2 id="g-titre" data-t="g_titre">Pourquoi c'est garanti</h2>
+  <ul class="garanties">
+    <li data-t="g1">La limite est inscrite dans un contrat sur le réseau Kaspa : c'est le réseau qui refuse le paiement de trop, pas un serveur de Plafond.</li>
+    <li data-t="g2">Plafond ne détient jamais votre argent ni vos clés.</li>
+    <li data-t="g3">Le simulateur utilise les mêmes formules que le contrat ; un test vérifie l'égalité à chaque version.</li>
+  </ul>
+  <p class="note" data-t="g_note">Prototype sur le réseau de test. Dans le contrat, les limites sont fixées en KAS ; le simulateur affiche des euros à cours constant, pour la lisibilité.</p>
+  <p><a href="https://github.com/lamaz-dev/plafond" data-t="code">Le code et la preuve de la borne (GitHub)</a> · <a href="https://github.com/lamaz-dev/plafond/releases/latest" data-t="installer">Installer la console pour essayer sur le réseau de test</a></p>
+</section>
+
+<footer data-t="pied">Plafond, logiciel libre. Réseau de test Kaspa : aucun argent réel n'est en jeu sur cette page.</footer>
+</div>
+
+<script src="borne.js"></script>
+<script>
+"use strict";
+const T = {
+  fr: {},
+  en: {
+    titre: "Give your agents a budget, not your whole treasury.",
+    sous_titre: "The private key of the agent below is public. With it, anyone can make it pay. Yet its loss stays bounded by the network.",
+    en_direct: "Live on the Kaspa test network",
+    agent_titre: "The public agent",
+    agent_regles: "Budget: 5 TKAS per day · at most 0.5 TKAS per payment · TKAS = test coins, no value",
+    copier: "Copy the key", copie: "Copied ✓",
+    cle_note: "The agent's private key, published on purpose. The owner's key stays secret.",
+    dans_coffre: "In the agent's vault",
+    depense_total: "Paid with this key, since the start",
+    maximum: "Maximum possible", maximum_val: "5 TKAS / day", maximum_note: "by anyone, whatever they try",
+    attaques_note: "An automatic attack runs every hour. Other visitors' refused attempts leave no trace: the network rejects them without recording them. Everything actually paid is visible on the ledger.",
+    voir_coffre: "See the vault on the explorer",
+    sim_titre: "And for your agents: how much do you risk?",
+    sim_txt: "Three settings. The simulator applies exactly the contract's arithmetic.",
+    q_total: "Set aside for the agent, in total", q_jour: "It can spend, per day", q_max: "At most, per payment",
+    sim_note: "“At worst”: even if the agent is hacked, and even before it has spent anything. Whatever is not spent comes back to you.",
+    pirater: "Simulate a hacked agent",
+    g_titre: "Why it is guaranteed",
+    g1: "The limit is written in a contract on the Kaspa network: the network refuses the payment too many, not a Plafond server.",
+    g2: "Plafond never holds your money or your keys.",
+    g3: "The simulator uses the same formulas as the contract; a test checks they match on every release.",
+    g_note: "Prototype on the test network. In the contract, limits are set in KAS; the simulator shows amounts at a constant rate, for readability.",
+    code: "The code and the proof of the bound (GitHub)", installer: "Install the console to try it on the test network",
+    pied: "Plafond, open-source software. Kaspa test network: no real money is at stake on this page.",
+  },
+};
+// Phrases construites (FR, EN)
+const P = {
+  fr: {
+    r24: "Au pire aujourd'hui (24 h)", r48: "Au pire en 2 jours", r7: "Au pire en 7 jours", rtot: "Au pire, au total",
+    e_nombre: "Entrez des montants positifs.", e_moitie: "Le maximum par paiement ne peut pas dépasser la moitié du budget par jour.",
+    tente: (x) => `L'agent piraté tente de payer ${x} d'un coup`,
+    refus_plafond: (m) => `refusé : plus que le maximum par paiement (${m})`,
+    refus_rythme: (d) => `refusé : trop tôt, le budget se recharge (prochain paiement possible dans ${d})`,
+    refus_vide: "refusé : plus rien de côté",
+    accepte: "accepté", insiste: "L'attaquant insiste pendant 24 heures, une tentative toutes les 10 secondes…",
+    bilan: (pris, total, ok, ko) => `En 24 h, l'attaquant a pris ${pris} sur ${total} (${ok} paiements acceptés, ${ko} refusés). Le reste est intact, et vous pouvez tout fermer : l'argent revient à votre adresse.`,
+    min: "min", h: "h", s: "s",
+    att_refus: (d, m) => `Dernière attaque : ${d} d'un coup → REFUSÉ par le contrat (maximum ${m})`,
+    att_refus_nc: "Dernière attaque : essai non concluant (réseau indisponible)",
+    att_petit_ok: (x) => `Puis un petit paiement de ${x} : accepté, comme prévu.`,
+    att_petit_non: "Puis un petit paiement : pas encore possible (le budget se recharge).",
+    il_y_a: (x) => `il y a ${x}`,
+    compte: (n, t) => `Attaques automatiques refusées par le réseau : ${n} sur ${t}.`,
+    depense_note: (n) => `${n} paiements, par nous ou par n'importe qui`,
+    attente: "Journal en cours de démarrage : la première attaque arrive dans l'heure.",
+    maj: (x) => `Mis à jour ${x}.`,
+    preuve: "preuve",
+  },
+  en: {
+    r24: "At worst today (24 h)", r48: "At worst in 2 days", r7: "At worst in 7 days", rtot: "At worst, in total",
+    e_nombre: "Enter positive amounts.", e_moitie: "The maximum per payment cannot exceed half of the daily budget.",
+    tente: (x) => `The hacked agent tries to pay ${x} at once`,
+    refus_plafond: (m) => `refused: above the maximum per payment (${m})`,
+    refus_rythme: (d) => `refused: too early, the budget is refilling (next payment possible in ${d})`,
+    refus_vide: "refused: nothing left aside",
+    accepte: "accepted", insiste: "The attacker keeps going for 24 hours, one attempt every 10 seconds…",
+    bilan: (pris, total, ok, ko) => `In 24 h the attacker took ${pris} out of ${total} (${ok} payments accepted, ${ko} refused). The rest is intact, and you can close everything: the money comes back to your address.`,
+    min: "min", h: "h", s: "s",
+    att_refus: (d, m) => `Last attack: ${d} at once → REFUSED by the contract (maximum ${m})`,
+    att_refus_nc: "Last attack: inconclusive (network unavailable)",
+    att_petit_ok: (x) => `Then a small payment of ${x}: accepted, as expected.`,
+    att_petit_non: "Then a small payment: not possible yet (the budget is refilling).",
+    il_y_a: (x) => `${x} ago`,
+    compte: (n, t) => `Automatic attacks refused by the network: ${n} out of ${t}.`,
+    depense_note: (n) => `${n} payments, by us or by anyone`,
+    attente: "Journal starting: the first attack is coming within the hour.",
+    maj: (x) => `Updated ${x}.`,
+    preuve: "proof",
+  },
+};
+let langue = (navigator.language || "fr").toLowerCase().startsWith("fr") ? "fr" : "en";
+const $ = (id) => document.getElementById(id);
+const p = () => P[langue];
+const loc = () => (langue === "fr" ? "fr-FR" : "en-US");
+
+// Les textes français sont ceux de la page ; on les garde pour revenir au français.
+document.querySelectorAll("[data-t]").forEach((e) => { T.fr[e.dataset.t] = e.textContent; });
+T.fr.copie = "Copiée ✓";
+function appliquerLangue() {
+  document.documentElement.lang = langue;
+  document.querySelectorAll("[data-t]").forEach((e) => { const v = T[langue][e.dataset.t]; if (v) e.textContent = v; });
+  document.querySelectorAll("[data-langue]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.langue === langue)));
+  document.querySelectorAll(".dev").forEach((e) => { e.textContent = langue === "fr" ? "€" : "$"; });
+  simuler(); afficherDirect();
+}
+document.querySelectorAll("[data-langue]").forEach((b) => b.addEventListener("click", () => { langue = b.dataset.langue; appliquerLangue(); }));
+
+// ---------------------------------------------------------------- simulateur (centimes, BigInt)
+const enCentimes = (s) => { const v = Number(String(s).replace(/\s/g, "").replace(",", ".")); return Number.isFinite(v) && v > 0 ? BigInt(Math.round(v * 100)) : null; };
+const argent = (c) => new Intl.NumberFormat(loc(), { style: "currency", currency: langue === "fr" ? "EUR" : "USD" }).format(Number(c) / 100);
+function dureeTexte(daa) {
+  const s = Number(daa) / 10;
+  if (s < 90) return Math.ceil(s) + " " + p().s;
+  if (s < 5400) return Math.ceil(s / 60) + " " + p().min;
+  return (Math.round(s / 360) / 10).toLocaleString(loc()) + " " + p().h;
+}
+let reglesSim = null, totalSim = 0n;
+function simuler() {
+  const total = enCentimes($("s-total").value), jour = enCentimes($("s-jour").value), max = enCentimes($("s-max").value);
+  const err = $("s-erreur"), corps = $("s-resultats");
+  reglesSim = null; corps.replaceChildren(); $("s-journal").replaceChildren();
+  if (!total || !jour || !max) { err.textContent = p().e_nombre; $("s-pirater").disabled = true; return; }
+  let r;
+  try { r = Borne.regles(jour, max); } catch (e) { err.textContent = p().e_moitie; $("s-pirater").disabled = true; return; }
+  err.textContent = ""; $("s-pirater").disabled = false; reglesSim = r; totalSim = total;
+  const lignes = [[p().r24, Borne.JOUR], [p().r48, 2n * Borne.JOUR], [p().r7, 7n * Borne.JOUR], [p().rtot, null]];
+  for (const [nom, d] of lignes) {
+    const v = d == null ? total : Borne.pireSur(r, total, d);
+    const tr = document.createElement("tr");
+    const a = document.createElement("td"), b = document.createElement("td");
+    a.textContent = nom;
+    const barre = document.createElement("div"); barre.className = "barre";
+    const plein = document.createElement("div"); plein.style.width = Math.max(1, Math.round(100 * Number(v) / Number(total))) + "%";
+    barre.append(plein); a.append(barre);
+    b.className = "n"; b.textContent = argent(v);
+    tr.append(a, b); corps.append(tr);
+  }
+}
+["s-total", "s-jour", "s-max"].forEach((id) => $(id).addEventListener("input", simuler));
+
+const attendre = (ms) => new Promise((ok) => setTimeout(ok, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms));
+async function pirater() {
+  if (!reglesSim) return;
+  const r = reglesSim, total = totalSim, j = $("s-journal"), bouton = $("s-pirater");
+  bouton.disabled = true; j.replaceChildren();
+  const ligne = (texte, ok) => { const d = document.createElement("div"); d.textContent = (ok === true ? "✅ " : ok === false ? "❌ " : "") + texte; j.append(d); };
+  const coffre = Borne.coffre(r, total);
+  const essai = (m) => {
+    const res = coffre.payer(m), debut = p().tente(argent(m)) + " : ";
+    if (res.ok) ligne(debut + p().accepte, true);
+    else if (res.raison === "plafond") ligne(debut + p().refus_plafond(argent(r.capacite)), false);
+    else if (res.raison === "rythme") ligne(debut + p().refus_rythme(dureeTexte(res.dans)), false);
+    else ligne(debut + p().refus_vide, false);
+  };
+  const essais = [total, 20n * r.capacite, r.capacite, r.capacite].filter((m, i, t) => i >= 2 || (m > r.capacite && t.indexOf(m) === i));
+  for (const m of essais) { essai(m); await attendre(700); }
+  ligne(p().insiste); await attendre(900);
+  // 24 h depuis un coffre plein : l'attaquant paie le maximum dès que le contrat l'accepte.
+  const k = Borne.coffre(r, total), D = Borne.JOUR; let t = 0n, ok = 0;
+  for (;;) {
+    const res = k.payer(r.capacite);
+    if (res.ok) { ok++; continue; }
+    if (res.raison !== "rythme" || t + res.dans > D) break;
+    k.attendre(res.dans); t += res.dans;
+  }
+  const tentatives = 8640, ko = Math.max(0, tentatives - ok);
+  const b = document.createElement("div"); b.className = "bilan";
+  b.textContent = p().bilan(argent(k.depense), argent(total), ok.toLocaleString(loc()), ko.toLocaleString(loc()));
+  j.append(b); bouton.disabled = false;
+}
+$("s-pirater").addEventListener("click", pirater);
+
+// ---------------------------------------------------------------- agent public (journal de la CI)
+const SOURCE = "https://raw.githubusercontent.com/lamaz-dev/plafond/testnet-journal/testnet/agent-public/";
+const kas = (s) => (s == null ? "–" : (Number(s) / 1e8).toLocaleString(loc(), { maximumFractionDigits: 2 }) + " TKAS");
+let etat = null, lignes = [];
+function depuis(iso) {
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  const x = s < 3600 ? Math.round(s / 60) + " " + p().min : (Math.round(s / 360) / 10).toLocaleString(loc()) + " " + p().h;
+  return p().il_y_a(x);
+}
+function afficherDirect() {
+  if (!etat) { $("etat-journal").textContent = p().attente; return; }
+  if (etat.cle_privee_agent) $("cle").textContent = etat.cle_privee_agent;
+  if (etat.adresse_coffre) $("lien-coffre").href = "https://tn10.kaspa.stream/addresses/" + etat.adresse_coffre;
+  const derniere = [...lignes].reverse().find((l) => l.coffre) || {};
+  const c = derniere.coffre || {};
+  $("solde").textContent = kas(c.solde_sompi);
+  $("depense").textContent = kas(c.paiements_agent_sompi);
+  $("depense-note").textContent = c.paiements_agent != null ? p().depense_note(c.paiements_agent) : "";
+  const att = [...lignes].reverse().find((l) => l.attaque);
+  if (att) {
+    const a = att.attaque;
+    $("attaque").hidden = false;
+    $("att-titre").textContent = a.refuse_par_le_contrat ? p().att_refus(kas(a.demande_sompi), kas(a.maximum_sompi)) : p().att_refus_nc;
+    const pp = a.petit_paiement || {};
+    const det = $("att-detail"); det.replaceChildren(pp.ok ? p().att_petit_ok(kas(pp.sompi)) : p().att_petit_non);
+    if (pp.ok && pp.preuve && /^https:\/\/tn10\.kaspa\.stream\//.test(pp.preuve)) {
+      const l = document.createElement("a"); l.href = pp.preuve; l.target = "_blank"; l.rel = "noopener"; l.textContent = p().preuve;
+      det.append(" ", l);
+    }
+    $("att-quand").textContent = depuis(att.instant);
+  }
+  const avec = lignes.filter((l) => l.attaque);
+  $("att-compte").textContent = avec.length ? p().compte(avec.filter((l) => l.attaque.refuse_par_le_contrat).length, avec.length) : "";
+  $("etat-journal").textContent = etat.mis_a_jour ? p().maj(depuis(etat.mis_a_jour)) : "";
+}
+async function chargerDirect() {
+  try {
+    const [e, j] = await Promise.all([
+      fetch(SOURCE + "etat-public.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch(SOURCE + "journal.jsonl", { cache: "no-store" }).then((r) => (r.ok ? r.text() : "")),
+    ]);
+    etat = e;
+    lignes = j.split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch (x) { return null; } }).filter(Boolean);
+  } catch (x) { etat = null; }
+  afficherDirect();
+}
+$("copier").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("cle").textContent); $("copier").textContent = T[langue].copie || T.fr.copie; } catch (x) {}
+});
+
+appliquerLangue();
+chargerDirect();
+setInterval(chargerDirect, 120000);
+</script>
+</body>
+</html>
