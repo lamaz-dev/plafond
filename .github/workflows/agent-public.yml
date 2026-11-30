@@ -1,0 +1,69 @@
+name: agent public testnet-10
+
+# Agent de démonstration dont la clé privée est publique : n'importe qui peut le piloter, et pourtant
+# il ne peut pas dépenser plus que son budget (5 TKAS par jour, 0,5 au plus par paiement). Chaque
+# heure : une vraie attaque (un paiement juste au-delà du maximum, que le contrat doit refuser sur le
+# réseau, puis un petit paiement accepté), la lecture du coffre, et une recharge par le propriétaire
+# quand il est bas. Journal public sur la branche `testnet-journal`, sous testnet/agent-public/.
+on:
+  schedule:
+    - cron: "47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Même groupe que testnet-10 et l'endurance : jamais deux exécutions en même temps sur la même trésorerie.
+concurrency:
+  group: testnet
+  cancel-in-progress: false
+
+jobs:
+  run:
+    # Seul le propriétaire du dépôt peut déclencher une exécution qui a accès au secret.
+    if: github.actor == github.repository_owner && github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Récupérer le journal et l'état de l'agent public (branche testnet-journal)
+        run: |
+          git fetch --depth=1 origin testnet-journal
+          git worktree add /tmp/journal FETCH_HEAD
+          cp -r /tmp/journal/testnet/. testnet/
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            cli/target
+          key: cli-${{ hashFiles('cli/Cargo.toml', 'cli/Cargo.lock') }}
+      - name: Compiler l'outil
+        run: cd cli && cargo build --release --locked
+      - name: Passage de l'agent public
+        env:
+          VAULT_PHRASE: ${{ secrets.VAULT_PHRASE }}
+        run: |
+          set -o pipefail
+          python3 tests/agent_public.py "$PWD/cli/target/release/vault-cli" 2>&1 | tee /tmp/agent-public.log
+      - name: Enregistrer le journal et l'état (branche testnet-journal)
+        if: always()
+        run: |
+          [ -d /tmp/journal ] || { echo "branche testnet-journal non récupérée : rien à enregistrer"; exit 0; }
+          [ -d testnet/agent-public ] || { echo "rien à enregistrer"; exit 0; }
+          mkdir -p /tmp/journal/testnet/agent-public
+          rsync -a testnet/agent-public/ /tmp/journal/testnet/agent-public/
+          cd /tmp/journal
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A testnet/agent-public/
+          git commit -m "Agent public testnet : passage du $(date -u '+%Y-%m-%d %H:%M UTC')" || { echo "rien à enregistrer"; exit 0; }
+          for essai in 1 2 3; do
+            git push origin HEAD:testnet-journal && exit 0
+            echo "envoi refusé (essai $essai) : reprise sur la dernière version de la branche"
+            git fetch origin testnet-journal && git rebase FETCH_HEAD || { git rebase --abort; exit 1; }
+            sleep 5
+          done
+          exit 1

@@ -38,6 +38,8 @@ use silverscript_lang::compiler::{CompileOptions, compile_to_sil_abi_artifact_wi
 
 #[cfg(test)]
 mod fuzz;
+#[cfg(test)]
+mod simulateur_tests;
 mod masse;
 mod noeud;
 #[cfg_attr(not(test), allow(dead_code))]

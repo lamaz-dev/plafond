@@ -71,6 +71,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: "Simulateur web : mêmes bornes que la console"
+        run: node tools/verifier-simulateur.js
       - name: SDK Python (tests contre un faux routeur)
         run: cd sdk/python && python3 -m unittest discover -s tests -v
       - name: Relais vers Kaspa x402 (juge et bout en bout, hors ligne)
