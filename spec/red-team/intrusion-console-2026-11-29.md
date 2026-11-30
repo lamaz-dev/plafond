@@ -394,8 +394,27 @@ par la correction.
   refus pour code absent ou faux porte `code_requis: true` ; la page montre alors le champ du code
   (connexion, « Envoyer » avec retour au formulaire, création de mandat, fenêtres d'identification),
   avec un message traduit (fr, en, ja) quand le champ était caché, et garde le mot de passe saisi.
-  Test `console::tests::p22_le_fichier_de_cle_fait_foi_pour_la_double_authentification`. Le parcours
-  à l'écran n'a pas été rejoué dans un navigateur (syntaxe du script vérifiée).
+  Test `console::tests::p22_le_fichier_de_cle_fait_foi_pour_la_double_authentification`.
+
+### Essai dans un navigateur (30 nov., Windows 11, programme de la CI au commit 0e36fe2)
+
+Compte d'essai neuf, protégé par un mot de passe depuis la page, double authentification activée
+depuis la page, connexion par le lien à usage unique.
+
+- **P22.** Indicateur `double_auth` de `proprietaire-compte.json` mis à `false` à la main, fichier de
+  clé avec la double authentification. La page de connexion ne montre que le mot de passe ; la
+  connexion au mot de passe seul est refusée, le champ du code apparaît avec « Saisissez le code à 6
+  chiffres… », le mot de passe reste saisi ; avec le code, la connexion passe et l'indicateur est remis
+  à `true` dans le fichier.
+- **P21.** Ajouter une clé à l'agent principal : accepté sans mot de passe, la fenêtre ne montre pas
+  les champs d'identification. « Modifier » : titre « Remplacer la clé », texte, champs du mot de passe
+  et du code affichés. Sans mot de passe : refus « mot de passe incorrect ». Mot de passe sans code :
+  refus, curseur sur le champ du code. Mot de passe et code : remplacement accepté. Le journal porte
+  les trois refus et les deux enregistrements, sans aucune valeur de clé.
+- **P9.** Le journal est écrit dans le dossier du compte (`compte-essai/console-journal.jsonl`).
+- Remarques d'ergonomie, non bloquantes : les champs du mot de passe et du code de la fenêtre des
+  secrets n'ont pas de texte d'exemple ; après un refus, la clé saisie est effacée (voulu) et doit
+  être retapée.
 
 ## 7. Ce qui reste
 
@@ -403,9 +422,9 @@ par la correction.
    quand une version officielle corrige le défaut.
 2. **P6.** Seconde source de cours indépendante, ou afficher le montant du réseau à côté de la
    devise dans le récapitulatif d'envoi (aujourd'hui exclu par choix produit).
-3. **P2, ergonomie.** Vérifier à l'écran le parcours de création d'un mandat sur un compte protégé
-   (champs de mot de passe ajoutés, non essayés dans un navigateur pendant cette revue).
-4. **Windows.** Droits des fichiers et réservation du port non rejoués ici (P13).
+3. **P2, ergonomie.** Vérifier à l'écran le parcours de création d'un mandat à adresse de retour
+   extérieure sur un compte protégé (P21 et P22 essayés dans un navigateur le 30 nov., voir section 6).
+4. **Windows.** Réservation du port vérifiée (P13, point 5) ; droits des fichiers non rejoués.
 5. Section 6 : traitée le 30 nov., P21 compris. P13 essayé sous Windows 11 : une seconde écoute sur le
    port de la console (`SO_REUSEADDR`, PowerShell administrateur) est refusée par le système (WSAEACCES).
 6. Le test P2 n'a pas d'échec net sur l'état de départ (il y attend le réseau) : le rejouer avec un
