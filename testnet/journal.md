@@ -2126,3 +2126,5 @@ Coffre FERMÉ : sa lignée est éteinte, son adresse de dépôt ne verse plus ri
 - 2026-11-30 18:18 UTC · endurance n°21 · paiement OK (frais 0.0150 KAS, masse 2841) · coffre 4.4045 KAS
 
 - 2026-11-30 20:12 UTC · endurance n°22 · paiement OK (frais 0.0150 KAS, masse 2841) · coffre 4.3395 KAS
+
+- 2026-11-30 20:59 UTC · endurance n°23 · paiement OK (frais 0.0150 KAS, masse 2841) · coffre 4.2745 KAS
