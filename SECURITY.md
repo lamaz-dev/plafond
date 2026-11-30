@@ -140,12 +140,14 @@ Comment l'outil conserve ce qu'il doit garder (comportement de l'outil, pas une 
   secret) : rangé dans le dossier du compte, lisible par le seul utilisateur.
 - The console listens on 127.0.0.1 only and accepts no other host name (not even `localhost`). On
   Windows the port is not reserved with `SO_EXCLUSIVEADDRUSE`; by default (enhanced socket security)
-  Windows does not let a program of another user account bind the same address and port. Not tried on
-  Windows yet.
+  Windows does not let a program of another user account bind the same address and port. Checked on
+  Windows 11 on 30 Nov. 2026 (console v0.9.2): a second listener on the console's port, with
+  `SO_REUSEADDR`, from an administrator PowerShell, is refused (WSAEACCES).
   La console n'écoute que sur 127.0.0.1 et n'accepte aucun autre nom d'hôte (pas même `localhost`).
   Sous Windows, le port n'est pas réservé par `SO_EXCLUSIVEADDRUSE` ; par défaut (sécurité renforcée
   des sockets), Windows ne laisse pas un programme d'un autre compte se lier à la même adresse et au même
-  port. Pas encore essayé sous Windows.
+  port. Vérifié sous Windows 11 le 30 nov. 2026 (console v0.9.2) : une seconde écoute sur le port de la
+  console, avec `SO_REUSEADDR`, depuis un PowerShell administrateur, est refusée (WSAEACCES).
 
 **On the agent's machine / Sur la machine de l'agent**
 

@@ -322,7 +322,7 @@ ni mot de passe, ni phrase, ni clé, ni valeur de secret (test existant
 | P10 | Information | Un POST sans en-tête `Origin` est accepté (clients non navigateurs) ; le jeton reste exigé | Exiger `Origin` pour `/api/session` | **Documenté** |
 | P11 | Information | `localhost` est accepté comme hôte et origine, alors que la console n'écoute que sur 127.0.0.1 : un processus local à l'écoute sur `[::1]:8404` reçoit l'origine `http://localhost:8404`. Sans jeton il n'obtient rien | N'accepter que `127.0.0.1` | **Corrigé** |
 | P12 | Information | La politique CSP autorise les scripts en ligne (`'unsafe-inline'`). Sans point d'injection aujourd'hui, c'est sans effet ; une future injection ne serait pas arrêtée | Script dans une ressource servie à part, ou CSP à empreinte | **Corrigé** (CSP à empreinte) |
-| P13 | Faible, non vérifié | Sous Windows, le port d'écoute n'est pas réservé en exclusivité (`SO_EXCLUSIVEADDRUSE`) | À essayer sur Windows | **Documenté** |
+| P13 | Faible | Sous Windows, le port d'écoute n'est pas réservé en exclusivité (`SO_EXCLUSIVEADDRUSE`) | À essayer sur Windows | **Vérifié** (30 nov., prise du port refusée) |
 | P14 | Faible | `/v1/coffre` et `/v1/financement` interrogent le nœud à chaque appel, sans limite de débit : un agent ralentit les autres | Limite de débit sur les lectures | **Corrigé** |
 | P15 | Information | Une clé d'idempotence déjà vue rejoue la réponse même si l'URL a changé (l'agent ne trompe que lui-même) | Lier la clé à l'URL | **Corrigé** (passerelle et routeur) |
 | P16 | Faible, documenté | Supprimer `passerelle-arrets.json` fait oublier les arrêts au redémarrage ; le journal n'est pas scellé par une clé (réécriture complète possible, d'où la tête à recopier ailleurs) | Recalculer les arrêts depuis le journal au démarrage | **Corrigé** (arrêts) ; journal sans clé : **Documenté** |
@@ -357,7 +357,8 @@ par la correction.
   dans Chrome sans interface : le script s'exécute avec la bonne empreinte, il est bloqué avec une
   fausse. Test `console::tests::p12_script_autorise_par_son_empreinte_seulement` (un seul script, aucun
   gestionnaire `on…=` dans le HTML).
-- **P13, documenté** (`SECURITY.md`). La correction demande du code Windows non sûr (créer la socket
+- **P13, documenté puis vérifié** (`SECURITY.md`). Essai du 30 nov. sous Windows 11 : prise du port
+  refusée, même par un administrateur avec `SO_REUSEADDR`. La correction demande du code Windows non sûr (créer la socket
   soi-même, puis la confier à la bibliothèque HTTP), non essayable ici. La console écoute sur une adresse
   précise (127.0.0.1) et, par défaut, Windows ne laisse pas un autre compte se lier à la même adresse et
   au même port.
@@ -405,7 +406,8 @@ par la correction.
 3. **P2, ergonomie.** Vérifier à l'écran le parcours de création d'un mandat sur un compte protégé
    (champs de mot de passe ajoutés, non essayés dans un navigateur pendant cette revue).
 4. **Windows.** Droits des fichiers et réservation du port non rejoués ici (P13).
-5. Section 6 : traitée le 30 nov., P21 compris. Reste P13 à essayer sous Windows.
+5. Section 6 : traitée le 30 nov., P21 compris. P13 essayé sous Windows 11 : une seconde écoute sur le
+   port de la console (`SO_REUSEADDR`, PowerShell administrateur) est refusée par le système (WSAEACCES).
 6. Le test P2 n'a pas d'échec net sur l'état de départ (il y attend le réseau) : le rejouer avec un
    nœud joignable si une preuve par l'échec est voulue.
 7. `tests/__pycache__/` apparaît après la suite de tests (non suivi par git, non créé par cette revue

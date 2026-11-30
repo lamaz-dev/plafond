@@ -13,6 +13,7 @@ per-release notes: [Releases](https://github.com/lamaz-dev/plafond/releases).
 - Gateway: stops replayed from the audit log at start-up, so deleting the stops file no longer lifts them (P16).
 - Router and agent: vendor content, vendor reasons and requested URLs neutralised before printing to the terminal (P17).
 - Console: replacing an existing agent secret asks for the password, and the code when two-factor is on; adding a new one does not (P21).
+- Docs: Windows port hijack attempt tried on Windows 11 and refused by the system (P13).
 - Removed the unused `cli/console-journal.jsonl` from the repository.
 - Demo vendor served through the shared intake loop, so a silent client cannot freeze it (P20).
 - Docs: session token powers, Windows port and gateway limits (connections, unkeyed log) written down (P10, P13, P18).
