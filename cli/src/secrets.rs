@@ -115,6 +115,11 @@ pub fn enregistrer(chemin_cle_agent: &str, agent_pub: &PublicKey, nom: &str, fou
     ecrire(&fichier, &tous)
 }
 
+/// Un secret de ce nom existe déjà pour l'agent (son enregistrement serait un remplacement).
+pub fn existe(chemin_cle_agent: &str, nom: &str) -> bool {
+    nom_valide(nom).is_some_and(|n| lire(&chemin(chemin_cle_agent)).contains_key(&n))
+}
+
 pub fn supprimer(chemin_cle_agent: &str, nom: &str) -> Res<()> {
     let fichier = chemin(chemin_cle_agent);
     let mut tous = lire(&fichier);

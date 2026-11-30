@@ -34,7 +34,6 @@ Cœur :
 cd cli && PLAFOND_EXPORT_BYTECODE_V092=/tmp/c.hex RUSTUP_TOOLCHAIN=stable \
   cargo test --release --locked lignee::tests::transactions_de_l_outil
 python3 ../tools/desassembler.py /tmp/c.hex
-git checkout -- console-journal.jsonl   # si le test l'a touché
 ```
 
 Sas : le dépôt n'a pas de variable d'export pour lui. Pour cette revue, une ligne provisoire (non

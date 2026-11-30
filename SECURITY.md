@@ -122,15 +122,15 @@ Comment l'outil conserve ce qu'il doit garder (comportement de l'outil, pas une 
   minutes, pas le jeton de session. Appuyez sur Entrée dans le terminal pour obtenir un nouveau lien ;
   ouvrir un nouveau lien ferme la session précédente.
 - What the session token alone can do (no password): close a vault (its funds go to that vault's
-  return address), fund a vault from the treasury, replace an agent secret, rename, create a mandate
+  return address), fund a vault from the treasury, add a new agent secret, rename, create a mandate
   whose return address is the treasury or the test return wallet. Sending money, a mandate with an
-  outside return address, the 24 words, key export and connection kits ask for the password (and the
+  outside return address, replacing an existing agent secret, the 24 words, key export and connection kits ask for the password (and the
   code when two-factor is on). The two-factor requirement is read from the encrypted key file, not from
   the display flags of `*-compte.json`.
   Ce que permet le seul jeton de session (sans mot de passe) : fermer un coffre (ses fonds vont à son
-  adresse de retour), alimenter un coffre depuis la trésorerie, remplacer un secret d'agent, renommer,
+  adresse de retour), alimenter un coffre depuis la trésorerie, ajouter un nouveau secret d'agent, renommer,
   créer un mandat dont l'adresse de retour est la trésorerie ou le portefeuille de retour de test.
-  Envoyer, créer un mandat à adresse de retour extérieure, afficher les 24 mots, exporter la clé et
+  Envoyer, créer un mandat à adresse de retour extérieure, remplacer un secret d'agent existant, afficher les 24 mots, exporter la clé et
   préparer un kit de connexion demandent le mot de passe (et le code si la double authentification est
   active). L'exigence du code est lue dans le fichier de clé chiffré, pas dans les indicateurs
   d'affichage de `*-compte.json`.

@@ -330,7 +330,7 @@ ni mot de passe, ni phrase, ni clé, ni valeur de secret (test existant
 | P18 | Faible | La bibliothèque HTTP ouvre un fil par connexion, sans plafond ; le sas ajoute un fil par corps en attente | Proxy devant la passerelle ; plafond de connexions | **Documenté** |
 | P19 | Information | `evenements.jsonl` et `*-compte.json` (indicateurs d'affichage) sont modifiables par tout processus du même utilisateur | Hors modèle de menace | **Hors périmètre** (même utilisateur ; P22 retire à `*-compte.json` tout effet sur ce que le serveur exige) |
 | P20 | Information | Le vendeur de démonstration (`x402.rs`) garde l'ancienne boucle (P1) | Démo seulement | **Corrigé** |
-| P21 | Connu (R73) | Avec un jeton de session volé il reste possible de fermer un coffre (les fonds vont à l'adresse de retour), d'alimenter un coffre, de remplacer un secret d'agent, de renommer, de créer un mandat qui revient à la trésorerie | Mot de passe sur le remplacement d'un secret, à décider | **Documenté** (`SECURITY.md`), décision du propriétaire |
+| P21 | Connu (R73) | Avec un jeton de session volé il reste possible de fermer un coffre (les fonds vont à l'adresse de retour), d'alimenter un coffre, de remplacer un secret d'agent, de renommer, de créer un mandat qui revient à la trésorerie | Mot de passe sur le remplacement d'un secret | **Corrigé** (30 nov.) |
 | P22 | Faible (essai dans un navigateur, 30 nov.) | La page montrait le champ du code d'après `compte.double_auth` (`*-compte.json`), le serveur l'exige d'après le fichier de clé chiffré : en désaccord, la page cachait un champ exigé (connexion, « Envoyer », création de mandat, fenêtres d'identification) | Le serveur seul fait foi | **Corrigé** |
 
 ### Suite du 29-30 nov. 2026
@@ -383,9 +383,10 @@ par la correction.
 - **P19, hors périmètre.** Un programme du même utilisateur peut déjà lire les fichiers du compte.
 - **P20.** Le vendeur de démonstration passe par `entree::boucle`.
   Test `x402::vendeurs_malveillants::p20_vendeur_de_demo_non_fige_par_un_client_muet`.
-- **P21, documenté.** État actuel décrit dans `SECURITY.md` (ce que permet le seul jeton). Demander le
-  mot de passe pour remplacer un secret d'agent reste à décider : cela change le parcours de la fenêtre
-  des secrets.
+- **P21.** Remplacer un secret existant demande le mot de passe (et le code si la double
+  authentification est active) ; en ajouter un nouveau reste possible avec la session. La fenêtre des
+  secrets montre les champs au remplacement. Test `console::tests::p21_remplacer_un_secret_exige_mot_de_passe_et_code`.
+  Le reste de ce que permet le seul jeton est décrit dans `SECURITY.md`.
 - **P22.** Le fichier de clé fait foi. À chaque mot de passe vérifié, le serveur lit si le code est
   exigé, s'en sert pour l'état que lit la page (`/api/tableau`, `/api/securite`) et remet
   `*-compte.json` d'accord ; à la connexion, l'indicateur est corrigé dès le mot de passe vérifié. Un
@@ -404,8 +405,7 @@ par la correction.
 3. **P2, ergonomie.** Vérifier à l'écran le parcours de création d'un mandat sur un compte protégé
    (champs de mot de passe ajoutés, non essayés dans un navigateur pendant cette revue).
 4. **Windows.** Droits des fichiers et réservation du port non rejoués ici (P13).
-5. Section 6 : traitée le 30 nov. Restent à décider : P21 (mot de passe pour remplacer un secret
-   d'agent) ; P13 à essayer sous Windows.
+5. Section 6 : traitée le 30 nov., P21 compris. Reste P13 à essayer sous Windows.
 6. Le test P2 n'a pas d'échec net sur l'état de départ (il y attend le réseau) : le rejouer avec un
    nœud joignable si une preuve par l'échec est voulue.
 7. `tests/__pycache__/` apparaît après la suite de tests (non suivi par git, non créé par cette revue

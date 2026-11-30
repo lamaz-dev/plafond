@@ -1684,7 +1684,16 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                     Some(a) => json_rep(200, json!({ "secrets": secrets::lister(&agents::base_fichiers(a, &defaut)) })),
                     None => json_rep(404, json!({ "erreur": "agent inconnu" })),
                 },
+                // P21 : remplacer une clé existante demande le mot de passe (et le code si la double
+                // authentification est active), comme « Envoyer » : un jeton de session volé ne suffit
+                // plus à substituer la clé d'un fournisseur. Ajouter une clé nouvelle reste libre.
                 ("POST", "/api/secrets") => match (&cible, cible.as_ref().map(|a| agents::publique(a, &agent_principal))) {
+                    (Some(a), Some(Ok(_)))
+                        if cle_ch.is_some() && secrets::existe(&agents::base_fichiers(a, &defaut), v["nom"].as_str().unwrap_or(""))
+                            && let Err(refus) = garde.ouvrir(cle_ch, &owner, &v, true) =>
+                    {
+                        refus
+                    }
                     (Some(a), Some(Ok(k))) => {
                         let valeur = zeroize::Zeroizing::new(v["valeur"].as_str().unwrap_or("").to_string());
                         let (nom, fournisseur) = (v["nom"].as_str().unwrap_or(""), v["fournisseur"].as_str().unwrap_or(""));

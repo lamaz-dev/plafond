@@ -1246,3 +1246,40 @@ fn p22_le_fichier_de_cle_fait_foi_pour_la_double_authentification() {
     }
     assert_eq!(PAGE.matches("code_demande:\"").count(), 3, "texte traduit en fr, en et ja");
 }
+
+/// P21 : remplacer une clé existante exige le mot de passe et, si elle est active, la double
+/// authentification. Ajouter une clé nouvelle reste possible avec la seule session.
+#[test]
+fn p21_remplacer_un_secret_exige_mot_de_passe_et_code() {
+    let _verrou = VERROU_ETAT.lock().unwrap_or_else(|e| e.into_inner());
+    let mdp = "le bon mot de passe";
+    let d = std::env::temp_dir().join(format!("console-p21-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let defaut = d.join("etat-coffre.json").to_string_lossy().into_owned();
+    let a = agents::nouveau(&defaut, "Recherche", None, None).unwrap();
+    *ETAT_DEFAUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(defaut.clone());
+    let (base, serveur, fil, _, secret_2fa, ch) = demarrer_console_avec_cle("p21", true);
+    *ETAT_DEFAUT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    let secret = |corps: Value| poster(&base, "/api/secrets", corps);
+    let base_corps = |valeur: &str| json!({ "agent": a.id, "nom": "OpenAI", "fournisseur": "openai", "valeur": valeur });
+    // ajout d'une clé nouvelle : session seule
+    assert_eq!(secret(base_corps("sk-premiere")).0, 200);
+    // remplacement : refusé sans mot de passe, avec un mauvais, puis sans code
+    let avec = |mut c: Value, extra: Value| { for (k, v) in extra.as_object().unwrap() { c[k] = v.clone(); } c };
+    assert_eq!(secret(base_corps("sk-voleur")).0, 403, "jeton de session seul");
+    assert_eq!(secret(avec(base_corps("sk-voleur"), json!({ "nom": " OpenAI " }))).0, 403, "même nom, espaces autour");
+    assert_eq!(secret(avec(base_corps("sk-voleur"), json!({ "mot_de_passe": "un mauvais mot de passe" }))).0, 403);
+    let (statut, rep) = secret(avec(base_corps("sk-voleur"), json!({ "mot_de_passe": mdp })));
+    assert_eq!((statut, rep["code_requis"].as_bool()), (403, Some(true)), "{rep}");
+    let code = format!("{:06}", double_auth::code(&secret_2fa, double_auth::maintenant() / 30));
+    assert_eq!(secret(avec(base_corps("sk-seconde"), json!({ "mot_de_passe": mdp, "code": code }))).0, 200);
+    // un autre nom reste un ajout
+    assert_eq!(poster(&base, "/api/secrets", json!({ "agent": a.id, "nom": "Stripe", "fournisseur": "stripe", "valeur": "sk-s" })).0, 200);
+    // la page montre les champs au remplacement et les envoie
+    assert!(PAGE.contains(r#"id="k-mdp""#) && PAGE.contains(r#"id="k-code""#) && PAGE.contains("mot_de_passe:$(\"k-mdp\").value,code:$(\"k-code\").value"));
+    serveur.unblock();
+    let _ = fil.join();
+    let _ = std::fs::remove_file(&ch);
+    let _ = std::fs::remove_dir_all(&d);
+}
