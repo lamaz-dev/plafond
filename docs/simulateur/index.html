@@ -37,6 +37,8 @@ header{display:flex;justify-content:space-between;align-items:center;gap:16px;pa
 .attaque{margin-top:18px;padding:16px;border-radius:12px;background:#1a1012;border:1px solid #4a2626}
 .attaque .titre{font-weight:700;color:var(--rouge);font-size:18px}
 .note{font-size:14px;color:var(--doux)}
+.bilan{margin-top:14px;padding:16px;border-radius:12px;background:#0f1a17;border:1px solid #1f4a3e}
+.bilan .titre{font-weight:700;font-size:18px}
 section{margin:44px 0}
 section h2{font-size:clamp(24px,3.4vw,32px);margin:0 0 8px}
 .champs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:20px 0}
@@ -88,6 +90,12 @@ footer{border-top:1px solid var(--ligne);padding:24px 0 48px;color:var(--doux);f
     <div class="case"><div class="etiq" data-t="dans_coffre">Dans le coffre de l'agent</div><div class="chiffre" id="solde">–</div></div>
     <div class="case"><div class="etiq" data-t="depense_total">Payé avec cette clé, depuis le début</div><div class="chiffre" id="depense">–</div><div class="note" id="depense-note"></div></div>
     <div class="case"><div class="etiq" data-t="maximum">Maximum possible</div><div class="chiffre ok" data-t="maximum_val">5 TKAS / jour</div><div class="note" data-t="maximum_note">par n'importe qui, quoi qu'il tente</div></div>
+  </div>
+
+  <div class="bilan" id="bilan" hidden>
+    <div class="titre" id="bilan-titre"></div>
+    <div class="barre"><div id="bilan-barre" style="width:0"></div></div>
+    <div class="note" id="bilan-note" style="margin-top:8px"></div>
   </div>
 
   <div class="attaque" id="attaque" hidden>
@@ -181,7 +189,11 @@ const P = {
     att_petit_non: "Puis un petit paiement : pas encore possible (le budget se recharge).",
     il_y_a: (x) => `il y a ${x}`,
     compte: (n, t) => `Attaques automatiques refusées par le réseau : ${n} sur ${t}.`,
-    depense_note: (n) => `${n} paiements, par nous ou par n'importe qui`,
+    bilan_ok: (d, y, z) => `Depuis ${d} : ${y} payés avec cette clé, pour ${z} autorisés au plus. Jamais dépassé.`,
+    bilan_non: (d, y, z) => `Depuis ${d} : ${y} payés avec cette clé, au-delà des ${z} autorisés. Anomalie signalée.`,
+    bilan_note: "Le maximum autorisé est calculé avec la formule du contrat. Il grandit de 5 TKAS par jour, quoi que tentent les détenteurs de la clé.",
+    jours: (j) => j < 1 ? `${Math.max(1, Math.round(j * 24))} h` : `${j.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} jour${j >= 2 ? "s" : ""}`,
+    depense_note: (n) => `${n} paiement${n > 1 ? "s" : ""}, par nous ou par n'importe qui`,
     attente: "Journal en cours de démarrage : la première attaque arrive dans l'heure.",
     maj: (x) => `Mis à jour ${x}.`,
     preuve: "preuve",
@@ -202,7 +214,11 @@ const P = {
     att_petit_non: "Then a small payment: not possible yet (the budget is refilling).",
     il_y_a: (x) => `${x} ago`,
     compte: (n, t) => `Automatic attacks refused by the network: ${n} out of ${t}.`,
-    depense_note: (n) => `${n} payments, by us or by anyone`,
+    bilan_ok: (d, y, z) => `Over ${d}: ${y} paid with this key, out of ${z} allowed at most. Never exceeded.`,
+    bilan_non: (d, y, z) => `Over ${d}: ${y} paid with this key, above the ${z} allowed. Anomaly reported.`,
+    bilan_note: "The maximum allowed comes from the contract's formula. It grows by 5 TKAS a day, whatever the key holders try.",
+    jours: (j) => j < 1 ? `${Math.max(1, Math.round(j * 24))} h` : `${j.toLocaleString("en-US", { maximumFractionDigits: 1 })} day${j >= 2 ? "s" : ""}`,
+    depense_note: (n) => `${n} payment${n === 1 ? "" : "s"}, by us or by anyone`,
     attente: "Journal starting: the first attack is coming within the hour.",
     maj: (x) => `Updated ${x}.`,
     preuve: "proof",
@@ -308,6 +324,19 @@ function afficherDirect() {
   $("solde").textContent = kas(c.solde_sompi);
   $("depense").textContent = kas(c.paiements_agent_sompi);
   $("depense-note").textContent = c.paiements_agent != null ? p().depense_note(c.paiements_agent) : "";
+  // Bilan depuis la création : payé avec la clé publique contre le maximum que permet le contrat
+  // sur la même durée (Borne.maximumSur, unités DAA ≈ 10 par seconde).
+  const creation = Date.parse(etat.cree_le || (lignes[0] || {}).instant || "");
+  if (c.paiements_agent_sompi != null && creation && etat.regles) {
+    const rg = Borne.regles(BigInt(etat.regles.budget_par_jour_sompi), BigInt(etat.regles.maximum_par_paiement_sompi), BigInt(etat.regles.pieces || 1));
+    const sec = Math.max(0, (Date.now() - creation) / 1000);
+    const z = Borne.maximumSur(rg, BigInt(Math.floor(sec * 10))), y = BigInt(c.paiements_agent_sompi);
+    $("bilan").hidden = false;
+    $("bilan-titre").textContent = (y <= z ? p().bilan_ok : p().bilan_non)(p().jours(sec / 86400), kas(y), kas(z));
+    $("bilan-titre").className = "titre " + (y <= z ? "ok" : "non");
+    $("bilan-barre").style.width = Math.min(100, Number(y * 1000n / (z || 1n)) / 10) + "%";
+    $("bilan-note").textContent = p().bilan_note;
+  }
   const att = [...lignes].reverse().find((l) => l.attaque);
   if (att) {
     const a = att.attaque;
