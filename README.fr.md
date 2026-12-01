@@ -16,7 +16,7 @@
 <img alt="Network: testnet-10" src="https://img.shields.io/badge/network-testnet--10-orange">
 </p>
 
-<p align="center"><a href="https://lamaz-dev.github.io/plafond/">Site</a> · <a href="https://github.com/lamaz-dev/plafond/releases/latest">Télécharger</a> · <a href="GATEWAY.fr.md">Passerelle</a> · <a href="DEMO.fr.md">Lancer la démo</a> · <a href="ROADMAP.md">Feuille de route</a> · <a href="SECURITY.md">Sécurité</a></p>
+<p align="center"><a href="https://lamaz-dev.github.io/plafond/">Site</a> · <a href="https://github.com/lamaz-dev/plafond/releases">Télécharger</a> · <a href="GATEWAY.fr.md">Passerelle</a> · <a href="DEMO.fr.md">Lancer la démo</a> · <a href="ROADMAP.md">Feuille de route</a> · <a href="SECURITY.md">Sécurité</a></p>
 
 # Plafond
 
