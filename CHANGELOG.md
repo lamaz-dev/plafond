@@ -3,7 +3,10 @@
 All releases are pre-releases: **testnet-10 only, not audited yet.** Binaries, checksums and
 per-release notes: [Releases](https://github.com/lamaz-dev/plafond/releases).
 
-## Unreleased
+## v0.9.5 — 2026-12-01
+Console, gateway and tool only; contracts unchanged since v0.9.2.
+- Console for beginners: plain wording (budgets, money set aside, discovery mode), amounts in currency first, demo card and transfer tabs removed from "Add money".
+- Public testnet agent with a published private key: hourly real attack, since-creation tally (paid with the key vs. allowed by the contract), and a web loss simulator checked against the console in CI.
 - Console: activity log kept in the account folder and readable by the user only (pentest P9).
 - Console: only `127.0.0.1` accepted as host and origin, `localhost` refused (P11).
 - Console: page script allowed by its SHA-256 hash in the Content-Security-Policy, no `'unsafe-inline'` for scripts (P12).

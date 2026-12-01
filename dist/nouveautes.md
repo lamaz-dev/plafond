@@ -1,13 +1,7 @@
-**What's new in v0.9.4**
+**What's new in v0.9.5**
 Console, gateway and tool only: contracts unchanged since v0.9.2 (same fingerprints in `contracts/EMPREINTES.txt`).
-- **Security fixes from a pentest of the console and the gateway** (report: `spec/red-team/intrusion-console-2026-11-29.md`):
-  - on a password-protected account, a mandate whose return address is outside this computer now asks for the password and the 2FA code, like "Send" (before, an open session alone could send the treasury to an outside address);
-  - a single unauthenticated request could freeze or stop the console or the gateway, emergency stop included; request bodies are now read with a size limit outside the main loop, and the HTTP library is patched (`cli/vendor/tiny_http`) so a huge declared body followed by a cut connection no longer aborts the process;
-  - the audit log always records the tool's own transaction id, never the vendor's receipt;
-  - the price shown is checked (plausible value, consistency across currencies, no sudden jump);
-  - refused agents can no longer flood the gateway log; the emergency stop goes before queued purchases; journal trimming no longer crashes on accented text.
-- **Supply chain**: each release now ships an SPDX list of its components (`plafond-sbom.spdx.json`) and provenance attestations; `cargo deny` checks licenses, sources and known vulnerabilities on every push (`THIRD-PARTY.md`).
-- **One-command check for auditors**: `./verify-proof.sh` now also runs the Z3 machine proof.
-- Verification of a vault shows `C`, `R` and the 24 h loss bound in plain figures, and flags unusual creations.
-- Console: KAS price recorded when a mandate is created, drift shown beyond ±20 %.
-- New docs: audit summary (`spec/audit-summary.md`), descriptor for wallets and explorers (`spec/descriptor-v0.9.2.md`), incident response plan (`INCIDENT-RESPONSE.md`).
+- **A console for beginners**: plain wording throughout (a *budget* per agent, money *set aside*, *discovery mode*); amounts shown in your currency first, with requests as a secondary unit; the demo card and bank-transfer tabs are gone from "Add money".
+- **Public agent with a published key**: a live testnet agent whose private key is on the page. An attack runs every hour, and the page keeps a running tally since creation: paid with the key vs. the most the contract allows. With a loss simulator using the console's own formulas, checked against it in CI. https://lamaz-dev.github.io/plafond/simulateur/
+- **Remaining points from the console pentest**: activity log private to the account (P9); only `127.0.0.1` accepted (P11); page script allowed by hash, no `'unsafe-inline'` (P12); 60 reads a minute per agent on the gateway (P14); an idempotency key is replayed only for the same purchase (P15); stops rebuilt from the audit log at start-up (P16); vendor text neutralised before printing (P17); the encrypted key file alone decides whether the 2FA code is required (P22); replacing an agent's API secret asks for the password, and the code if 2FA is on (P21). P21 and P22 replayed in a browser on Windows 11. Report: `spec/red-team/intrusion-console-2026-11-29.md`.
+- **Independent tooling**: kaspa-redteam 0.17.4, run by its author, explores every path of `delivery_escrow.sil` and `ardoise.sil` with 0 findings; the vault core had already passed (kasperolabs/kaspa-redteam#1). Not a human audit.
+- **Behaviour changes**: open the console with its `127.0.0.1` link (`localhost` is refused); above 60 reads a minute per agent the gateway answers `429`; an idempotency key covers one purchase only.
