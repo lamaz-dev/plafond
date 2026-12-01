@@ -1,5 +1,5 @@
 {
-  "runs": 13,
+  "runs": 14,
   "agent": "ag-14b7afda92e1",
   "cree_le": "2026-11-30T14:38:46+00:00",
   "creation_tx": "d55612b0febee7b18a3a2fb06883cb6a96ed1b583e3b4bb7f99e1f7e36a8e330",
@@ -10,5 +10,5 @@
     "pieces": 1
   },
   "adresse_coffre": "kaspatest:pp5kf6a8e303gk43tpanyfpxne8h2xgs0ehdv8z83djxehrcqydvcwz8l9tdx",
-  "mis_a_jour": "2026-12-01T14:52:31+00:00"
+  "mis_a_jour": "2026-12-01T17:34:10+00:00"
 }
