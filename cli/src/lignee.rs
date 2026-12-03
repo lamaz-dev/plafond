@@ -174,11 +174,31 @@ pub fn build_pay(
     agent: &Keypair,
     sequence: Option<u64>,
 ) -> Res<Transaction> {
-    let art = c.artifact_v092()?;
     let spent = montant.checked_add(frais).filter(|s| *s <= piece.1).ok_or("montant + frais au-delà de la pièce")?;
     if spent as i64 > c.capacite {
         return Err(format!("dépense {spent} au-delà de la capacité {}", c.capacite).into());
     }
+    build_pay_sans_controle(c, piece, lignee, beneficiaire, montant, frais, agent, sequence)
+}
+
+/// Paiement de l'agent SANS aucun contrôle local (agent compromis simulé : tentatives de
+/// dépassement). Le script présenté est TOUJOURS le vrai script du coffre `c` : le réseau exécute
+/// alors les vraies règles du contrat, et c'est lui qui refuse. (Avant ce correctif, la démonstration
+/// du refus construisait le script d'un coffre à capacité gonflée : le nœud refusait parce que ce
+/// script n'était pas celui du coffre, sans jamais exécuter la règle du plafond.)
+#[allow(clippy::too_many_arguments)]
+pub fn build_pay_sans_controle(
+    c: &Coeur,
+    piece: (TransactionOutpoint, u64),
+    lignee: Hash,
+    beneficiaire: ScriptPublicKey,
+    montant: u64,
+    frais: u64,
+    agent: &Keypair,
+    sequence: Option<u64>,
+) -> Res<Transaction> {
+    let art = c.artifact_v092()?;
+    let spent = montant.checked_add(frais).filter(|s| *s <= piece.1).ok_or("montant + frais au-delà de la pièce")?;
     let m = vault_spk(&art);
     let input = TransactionInput::new_with_compute_budget(piece.0, vec![], sequence.unwrap_or_else(|| c.attente(spent as i64)), CB_PAY);
     let outputs = vec![TransactionOutput::new(montant, beneficiaire), sortie_liee(piece.1 - spent, m.clone(), lignee, 0)];
@@ -1076,6 +1096,20 @@ mod tests {
         let mp = crate::masse::masses(&pay, std::slice::from_ref(&piece)).unwrap();
         assert!(mp.standard() && mp.compute * 100 <= FEE && crate::garde_diffusion(&pay).is_ok(), "masse du paiement {} / {} / {}", mp.compute, mp.transient, mp.storage);
         assert!(build_pay(&c, (op(1), V), lignee, p2pk(10), C, 1, &k(2), None).is_err(), "au-delà de la capacité");
+        // Tentatives d'un agent compromis (campagne publique) : le VRAI script du coffre est présenté,
+        // et c'est la règle du contrat qui refuse, pas une erreur de script.
+        let vrai_script = crate::bytecode(&c.artifact_v092().unwrap());
+        let presente_le_vrai = |tx: &Transaction| tx.inputs[0].signature_script.ends_with(&vrai_script);
+        let tard = Some(u32::MAX as u64);
+        let juste = build_pay_sans_controle(&c, (op(1), V), lignee, p2pk(10), C - FEE, FEE, &k(2), tard).unwrap();
+        assert!(presente_le_vrai(&juste) && script_entree(&juste, std::slice::from_ref(&piece), 0).is_some(), "témoin : au maximum, accepté");
+        let trop = build_pay_sans_controle(&c, (op(1), V), lignee, p2pk(10), C - FEE + 1, FEE, &k(2), tard).unwrap();
+        assert!(presente_le_vrai(&trop) && script_entree(&trop, std::slice::from_ref(&piece), 0).is_none(), "1 sompi au-delà du maximum : refusé par la règle");
+        let tot = build_pay_sans_controle(&c, (op(1), V), lignee, p2pk(10), C - FEE, FEE, &k(2), Some(c.attente(C as i64) - 1)).unwrap();
+        assert!(presente_le_vrai(&tot) && script_entree(&tot, std::slice::from_ref(&piece), 0).is_none(), "attente annoncée trop courte : refusé par la règle");
+        // Régression : l'ancienne démonstration gonflait la capacité, donc présentait un AUTRE script.
+        let gonfle = Coeur { capacite: i64::MAX / (c.periode + 1), ..c.clone() };
+        assert!(!presente_le_vrai(&build_pay(&gonfle, (op(1), V), lignee, p2pk(10), C, FEE, &k(2), tard).unwrap()), "capacité gonflée = autre script");
         // Masse de stockage (KIP-9) : une pièce à lignée pèse deux unités (identifiant de 32 octets).
         // Le plus petit paiement possible et le plancher d'une pièce sont ceux de `masse.rs`, qui
         // compte déjà deux unités pour le coffre ; on le vérifie sur la transaction réelle.

@@ -7,7 +7,7 @@
 
 <h3 align="center">Tout le monde vend des limites. Personne ne les prouve. Plafond prouve.</h3>
 
-<p align="center">Plafond limite ce que vos agents IA peuvent dépenser, avec une limite imposée par le réseau Kaspa (aujourd'hui son réseau de test), dans les règles du coffre, même si la clé d'un agent fuit. Votre entreprise produit une attestation de son exposition maximale, que son assureur ou son auditeur peut vérifier par lui-même, sans passer par nous.<br><sub>Réseau de test seulement, pas encore audité : n'utilisez pas de vrais fonds.</sub></p>
+<p align="center">Plafond limite ce que vos agents IA peuvent dépenser, avec une limite imposée par le réseau Kaspa (aujourd'hui son réseau de test), dans les règles du coffre, même si la clé d'un agent fuit. Votre entreprise pourra produire une attestation de son exposition maximale, que son assureur ou son auditeur pourra vérifier par lui-même, sans passer par nous.<br><sub>Réseau de test seulement, pas encore audité : n'utilisez pas de vrais fonds.</sub></p>
 
 <p align="center">
 <a href="https://github.com/lamaz-dev/plafond/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/lamaz-dev/plafond/actions/workflows/ci.yml/badge.svg?branch=main"></a>

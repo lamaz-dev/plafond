@@ -45,6 +45,7 @@ mod noeud;
 #[cfg_attr(not(test), allow(dead_code))]
 mod agents;
 mod attaques;
+mod campagne;
 mod cle;
 mod connexion;
 mod demo;
@@ -1505,6 +1506,16 @@ async fn main() -> Res<()> {
                     deployer(&owner, &agent).await?;
                 }
             }
+        }
+        "campagne" => {
+            // `campagne <nombre> [pause_ms] [dossier] [premier_numero]` : tentatives de dépassement
+            // publiques, refusées par le réseau (testnet-10 uniquement ; voir campagne.rs).
+            let total: u64 = args.get(2).ok_or("nombre de tentatives manquant")?.parse()?;
+            let pause: u64 = args.get(3).map(|a| a.parse()).transpose()?.unwrap_or(1000);
+            let dossier = args.get(4).cloned().unwrap_or_else(|| "testnet/campagne".into());
+            let premier: u64 = args.get(5).map(|a| a.parse()).transpose()?.unwrap_or(1);
+            let (r, a) = campagne::lancer(&owner, &agent, total, pause, &dossier, premier).await?;
+            println!("Lot terminé : {r} tentatives refusées par le contrat, {a} autres issues (non comptées).");
         }
         "payer" => {
             let amount: i64 = args.get(2).ok_or("montant en sompi manquant")?.parse()?;

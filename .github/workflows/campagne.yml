@@ -1,0 +1,97 @@
+name: campagne de tentatives testnet-10
+
+# Public overspend campaign: automated attempts by Plafond against its own campaign vault on
+# Kaspa testnet-10. Each attempt is a real transaction signed by the agent key that presents the
+# vault's real script and breaks exactly one contract rule; only refusals where the node ran the
+# vault script and the targeted rule failed are counted. Log: branch `testnet-journal`, under
+# testnet/campagne/ (journal.jsonl + full signed transactions, gzipped per batch).
+# Method and how to check: spec/campagne-tentatives.md.
+on:
+  schedule:
+    - cron: "15 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      tentatives:
+        description: "Attempts in this batch"
+        default: "5000"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: testnet
+  cancel-in-progress: false
+
+env:
+  OBJECTIF: "30000"
+
+jobs:
+  run:
+    if: github.actor == github.repository_owner && github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Fetch the campaign log and vault state (branch testnet-journal)
+        run: |
+          git fetch --depth=1 origin testnet-journal
+          git worktree add /tmp/journal FETCH_HEAD
+          mkdir -p testnet/campagne
+          cp -r /tmp/journal/testnet/campagne/. testnet/campagne/ 2>/dev/null || true
+      - name: Count attempts so far
+        id: compte
+        run: |
+          n=$(cat testnet/campagne/journal.jsonl 2>/dev/null | wc -l)
+          echo "n=$n" >> "$GITHUB_OUTPUT"
+          echo "attempts already logged: $n (target $OBJECTIF)"
+      - uses: actions/cache@v4
+        if: steps.compte.outputs.n < env.OBJECTIF
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            cli/target
+          key: cli-${{ hashFiles('cli/Cargo.toml', 'cli/Cargo.lock') }}
+      - name: Build the tool
+        if: steps.compte.outputs.n < env.OBJECTIF
+        run: cd cli && cargo build --release --locked
+      - name: Run one batch
+        if: steps.compte.outputs.n < env.OBJECTIF
+        env:
+          VAULT_PHRASE: ${{ secrets.VAULT_PHRASE }}
+          NOEUD_WRPC_2: wss://electron-10.kaspa.blue/kaspa/testnet-10/wrpc/borsh
+          ETAT: testnet/campagne/etat-coffre.json
+        run: |
+          set -o pipefail
+          V=./cli/target/release/vault-cli
+          n=${{ steps.compte.outputs.n }}
+          lot=${{ github.event.inputs.tentatives || '5000' }}
+          reste=$(( OBJECTIF - n )); [ "$lot" -gt "$reste" ] && lot=$reste
+          if [ ! -f testnet/campagne/etat-coffre.json ]; then
+            # First batch: open the campaign vault, then wait until its coin is old enough for
+            # an over-the-maximum attempt to break only the maximum rule.
+            $V deployer
+            sleep 900
+          fi
+          $V etat
+          $V campagne "$lot" 1000 testnet/campagne $(( n + 1 )) 2>&1 | tee /tmp/campagne.log
+      - name: Save the log (branch testnet-journal)
+        if: always() && steps.compte.outputs.n < env.OBJECTIF
+        run: |
+          [ -d /tmp/journal ] || exit 0
+          cd testnet/campagne && for f in transactions-*.jsonl; do [ -f "$f" ] && gzip -9 -f "$f"; done; cd -
+          mkdir -p /tmp/journal/testnet/campagne
+          rsync -a testnet/campagne/ /tmp/journal/testnet/campagne/
+          cd /tmp/journal
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A testnet/campagne/
+          git commit -m "Overspend campaign: batch of $(date -u '+%Y-%m-%d %H:%M UTC')" || exit 0
+          for essai in 1 2 3; do
+            git push origin HEAD:testnet-journal && exit 0
+            git fetch origin testnet-journal && git rebase FETCH_HEAD || { git rebase --abort; exit 1; }
+            sleep 5
+          done
+          exit 1

@@ -3,6 +3,8 @@
 > **Statut : revue publique ouverte, prime en attente de financement.** Aucun montant n'est promis
 > tant que le financement n'est pas acquis. Les signalements reçus dès maintenant sont crédités
 > au tableau d'honneur et deviennent éligibles à la prime, à date de signalement, dès son ouverture.
+>
+> Prime prévue, sous réserve du financement ; aucune récompense n'est due avant l'annonce de son ouverture.
 
 ## Périmètre
 

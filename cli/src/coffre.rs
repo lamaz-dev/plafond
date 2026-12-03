@@ -743,7 +743,11 @@ pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptP
     // transaction part telle quelle et c'est le script, exécuté par le réseau, qui tranche.
     // C × (R + 1) ≤ 2^63 − 1 (garde R59 de `Coeur::verifier`) : la plus grande capacité que l'outil accepte.
     let permissif = Coeur { capacite: i64::MAX / (coeur.periode.max(1) + 1), ..coeur.clone() };
-    let tx = tx_payer(if forcer { &permissif } else { &coeur }, &art, lignee, &piece, dest, montant, FEE, agent, sequence)?;
+    // Coffre à lignée : le VRAI script du coffre, sans contrôle local (voir `build_pay_sans_controle`).
+    let tx = match (forcer, lignee) {
+        (true, Some(x)) => crate::lignee::build_pay_sans_controle(&coeur, (piece.outpoint, piece.valeur), x, dest, montant, FEE, agent, sequence)?,
+        _ => tx_payer(if forcer { &permissif } else { &coeur }, &art, lignee, &piece, dest, montant, FEE, agent, sequence)?,
+    };
     let entree = UtxoEntry::new(piece.valeur, vault_spk(&art), piece.creation.unwrap_or(0), false, lignee);
     if let Some(m) = masse::masses(&tx, std::slice::from_ref(&entree)) {
         if !m.standard() && !masse::FORCER.load(std::sync::atomic::Ordering::Relaxed) {
