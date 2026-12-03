@@ -41,7 +41,7 @@ The budgets, vaults and payment modes underneath are the means; the maximum loss
 
 1. **Download** the file for your system from the [latest release](https://github.com/lamaz-dev/plafond/releases) and unpack it.
 2. **Run** `Plafond.bat` (Windows) or `./plafond` (Linux, macOS): the console opens in your browser, with a test account and two addresses.
-3. **Get free test coins** from the [testnet-10 faucet](https://faucet-tn10.kaspanet.io/) on the treasury address, then *Create a mandate* and *Test the agent*: a payment over the cap is refused by the network.
+3. **Get free test coins** from the [testnet-10 faucet](https://faucet-tn10.kaspanet.io/) on the treasury address, then *Create a mandate* and *Test the agent* (being fixed: the forced over-cap payment presented a script other than the vault's; the fix is under review).
 
 Prefer the command line or want to build from source? See [Build & Test](#build--test) and [DEMO.md](DEMO.md).
 

@@ -104,7 +104,7 @@ footer{border-top:1px solid var(--ligne);padding:24px 0 48px;color:var(--doux);f
     <div class="note" id="att-quand" style="margin-top:6px"></div>
   </div>
   <p class="note" id="att-compte"></p>
-  <p class="note"><span data-t="attaques_note">Une attaque automatique est lancée chaque heure. Les tentatives refusées des autres visiteurs ne laissent aucune trace : le réseau les rejette sans les inscrire. Tout ce qui est réellement payé, lui, est visible sur le registre.</span> <a id="lien-coffre" href="#" target="_blank" rel="noopener" data-t="voir_coffre">Voir le coffre sur l'explorateur</a></p>
+  <p class="note"><span data-t="attaques_note">Affichage des attaques automatiques suspendu (3 décembre 2026) : nous avons constaté que l'outil présentait au réseau un script qui n'était pas celui du coffre ; ces refus ne démontraient donc pas la règle du plafond. L'outil est corrigé ; les nouvelles tentatives seront publiées avec leur journal complet. Les règles restent vérifiées avec le moteur du réseau dans les tests. Tout ce qui est réellement payé est visible sur le registre.</span> <a id="lien-coffre" href="#" target="_blank" rel="noopener" data-t="voir_coffre">Voir le coffre sur l'explorateur</a></p>
   <p class="note" id="etat-journal"></p>
 </div>
 
@@ -155,7 +155,7 @@ const T = {
     dans_coffre: "In the agent's vault",
     depense_total: "Paid with this key, since the start",
     maximum: "Maximum possible", maximum_val: "5 TKAS / day", maximum_note: "by anyone, whatever they try",
-    attaques_note: "An automatic attack runs every hour. Other visitors' refused attempts leave no trace: the network rejects them without recording them. Everything actually paid is visible on the ledger.",
+    attaques_note: "Display of automatic attacks suspended (3 December 2026): we found that the tool presented the network with a script that was not the vault's own, so those refusals did not demonstrate the cap rule. The tool is fixed; new attempts will be published with their full log. The rules remain checked with the network's engine in the tests. Everything actually paid is visible on the ledger.",
     voir_coffre: "See the vault on the explorer",
     sim_titre: "And for your agents: how much do you risk?",
     sim_txt: "Three settings. The simulator applies exactly the contract's arithmetic.",
@@ -340,7 +340,7 @@ function afficherDirect() {
   const att = [...lignes].reverse().find((l) => l.attaque);
   if (att) {
     const a = att.attaque;
-    $("attaque").hidden = false;
+    $("attaque").hidden = true; // suspendu le 3 déc. 2026 : voir attaques_note
     $("att-titre").textContent = a.refuse_par_le_contrat ? p().att_refus(kas(a.demande_sompi), kas(a.maximum_sompi)) : p().att_refus_nc;
     const pp = a.petit_paiement || {};
     const det = $("att-detail"); det.replaceChildren(pp.ok ? p().att_petit_ok(kas(pp.sompi)) : p().att_petit_non);
@@ -351,7 +351,7 @@ function afficherDirect() {
     $("att-quand").textContent = depuis(att.instant);
   }
   const avec = lignes.filter((l) => l.attaque);
-  $("att-compte").textContent = avec.length ? p().compte(avec.filter((l) => l.attaque.refuse_par_le_contrat).length, avec.length) : "";
+  $("att-compte").textContent = "";
   $("etat-journal").textContent = etat.mis_a_jour ? p().maj(depuis(etat.mis_a_jour)) : "";
 }
 async function chargerDirect() {
