@@ -25,7 +25,7 @@ blockchain: the network rejects it. The evidence is this log, which keeps each s
 full (`transactions-*.jsonl.gz`, Kaspa RPC format) with its id, the node and the node's exact answer.
 Anyone can send a logged transaction to a testnet-10 node again while the vault coin it spends has not
 moved, and should get the same refusal. The contract rules themselves are also checked by the tests
-against Kaspa's script engine (`cli/src/lignee.rs`, `cli/src/campagne.rs`).
+against Kaspa's script engine (`cli/src/lignee.rs`, `cli/src/campagne.rs`). The campaign tests two rules of the contract; it does not show that the contract has no other flaw.
 
 **Correction, 3 December 2026.** Before this date, the hourly public agent's forced over-cap payment
 rebuilt the vault script with an inflated capacity. Nodes refused those payments because the script
@@ -53,7 +53,7 @@ comptée ; une tentative acceptée serait une alerte et arrêterait la campagne.
 sur la chaîne. La preuve est ce journal, qui garde chaque transaction signée complète, son identifiant,
 le nœud et sa réponse exacte. N'importe qui peut renvoyer une transaction du journal à un nœud tant
 que la pièce qu'elle dépense n'a pas bougé. Les règles sont aussi vérifiées par les tests avec le
-moteur de scripts de Kaspa.
+moteur de scripts de Kaspa. La campagne teste deux règles du contrat ; elle ne montre pas que le contrat n'a pas d'autre faille.
 
 **Correction du 3 décembre 2026.** Avant cette date, le paiement forcé de l'agent public présentait au
 réseau un script reconstruit avec une capacité gonflée : les nœuds le refusaient parce que ce n'était
