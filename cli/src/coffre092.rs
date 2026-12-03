@@ -920,6 +920,22 @@ mod tests {
 
     /// Cœur v0.10 : la fiche porte l'adresse du destinataire ; le payeur (ou l'assureur) recompile le
     /// coffre avec elle. Un autre destinataire, ou une version qui ne colle pas, est refusé.
+    /// Régression (essai testnet du 3 déc.) : la création d'un coffre à destinataire imposé doit
+    /// envoyer ses pièces au script v0.10, et la lignée recalculée doit être celle de la création.
+    #[test]
+    fn creation_a_destinataire_impose_au_bon_script() {
+        let dest = address(&k(9));
+        let c = Coeur { destinataire: Some(crate::sequestre::spk_hash(&pay_to_address_script(&dest))), ..coeur(2) };
+        let op = TransactionOutpoint::new(TransactionId::from_bytes([7; 32]), 1);
+        let fonds = [(op, UtxoEntry::new(1_000_000_000, pay_to_address_script(&address(&k(1))), 5, false, None))];
+        let (tx, x) = lignee::build_genese(&c, &fonds, &[300_000_000], None, &k(1)).unwrap();
+        assert_eq!(tx.outputs[0].script_public_key, vault_spk(&c.artifact_v010(c.destinataire).unwrap()), "pièce au script v0.10");
+        assert_ne!(tx.outputs[0].script_public_key, vault_spk(&coeur(2).artifact_v092().unwrap()));
+        let g = Genese { txid: tx.id().to_string(), entree_txid: op.transaction_id.to_string(), entree_index: 1, valeurs: vec![300_000_000], repere: None };
+        assert_eq!(lignee_recalculee(&c, &g).unwrap(), x);
+        assert!(Sas::pour(&c, x, lignee::FRAIS_MAX_DEFAUT).is_ok());
+    }
+
     #[test]
     fn fiche_a_destinataire_impose() {
         let dest = address(&k(9));

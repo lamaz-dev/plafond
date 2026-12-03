@@ -133,7 +133,7 @@ pub fn build_genese(
     rendu: Option<(u64, ScriptPublicKey)>,
     owner: &Keypair,
 ) -> Res<(Transaction, Hash)> {
-    let art = coeur.artifact_v092()?;
+    let art = coeur.artifact_lignee()?;
     if fonds.is_empty() || valeurs.is_empty() || valeurs.len() > PIECES_MAX {
         return Err(format!("un coffre a de 1 à {PIECES_MAX} pièces, et il faut au moins une pièce pour le financer").into());
     }
@@ -197,7 +197,7 @@ pub fn build_pay_sans_controle(
     agent: &Keypair,
     sequence: Option<u64>,
 ) -> Res<Transaction> {
-    let art = c.artifact_v092()?;
+    let art = c.artifact_lignee()?;
     let spent = montant.checked_add(frais).filter(|s| *s <= piece.1).ok_or("montant + frais au-delà de la pièce")?;
     let m = vault_spk(&art);
     let input = TransactionInput::new_with_compute_budget(piece.0, vec![], sequence.unwrap_or_else(|| c.attente(spent as i64)), CB_PAY);
@@ -213,7 +213,7 @@ pub fn build_pay_sans_controle(
 /// Rechargement sans clé : [pièce de la lignée, dépôt du sas] -> [pièce regonflée, dans la lignée].
 /// Aucune signature : n'importe qui peut construire et diffuser cette transaction.
 pub fn build_recharger(c: &Coeur, sas: &Sas, piece: (TransactionOutpoint, u64), depot: (TransactionOutpoint, u64), frais: u64) -> Res<Transaction> {
-    let (art_c, art_s) = (c.artifact_v092()?, sas.artifact()?);
+    let (art_c, art_s) = (c.artifact_lignee()?, sas.artifact()?);
     if frais as i128 > sas.max_frais as i128 {
         return Err(format!("frais {frais} au-delà du plafond du sas {}", sas.max_frais).into());
     }
@@ -234,7 +234,7 @@ pub fn build_recharger(c: &Coeur, sas: &Sas, piece: (TransactionOutpoint, u64), 
 /// (le contrat l'exige). `pieces` : pièces à l'adresse du coffre, de la lignée ou non (une pièce
 /// envoyée par un tiers se rapatrie de la même façon). `frais` pris sur chaque pièce.
 pub fn build_gel(c: &Coeur, pieces: &[(TransactionOutpoint, u64, Option<Hash>)], retour: &ScriptPublicKey, frais: u64, owner: &Keypair) -> Res<Transaction> {
-    let art = c.artifact_v092()?;
+    let art = c.artifact_lignee()?;
     if c.retour.as_deref() != Some(crate::sequestre::spk_hash(retour).as_slice()) {
         return Err("ce n'est pas l'adresse de retour du coffre".into());
     }
@@ -271,7 +271,7 @@ pub fn build_retrait_partiel(
     owner: &Keypair,
     sequence: Option<u64>,
 ) -> Res<Transaction> {
-    let art = c.artifact_v092()?;
+    let art = c.artifact_lignee()?;
     if c.retour.as_deref() != Some(crate::sequestre::spk_hash(retour).as_slice()) {
         return Err("ce n'est pas l'adresse de retour du coffre".into());
     }
@@ -367,7 +367,7 @@ pub fn build_fermeture(
     frais_depot: u64,
     owner: &Keypair,
 ) -> Res<Transaction> {
-    let (art_c, art_s) = (c.artifact_v092()?, sas.artifact()?);
+    let (art_c, art_s) = (c.artifact_lignee()?, sas.artifact()?);
     let h = crate::sequestre::spk_hash(retour);
     if c.retour.as_deref() != Some(h.as_slice()) || sas.retour.as_slice() != h.as_slice() {
         return Err("ce n'est pas l'adresse de retour du coffre et de son sas".into());

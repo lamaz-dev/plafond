@@ -49,7 +49,7 @@ fn hash32(hexa: &str) -> Result<Hash, String> {
 /// NIVEAU 2. Compare la transaction de création relue sur le réseau à ce que la fiche annonce.
 /// `tx` vient d'un nœud : rien n'y est cru sur parole. Chaque refus nomme ce qui ne va pas.
 pub fn auditer_genese(coeur: &Coeur, g: &Genese, x: Hash, tx: &Transaction) -> Result<Audit, String> {
-    let s = vault_spk(&coeur.artifact_v092().map_err(|e| e.to_string())?);
+    let s = vault_spk(&coeur.artifact_lignee().map_err(|e| e.to_string())?);
     // La transaction présentée est-elle celle que la fiche nomme ? L'identifiant se recalcule : il
     // engage entrées, sorties et lignées déclarées (consensus-core, hashing/tx.rs).
     let mut copie = tx.clone();
@@ -275,7 +275,7 @@ pub async fn lire_genese(c: &KaspaRpcClient, g: &Genese) -> Result<Transaction, 
 /// Ce qu'un nœud dit du coffre de la fiche.
 pub async fn lire(c: &KaspaRpcClient, f: &Fiche) -> Res<Lecture> {
     let coeur = f.coffre.coeur()?;
-    let art = coeur.artifact_v092()?;
+    let art = coeur.artifact_lignee()?;
     let pieces = pieces_triees(&coffre::pieces(c, &art).await?);
     Ok(Lecture { noeud: c.url().unwrap_or_default(), genese: lire_genese(c, &f.genese).await, pieces })
 }
