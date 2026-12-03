@@ -430,6 +430,23 @@ fn lire_borne(r: ureq::Response) -> Res<String> {
     Ok(String::from_utf8_lossy(&buf).into_owned())
 }
 
+/// Lit l'offre 402 d'un vendeur et la contrôle AVANT tout paiement : liaison covenant-budget, réseau
+/// annoncé = le nôtre, montant entier strictement positif, adresse `payTo` du réseau de test. Une adresse
+/// du réseau principal (ou d'un autre réseau) est refusée ici, quel que soit ce que le vendeur annonce.
+fn offre_du_vendeur(challenge_b64: &str) -> Res<(Value, i64, Address)> {
+    let pr: Value = serde_json::from_slice(&B64.decode(challenge_b64.trim())?)?;
+    let req = pr["accepts"].as_array().and_then(|a| a.iter().find(|r| r["extra"]["binding"] == BINDING)).ok_or("aucune offre covenant-budget")?.clone();
+    if req["network"].as_str() != Some(NETWORK) {
+        return Err(format!("offre refusée : réseau annoncé différent de {NETWORK}").into());
+    }
+    let amount: i64 = req["amount"].as_str().unwrap_or("0").parse().map_err(|_| "offre refusée : montant illisible")?;
+    if amount <= 0 {
+        return Err("offre refusée : montant nul ou négatif".into());
+    }
+    let pay_to = crate::adresse_reseau_de_test(req["payTo"].as_str().unwrap_or(""), "payTo du vendeur")?;
+    Ok((req, amount, pay_to))
+}
+
 fn agent_buy(handle: &Handle, owner_pk: &[u8], agent: &Keypair, url: &str, mode: Mode, max: Option<i64>) -> Res<Achat> {
     println!("\n[AGENT] GET {}", pour_terminal(&crate::routeur::url_journal(url)));
     let http = client_http();
@@ -441,10 +458,7 @@ fn agent_buy(handle: &Handle, owner_pk: &[u8], agent: &Keypair, url: &str, mode:
         Err(ureq::Error::Status(code, _)) => return Err(format!("requête : le vendeur a répondu {code}").into()),
         Err(ureq::Error::Transport(t)) => return Err(format!("requête : {}", t.kind()).into()),
     };
-    let pr: Value = serde_json::from_slice(&B64.decode(challenge)?)?;
-    let req = pr["accepts"].as_array().and_then(|a| a.iter().find(|r| r["extra"]["binding"] == BINDING)).ok_or("aucune offre covenant-budget")?.clone();
-    let amount: i64 = req["amount"].as_str().unwrap_or("0").parse()?;
-    let pay_to = Address::try_from(req["payTo"].as_str().unwrap_or(""))?;
+    let (req, amount, pay_to) = offre_du_vendeur(&challenge)?;
     println!("[AGENT] 402 reçu : {} TKAS à payer à {}", amount as f64 / 1e8, pay_to);
 
     if let Some(m) = max {
@@ -1077,5 +1091,37 @@ mod vendeur_attaque_hors_ligne {
         assert!(sorti as i64 <= c.capacite);
         // Aucune date limite dans la transaction elle-même.
         assert_eq!(retenu.lock_time, 0);
+    }
+}
+
+#[cfg(test)]
+mod reseau_du_payto {
+    use super::*;
+    use kaspa_addresses::{Prefix, Version};
+
+    fn defi(pay_to: &Address, retouche: impl Fn(&mut Value)) -> String {
+        let mut pr = json!({ "x402Version": 2, "error": "payment required", "resource": { "url": "http://vendeur/meteo" }, "accepts": [requirement(&OFFERS[0], pay_to)] });
+        retouche(&mut pr["accepts"][0]);
+        B64.encode(pr.to_string())
+    }
+
+    #[test]
+    fn une_adresse_du_reseau_principal_est_refusee_avant_tout_paiement() {
+        let test = Address::new(Prefix::Testnet, Version::PubKey, &[7u8; 32]);
+        let principal = Address::new(Prefix::Mainnet, Version::PubKey, &[7u8; 32]);
+        let (_, montant, adr) = offre_du_vendeur(&defi(&test, |_| {})).expect("offre du réseau de test acceptée");
+        assert_eq!((montant, adr), (OFFERS[0].price as i64, test.clone()));
+        let e = offre_du_vendeur(&defi(&principal, |_| {})).expect_err("payTo du réseau principal");
+        assert!(e.to_string().contains("hors du réseau de test"), "{e}");
+        // Le vendeur annonce le bon réseau mais une adresse du réseau principal : refusé quand même.
+        let e = offre_du_vendeur(&defi(&test, |r| r["payTo"] = json!(principal.to_string()))).expect_err("payTo principal sous un réseau de test annoncé");
+        assert!(e.to_string().contains("hors du réseau de test"), "{e}");
+        // Réseau annoncé différent, montant nul ou illisible : refusés.
+        assert!(offre_du_vendeur(&defi(&test, |r| r["network"] = json!("kaspa:mainnet"))).is_err());
+        assert!(offre_du_vendeur(&defi(&test, |r| r["amount"] = json!("0"))).is_err());
+        assert!(offre_du_vendeur(&defi(&test, |r| r["amount"] = json!("-5"))).is_err());
+        assert!(offre_du_vendeur(&defi(&test, |r| r["amount"] = json!("abc"))).is_err());
+        assert!(crate::adresse_reseau_de_test(&principal.to_string(), "x").is_err());
+        assert!(crate::adresse_reseau_de_test(&format!("  {test} "), "x").is_ok());
     }
 }

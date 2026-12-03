@@ -262,10 +262,7 @@ pub fn controler_offre(accepted: &Value, url: &str, pol: &Politique) -> Res<(u64
     if !pol.destinataires.is_empty() && !pol.destinataires.iter().any(|d| d == pay_to) {
         return Err(format!("offre refusée : destinataire {pay_to} hors liste").into());
     }
-    let adresse = Address::try_from(pay_to).map_err(|e| format!("payTo invalide : {e}"))?;
-    if adresse.prefix != kaspa_addresses::Prefix::Testnet {
-        return Err("offre refusée : adresse hors testnet".into());
-    }
+    let adresse = crate::adresse_reseau_de_test(pay_to, "offre refusée : payTo")?;
     let spk = pay_to_address_script(&adresse);
     if texte(extra, "payToScriptPublicKey")? != spk_hex(&spk) {
         return Err("offre refusée : payToScriptPublicKey ne correspond pas à payTo".into());
@@ -563,7 +560,7 @@ pub fn payer_pour_le_client(porte_monnaie: &Keypair, pieces: &[(TransactionOutpo
     if !pol.destinataires.is_empty() && !pol.destinataires.iter().any(|d| d == pay_to) {
         return Err(format!("destinataire {pay_to} hors liste").into());
     }
-    let adresse_vendeur = Address::try_from(pay_to).map_err(|e| format!("payTo invalide : {e}"))?;
+    let adresse_vendeur = crate::adresse_reseau_de_test(pay_to, "payTo")?;
     let spk_vendeur = pay_to_address_script(&adresse_vendeur);
     if texte(req, "payToScriptPublicKey")?.to_lowercase() != spk_hex(&spk_vendeur) {
         return Err("payToScriptPublicKey ne correspond pas à payTo".into());

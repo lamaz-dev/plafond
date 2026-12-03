@@ -917,6 +917,17 @@ async fn deployer_ancien(owner: &Keypair, agent: &Keypair) -> Res<String> {
 /// Ajoute des fonds au coffre (même lignée, état inchangé).
 /// Paiement de l'agent (côté agent) : seule la clé publique du propriétaire est connue. L'état local
 /// périmé est rattrapé par le mode survie (`instants`, puis `retrouver_coffre`).
+/// Adresse à payer venue de l'extérieur (vendeur x402, relais, agent, serveur MCP) : elle doit être une
+/// adresse valide du réseau de test. Une adresse du réseau principal est refusée AVANT tout paiement : le
+/// coffre ne doit jamais signer vers un autre réseau que le sien.
+pub fn adresse_reseau_de_test(texte: &str, quoi: &str) -> Res<Address> {
+    let adr = Address::try_from(texte.trim()).map_err(|e| format!("{quoi} invalide : {e}"))?;
+    if adr.prefix != Prefix::Testnet {
+        return Err(format!("{quoi} refusé : adresse hors du réseau de test (réseau principal ou autre), aucun paiement").into());
+    }
+    Ok(adr)
+}
+
 pub(crate) async fn payer_agent(owner_pk: &[u8], agent: &Keypair, montant: i64, destinataire: &Address, sans_verif: bool) -> Res<String> {
     if load_state().is_ok() {
         return payer_agent_ancien(owner_pk, agent, montant, destinataire, sans_verif).await;
@@ -1273,10 +1284,7 @@ async fn main() -> Res<()> {
                 let regles: Option<Regles> = serde_json::from_value(meta["regles"].clone()).unwrap_or(None);
                 let hexa = zeroize::Zeroizing::new(fs::read_to_string(d.join("agent.key"))?);
                 let k = Keypair::from_seckey_slice(secp256k1::SECP256K1, &zeroize::Zeroizing::new(hex::decode(hexa.trim())?))?;
-                let destinataire = Address::try_from(dest.as_str()).map_err(|e| format!("adresse invalide : {e}"))?;
-                if destinataire.prefix != Prefix::Testnet {
-                    return Err("réseau de test uniquement : adresse kaspatest: attendue".into());
-                }
+                let destinataire = adresse_reseau_de_test(dest, "adresse du destinataire")?;
                 let etat = d.join("etat-coffre.json").to_string_lossy().into_owned();
                 let r = avec_coffre(&etat, regles, None, || {
                     tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(payer_agent(&owner_pk, &k, montant, &destinataire, sans_verif)))
