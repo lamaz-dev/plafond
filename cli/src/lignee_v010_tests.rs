@@ -445,3 +445,36 @@ fn v010_transactions_de_l_outil() {
     assert!(script_entree(&retour, &[UtxoEntry::new(D, vault_spk(&art_s), 0, false, None)], 0).is_some(), "retour d'un dépôt");
     eprintln!("cœur v0.10 : {} octets ; pay = {u_pay} unité(s) de calcul, masse {} / {} / {} ; versement : masse {} / {}", crate::bytecode(&art).len(), mp.compute, mp.transient, mp.storage, mr.compute, mr.storage);
 }
+
+/// BUDGET DE CALCUL DE `pay`, QUELLE QUE SOIT LA FORME DU DESTINATAIRE. Le bloc ajouté coûte une
+/// empreinte et deux comparaisons de plus ; le budget déclaré par l'outil (`CB_PAY`) est resté celui
+/// de la v0.9.2. S'il ne suffisait plus pour une forme d'adresse (script plus long à hacher), aucun
+/// paiement construit par l'outil ne passerait : coffre inutilisable pour l'agent. Mesuré ici pour
+/// chaque forme, et avec les plus grands réglages permis (constantes les plus longues).
+#[test]
+fn v010_budget_de_calcul_selon_le_destinataire() {
+    let op = TransactionOutpoint::new(TransactionId::from_bytes([9; 32]), 1);
+    let x_l = x_id();
+    let mesurer = |c: &Coeur, dest: &ScriptPublicKey, valeur: u64, montant: u64| {
+        let piece = UtxoEntry::new(valeur, vault_spk(&c.artifact_lignee().unwrap()), 1_000, false, Some(x_l));
+        let tx = build_pay(c, (op, valeur), x_l, dest.clone(), montant, FEE, &k(2), None).unwrap();
+        script_entree(&tx, std::slice::from_ref(&piece), 0).expect("paiement accepté")
+    };
+    let libre = coeur_avec(2, C as i64);
+    let reference = mesurer(&libre, &p2pk(10), V, C - FEE);
+    let mut pire = 0;
+    for (nom, dest) in [("clé Schnorr", p2pk(10)), ("clé ECDSA", ecdsa(10)), ("adresse script (P2SH)", p2sh_de(&p2pk(10)))] {
+        let c = Coeur { destinataire: Some(crate::sequestre::spk_hash(&dest)), ..libre.clone() };
+        let u = mesurer(&c, &dest, V, C - FEE);
+        assert!(u <= CB_PAY as u64, "destinataire {nom} : {u} unités, budget déclaré {CB_PAY}");
+        pire = pire.max(u);
+        // Plus grands réglages permis : période maximale (2^32 − 1), capacité juste sous C × (R + 1) ≤ 2^63 − 1.
+        let grand = Coeur { capacite: (i64::MAX / (crate::coeur::PERIODE_MAX + 1)) - 1, periode: crate::coeur::PERIODE_MAX, ..c.clone() };
+        grand.verifier().unwrap();
+        let v = grand.capacite as u64 * 2;
+        let u = mesurer(&grand, &dest, v, 1_000_000_000);
+        assert!(u <= CB_PAY as u64, "destinataire {nom}, grands réglages : {u} unités, budget déclaré {CB_PAY}");
+        pire = pire.max(u);
+    }
+    eprintln!("pay : {reference} unité(s) de calcul en v0.9.2, au plus {pire} en v0.10 à destinataire imposé ; budget déclaré {CB_PAY}");
+}
