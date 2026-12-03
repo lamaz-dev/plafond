@@ -41,6 +41,7 @@ mod fuzz;
 #[cfg(test)]
 mod simulateur_tests;
 mod masse;
+mod mcp;
 mod noeud;
 #[cfg_attr(not(test), allow(dead_code))]
 mod agents;
@@ -1253,9 +1254,12 @@ async fn main() -> Res<()> {
     }
     // Côté agent (sur son serveur) : installer le kit remis par la console, mettre à jour ses secrets,
     // vérifier que tout est lisible. Le code de connexion est saisi au clavier, jamais affiché.
-    if cmd == "agent-installer" || cmd == "agent-secrets" || cmd == "agent-verifier" || cmd == "agent-payer" {
+    if cmd == "agent-installer" || cmd == "agent-secrets" || cmd == "agent-verifier" || cmd == "agent-payer" || cmd == "agent-mcp" {
         let dossier = env::var("AGENT_DOSSIER").unwrap_or_else(|_| "agent".into());
         match cmd {
+            // Serveur MCP de l'agent (stdio) : statut du coffre et paiement, avec clé d'unicité, liste de
+            // destinataires et refus des adresses hors du réseau de test (cli/src/mcp.rs).
+            "agent-mcp" => tokio::task::block_in_place(|| mcp::lancer(&dossier))?,
             "agent-installer" => {
                 let fichier_kit = args.get(2).ok_or("fichier du kit de connexion manquant")?;
                 // Saisi au clavier ; AGENT_CODE_CONNEXION seulement pour une démo automatisée (testnet).
