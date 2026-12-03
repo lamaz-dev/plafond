@@ -20,7 +20,7 @@ use kaspa_consensus_core::hashing::covenant_id::covenant_id;
 use secp256k1::{Message, XOnlyPublicKey, schnorr::Signature};
 
 use crate::coeur::{Coeur, Publics};
-use crate::coffre::{self, Apport, EtatCoeur, Genese, MARGE, Piece, VERSION_V092};
+use crate::coffre::{self, Apport, EtatCoeur, Genese, MARGE, Piece, VERSION_V010, VERSION_V092};
 use crate::lignee::{self, Sas};
 use crate::*;
 
@@ -89,6 +89,7 @@ pub fn reconstruire(f: &Fiche, owner_pk: &[u8], agent_pk: &[u8], retour: Option<
         attestation: Some(f.attestation.clone()),
         retraits: vec![],
         versements: vec![], ages_remis: vec![],
+        destinataire: f.coffre.destinataire.clone(),
     })
 }
 
@@ -118,7 +119,7 @@ pub fn lignee_recalculee(coeur: &Coeur, g: &Genese) -> Res<Hash> {
     if g.valeurs.is_empty() || g.valeurs.len() > lignee::PIECES_MAX {
         return Err("création invalide : de 1 à 4 pièces".into());
     }
-    let m = vault_spk(&coeur.artifact_v092()?);
+    let m = vault_spk(&coeur.artifact_lignee()?);
     let sorties: Vec<TransactionOutput> = g.valeurs.iter().map(|v| TransactionOutput::new(*v, m.clone())).collect();
     let entree = TransactionOutpoint::new(TransactionId::from_bytes(*hash32(&g.entree_txid)?.as_bytes().first_chunk::<32>().expect("32 octets")), g.entree_index);
     Ok(covenant_id(entree, sorties.iter().enumerate().map(|(i, o)| (i as u32, o))))
@@ -190,11 +191,11 @@ pub fn fiche(owner_pk: &[u8], agent_pk: &[u8]) -> Res<Fiche> {
     let sas = sas_de(&coeur, &e)?;
     let attestation = e.attestation.clone().ok_or("adresse de dépôt pas encore publiée : la création du coffre doit d'abord être confirmée par le réseau")?;
     let f = Fiche {
-        version: VERSION_V092.into(),
-        coffre: coeur.publics(),
+        version: if e.destinataire.is_some() { VERSION_V010 } else { VERSION_V092 }.into(),
+        coffre: Publics { destinataire: e.destinataire.clone(), ..coeur.publics() },
         genese: e.genese.clone().expect("vérifié par sas_de"),
         lignee: e.lignee.clone().expect("vérifié par sas_de"),
-        adresse_coffre: adresse_de(&vault_spk(&coeur.artifact_v092()?))?.to_string(),
+        adresse_coffre: adresse_de(&vault_spk(&coeur.artifact_lignee()?))?.to_string(),
         adresse_depot: adresse_de(&vault_spk(&sas.artifact()?))?.to_string(),
         max_frais_sompi: sas.max_frais,
         depot_minimal_sompi: Sas::depot_minimal(&coeur, lignee::FRAIS_RECHARGE),
@@ -209,15 +210,18 @@ pub fn fiche(owner_pk: &[u8], agent_pk: &[u8]) -> Res<Fiche> {
 /// du propriétaire. Une adresse de dépôt qui ne sort pas de ce calcul est refusée, d'où qu'elle vienne.
 /// Renvoie le sas vérifié. Ce contrôle est hors ligne ; `fiche_en_ligne` y ajoute la lecture du nœud.
 pub fn verifier_fiche(f: &Fiche) -> Res<Sas> {
-    if f.version != VERSION_V092 {
-        return Err(format!("version de coffre inconnue : {}", f.version).into());
+    // v0.9.2 : coffre libre ; v0.10 : destinataire imposé, inscrit dans la fiche. Jamais l'un sans l'autre.
+    match (f.version.as_str(), f.coffre.destinataire.is_some()) {
+        (VERSION_V092, false) | (VERSION_V010, true) => {}
+        (VERSION_V092, true) | (VERSION_V010, false) => return Err("REFUSÉ : version du coffre et destinataire imposé incohérents".into()),
+        _ => return Err(format!("version de coffre inconnue : {}", f.version).into()),
     }
     let coeur = f.coffre.coeur()?;
     let x = hash32(&f.lignee)?;
     if lignee_recalculee(&coeur, &f.genese)? != x {
         return Err("REFUSÉ : la lignée annoncée n'est pas celle de la création annoncée".into());
     }
-    let coffre_adr = adresse_de(&vault_spk(&coeur.artifact_v092()?))?;
+    let coffre_adr = adresse_de(&vault_spk(&coeur.artifact_lignee()?))?;
     if coffre_adr.to_string() != f.adresse_coffre {
         return Err("REFUSÉ : l'adresse du coffre ne correspond pas à ses réglages".into());
     }
@@ -240,7 +244,7 @@ pub async fn fiche_en_ligne(c: &KaspaRpcClient, f: &Fiche) -> Res<String> {
     verifier_fiche(f)?;
     let coeur = f.coffre.coeur()?;
     let x = hash32(&f.lignee)?;
-    let (du_coffre, _) = coffre::du_coffre(coffre::pieces(c, &coeur.artifact_v092()?).await?, Some(x));
+    let (du_coffre, _) = coffre::du_coffre(coffre::pieces(c, &coeur.artifact_lignee()?).await?, Some(x));
     if du_coffre.is_empty() {
         return Err("REFUSÉ : aucune pièce de cette lignée à l'adresse du coffre (coffre fermé, ou jamais créé) : un dépôt ne serait pas versé".into());
     }
@@ -278,8 +282,14 @@ pub async fn creer(owner: &Keypair, agent: &Keypair, retour: Option<&str>) -> Re
         Some(a) => coffre::valider_retour(a)?,
         None => address(owner),
     };
-    let coeur = Coeur { owner: xonly(owner), agent: agent_pk(agent), capacite: r.capacite, periode: r.recharge_daa, retour: Some(coffre::empreinte_retour(&retour_adr)) };
-    let art = coeur.artifact_v092()?;
+    // Destinataire imposé (cœur v0.10) : l'agent ne pourra payer que cette adresse, à vie.
+    let dest_adr = coffre::destinataire_demande().map(|a| coffre::valider_destinataire(&a)).transpose()?;
+    if dest_adr.as_ref().is_some_and(|d| *d == retour_adr) {
+        return Err("le destinataire imposé ne peut pas être l'adresse de retour".into());
+    }
+    let destinataire = dest_adr.as_ref().map(|d| crate::sequestre::spk_hash(&pay_to_address_script(d)));
+    let coeur = Coeur { owner: xonly(owner), agent: agent_pk(agent), capacite: r.capacite, periode: r.recharge_daa, retour: Some(coffre::empreinte_retour(&retour_adr)), destinataire };
+    let art = coeur.artifact_lignee()?;
     let valeurs = coffre::decouper(r.depot, k);
     if valeurs.iter().any(|v| *v < plancher()) {
         return Err(format!("dépôt trop petit pour {k} pièce(s) : chaque pièce doit valoir au moins {} KAS", plancher() as f64 / 1e8).into());
@@ -308,9 +318,13 @@ pub async fn creer(owner: &Keypair, agent: &Keypair, retour: Option<&str>) -> Re
         sas_max_frais: Some(lignee::FRAIS_MAX_DEFAUT),
         attestation: None,
         retraits: vec![], versements: vec![], ages_remis: vec![],
+        destinataire: dest_adr.as_ref().map(|d| d.to_string()),
     };
     coffre::enregistrer(&e)?;
-    println!("Coffre créé (cœur v0.9.2, à lignée) : {} TKAS en {k} pièce(s) à l'adresse {}", r.depot as f64 / 1e8, coffre::adresse(&art)?);
+    println!("Coffre créé (cœur {}, à lignée) : {} TKAS en {k} pièce(s) à l'adresse {}", if dest_adr.is_some() { "v0.10" } else { "v0.9.2" }, r.depot as f64 / 1e8, coffre::adresse(&art)?);
+    if let Some(d) = &dest_adr {
+        println!("Destinataire imposé par le réseau (seul bénéficiaire possible de l'agent) : {d}");
+    }
     println!("{}", avertissement_pieces(&r));
     println!("Lignée du coffre : {x}");
     println!("Adresse de retour (reprise, fermeture) : {retour_adr}");
@@ -329,7 +343,7 @@ pub async fn creer(owner: &Keypair, agent: &Keypair, retour: Option<&str>) -> Re
 pub async fn publier_depot(c: &KaspaRpcClient, owner: &Keypair, coeur: &Coeur, e: &mut EtatCoeur) -> Res<String> {
     let sas = sas_de(coeur, e)?;
     let x = sas.id();
-    let art = coeur.artifact_v092()?;
+    let art = coeur.artifact_lignee()?;
     let depot_adr = adresse_de(&vault_spk(&sas.artifact()?))?;
     if e.attestation.is_some() {
         return Ok(depot_adr.to_string());
@@ -353,7 +367,7 @@ pub async fn ajouter(owner: &Keypair, agent: &Keypair, montant: u64) -> Res<Stri
     let mut e = coffre::charger().ok_or("aucun coffre")?;
     let x = coffre::lignee_de(Some(&e)).ok_or("coffre sans lignée")?;
     let coeur = coffre::coeur_de(&xonly(owner), &agent_pk(agent));
-    let art = coeur.artifact_v092()?;
+    let art = coeur.artifact_lignee()?;
     let c = connect().await?;
     let daa = virtual_daa(&c).await?;
     let (ps, _) = coffre::du_coffre(coffre::pieces(&c, &art).await?, Some(x));
@@ -444,7 +458,7 @@ pub async fn reprendre(owner: &Keypair, agent: &Keypair, montant: u64, attente_m
     let mut e = coffre::charger().ok_or("aucun coffre")?;
     let x = coffre::lignee_de(Some(&e)).ok_or("reprise partielle : seulement pour un coffre à lignée (v0.9.2) ; un coffre v0.7 se gèle en entier")?;
     let coeur = coffre::coeur_de(&xonly(owner), &agent_pk(agent));
-    let art = coeur.artifact_v092()?;
+    let art = coeur.artifact_lignee()?;
     let retour = pay_to_address_script(&coffre::adresse_retour(Some(&e), &xonly(owner))?);
     if montant == 0 {
         return Err("montant à reprendre manquant".into());
@@ -503,7 +517,7 @@ pub async fn verser_depots(owner_pk: &[u8], agent_pk: &[u8]) -> Res<Vec<String>>
     let mut e = coffre::charger().ok_or("aucun coffre")?;
     let coeur = coffre::coeur_de(owner_pk, agent_pk);
     let sas = sas_de(&coeur, &e)?;
-    let (x, art) = (sas.id(), coeur.artifact_v092()?);
+    let (x, art) = (sas.id(), coeur.artifact_lignee()?);
     let c = connect_silencieux().await?;
     let mut faits = vec![];
     let r: Res<()> = async {
@@ -574,7 +588,7 @@ pub async fn fermer(owner: &Keypair, agent: &Keypair) -> Res<String> {
     let e = coffre::charger().ok_or("aucun coffre")?;
     let coeur = coffre::coeur_de(&xonly(owner), &agent_pk(agent));
     let sas = sas_de(&coeur, &e)?;
-    let (x, art) = (sas.id(), coeur.artifact_v092()?);
+    let (x, art) = (sas.id(), coeur.artifact_lignee()?);
     let retour_adr = coffre::adresse_retour(Some(&e), &xonly(owner))?;
     let retour = pay_to_address_script(&retour_adr);
     let c = connect().await?;
@@ -697,7 +711,7 @@ fn etat_ou_archive(archive: Option<&str>) -> Res<EtatCoeur> {
 
 fn coeur_de_l_etat(e: &EtatCoeur, owner: &Keypair) -> Res<(Coeur, Address)> {
     let retour_adr = coffre::adresse_retour(Some(e), &xonly(owner))?;
-    Ok((Coeur { owner: xonly(owner), agent: hex::decode(&e.agent)?, capacite: e.capacite, periode: e.periode, retour: Some(coffre::empreinte_retour(&retour_adr)) }, retour_adr))
+    Ok((Coeur { owner: xonly(owner), agent: hex::decode(&e.agent)?, capacite: e.capacite, periode: e.periode, retour: Some(coffre::empreinte_retour(&retour_adr)), destinataire: coffre::destinataire_de(e)? }, retour_adr))
 }
 
 /// Rapatrie vers l'adresse de retour les pièces SANS lignée de l'adresse du coffre (ouvert ou
@@ -705,7 +719,7 @@ fn coeur_de_l_etat(e: &EtatCoeur, owner: &Keypair) -> Res<(Coeur, Address)> {
 pub async fn rapatrier_sans_lignee(owner: &Keypair, archive: Option<&str>) -> Res<String> {
     let e = etat_ou_archive(archive)?;
     let (coeur, retour_adr) = coeur_de_l_etat(&e, owner)?;
-    let art = coeur.artifact_v092()?;
+    let art = coeur.artifact_lignee()?;
     let c = connect().await?;
     let r: Res<String> = async {
         let frais = FEE.min(coeur.capacite.max(0) as u64);
@@ -731,7 +745,7 @@ pub async fn orphelins(c: &KaspaRpcClient, owner: &Keypair, archive: &str) -> Re
     let (coeur, _) = coeur_de_l_etat(&e, owner)?;
     let sas = sas_de(&coeur, &e)?;
     let ds: Vec<(TransactionOutpoint, u64, bool)> = depots(c, &sas).await?.into_iter().filter(|d| d.2).collect();
-    let sans: Vec<Piece> = coffre::pieces(c, &coeur.artifact_v092()?).await?.into_iter().filter(|p| p.lignee.is_none() && p.creation.is_some()).collect();
+    let sans: Vec<Piece> = coffre::pieces(c, &coeur.artifact_lignee()?).await?.into_iter().filter(|p| p.lignee.is_none() && p.creation.is_some()).collect();
     Ok((ds.len(), ds.iter().map(|d| d.1).sum(), sans.len(), sans.iter().map(|p| p.valeur).sum()))
 }
 
@@ -741,7 +755,7 @@ pub async fn retour_tardif(owner: &Keypair, archive: &str) -> Res<String> {
     let e: EtatCoeur = serde_json::from_str(&fs::read_to_string(archive)?)?;
     let agent = hex::decode(&e.agent)?;
     let retour_adr = coffre::adresse_retour(Some(&e), &xonly(owner))?;
-    let coeur = Coeur { owner: xonly(owner), agent, capacite: e.capacite, periode: e.periode, retour: Some(coffre::empreinte_retour(&retour_adr)) };
+    let coeur = Coeur { owner: xonly(owner), agent, capacite: e.capacite, periode: e.periode, retour: Some(coffre::empreinte_retour(&retour_adr)), destinataire: coffre::destinataire_de(&e)? };
     let sas = sas_de(&coeur, &e)?;
     let c = connect().await?;
     let ds = depots(&c, &sas).await?;
@@ -878,7 +892,7 @@ pub fn controle_retour_petits(petits: &PetitsDepots, tresorerie: &[u64]) -> Resu
 pub(crate) fn fiche_d_essai(c: &Coeur, g: Genese, signataire: &Keypair) -> Fiche {
     let x = lignee_recalculee(c, &g).unwrap();
     let sas = Sas::pour(c, x, lignee::FRAIS_MAX_DEFAUT).unwrap();
-    let (coffre_adr, depot_adr) = (adresse_de(&vault_spk(&c.artifact_v092().unwrap())).unwrap(), adresse_de(&vault_spk(&sas.artifact().unwrap())).unwrap());
+    let (coffre_adr, depot_adr) = (adresse_de(&vault_spk(&c.artifact_lignee().unwrap())).unwrap(), adresse_de(&vault_spk(&sas.artifact().unwrap())).unwrap());
     Fiche {
         version: VERSION_V092.into(),
         coffre: c.publics(),
@@ -892,15 +906,44 @@ pub(crate) fn fiche_d_essai(c: &Coeur, g: Genese, signataire: &Keypair) -> Fiche
     }
 }
 
+/// Fiche d'essai d'un coffre à destinataire imposé (cœur v0.10) : `dest` est l'adresse lisible,
+/// `c.destinataire` doit en être l'empreinte.
+#[cfg(test)]
+pub(crate) fn fiche_d_essai_v010(c: &Coeur, g: Genese, signataire: &Keypair, dest: &Address) -> Fiche {
+    let f = fiche_d_essai(c, g, signataire);
+    Fiche { version: VERSION_V010.into(), coffre: Publics { destinataire: Some(dest.to_string()), ..f.coffre }, ..f }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Cœur v0.10 : la fiche porte l'adresse du destinataire ; le payeur (ou l'assureur) recompile le
+    /// coffre avec elle. Un autre destinataire, ou une version qui ne colle pas, est refusé.
+    #[test]
+    fn fiche_a_destinataire_impose() {
+        let dest = address(&k(9));
+        let c = Coeur { destinataire: Some(crate::sequestre::spk_hash(&pay_to_address_script(&dest))), ..coeur(2) };
+        let f = fiche_d_essai_v010(&c, genese(4), &k(1), &dest);
+        assert!(verifier_fiche(&f).is_ok(), "fiche v0.10 cohérente : acceptée");
+        assert_ne!(f.adresse_coffre, fiche_de(&coeur(2), genese(4), 1).adresse_coffre, "le destinataire change l'adresse du coffre");
+        // Le propriétaire (ou un intermédiaire) ment sur le destinataire : l'adresse ne colle plus.
+        let autre = Fiche { coffre: Publics { destinataire: Some(address(&k(8)).to_string()), ..f.coffre.clone() }, ..f.clone() };
+        assert!(verifier_fiche(&autre).is_err(), "autre destinataire annoncé : refusé");
+        // Destinataire effacé de la fiche (pour faire croire à un coffre libre, ou l'inverse) : refusé.
+        assert!(verifier_fiche(&Fiche { coffre: Publics { destinataire: None, ..f.coffre.clone() }, ..f.clone() }).is_err());
+        assert!(verifier_fiche(&Fiche { version: VERSION_V092.into(), ..f.clone() }).is_err(), "version v0.9.2 avec destinataire : refusé");
+        assert!(verifier_fiche(&Fiche { version: VERSION_V010.into(), ..fiche_de(&coeur(2), genese(4), 1) }).is_err(), "version v0.10 sans destinataire : refusé");
+        // Adresse hors réseau de test : refusée.
+        let mainnet = Address::new(Prefix::Mainnet, Version::PubKey, &xonly(&k(9)));
+        assert!(verifier_fiche(&Fiche { coffre: Publics { destinataire: Some(mainnet.to_string()), ..f.coffre.clone() }, ..f }).is_err());
+    }
 
     fn k(b: u8) -> Keypair {
         Keypair::from_seckey_slice(secp256k1::SECP256K1, &[b; 32]).unwrap()
     }
     fn coeur(agent: u8) -> Coeur {
-        Coeur { owner: xonly(&k(1)), agent: xonly(&k(agent)), capacite: 50_000_000, periode: 36_000, retour: Some(coffre::empreinte_retour(&address(&k(11)))) }
+        Coeur { owner: xonly(&k(1)), agent: xonly(&k(agent)), capacite: 50_000_000, periode: 36_000, retour: Some(coffre::empreinte_retour(&address(&k(11)))), destinataire: None }
     }
     fn genese(n: u8) -> Genese {
         Genese { txid: hex::encode([n; 32]), entree_txid: hex::encode([n + 1; 32]), entree_index: 0, valeurs: vec![300_000_000], repere: None }
@@ -969,7 +1012,7 @@ mod tests {
         let c = coeur(2);
         let g = genese(1);
         let x = lignee_recalculee(&c, &g).unwrap();
-        let e = EtatCoeur { lignee: Some(x.to_string()), genese: Some(g), sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION_V092.into(), retour: None, capacite: c.capacite, periode: c.periode, agent: hex::encode(&c.agent), cree_daa: 0, apports: vec![], vues: vec![], achats: vec![] };
+        let e = EtatCoeur { lignee: Some(x.to_string()), genese: Some(g), sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION_V092.into(), retour: None, capacite: c.capacite, periode: c.periode, agent: hex::encode(&c.agent), cree_daa: 0, apports: vec![], vues: vec![], achats: vec![], destinataire: None };
         assert_eq!(sas_de(&c, &e).unwrap().id(), x);
         assert_eq!(coffre::lignee_de(Some(&e)), Some(x));
         assert!(sas_de(&c, &EtatCoeur { lignee: Some(hex::encode([5u8; 32])), ..e.clone() }).is_err(), "lignée du fichier ≠ lignée de la création");
@@ -1073,7 +1116,7 @@ mod tests {
         let c = coeur(2);
         let g = Genese { valeurs: vec![300_000_000; 3], ..genese(1) };
         let x = lignee_recalculee(&c, &g).unwrap();
-        let e = EtatCoeur { lignee: Some(x.to_string()), genese: Some(g.clone()), sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION_V092.into(), retour: None, capacite: c.capacite, periode: c.periode, agent: hex::encode(&c.agent), cree_daa: 0, apports: vec![], vues: vec![], achats: vec![] };
+        let e = EtatCoeur { lignee: Some(x.to_string()), genese: Some(g.clone()), sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION_V092.into(), retour: None, capacite: c.capacite, periode: c.periode, agent: hex::encode(&c.agent), cree_daa: 0, apports: vec![], vues: vec![], achats: vec![], destinataire: None };
         assert_eq!(k_reel(&c, &e).unwrap(), 3);
         let alerte = ecart_pieces(1, 3, c.capacite).expect("règles : 1 pièce ; réseau : 3");
         assert!(alerte.contains("3 pièce(s)") && alerte.contains("1.5 KAS"), "{alerte}");
@@ -1102,7 +1145,7 @@ mod tests {
         let c = coeur(2);
         let g = genese(1);
         let x = lignee_recalculee(&c, &g).unwrap();
-        let e = EtatCoeur { lignee: Some(x.to_string()), genese: Some(g), sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION_V092.into(), retour: Some(address(&k(11)).to_string()), capacite: c.capacite, periode: c.periode, agent: hex::encode(&c.agent), cree_daa: 0, apports: vec![], vues: vec![], achats: vec![] };
+        let e = EtatCoeur { lignee: Some(x.to_string()), genese: Some(g), sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION_V092.into(), retour: Some(address(&k(11)).to_string()), capacite: c.capacite, periode: c.periode, agent: hex::encode(&c.agent), cree_daa: 0, apports: vec![], vues: vec![], achats: vec![], destinataire: None };
         let sas = sas_de(&c, &e).unwrap();
         assert_eq!(seuil_petits(&sas), 1_050_000, "environ 0,0105 KAS avec le plafond de frais par défaut");
         let op = |n: u8| TransactionOutpoint::new(kaspa_consensus_core::tx::TransactionId::from_bytes([n; 32]), 0);

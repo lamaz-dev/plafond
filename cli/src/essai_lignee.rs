@@ -169,8 +169,8 @@ async fn verser_au_moins_cher(c: &KaspaRpcClient, b: &mut Bilan, coeur: &Coeur, 
 pub async fn lancer(c: &KaspaRpcClient, owner: &Keypair, agent: &Keypair, retour: &Keypair, vendeur: &ScriptPublicKey) -> Res<bool> {
     let mut b = Bilan { ok: true };
     let rt = pay_to_address_script(&address(retour));
-    let coeur = Coeur { owner: xonly(owner), agent: xonly(agent), capacite: CAPACITE, periode: PERIODE, retour: Some(crate::sequestre::spk_hash(&rt).to_vec()) };
-    let art = coeur.artifact_v092()?;
+    let coeur = Coeur { owner: xonly(owner), agent: xonly(agent), capacite: CAPACITE, periode: PERIODE, retour: Some(crate::sequestre::spk_hash(&rt).to_vec()), destinataire: None };
+    let art = coeur.artifact_lignee()?;
     let m = vault_spk(&art);
     println!("Essai du coffre à lignée : cœur v0.9.2 ({} octets), capacité {} TKAS par paiement, période {} unités DAA", crate::bytecode(&art).len(), CAPACITE as f64 / 1e8, PERIODE);
     println!("Adresse du coffre : {}", crate::coffre::adresse(&art)?);

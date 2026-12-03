@@ -161,7 +161,7 @@ mod tests {
     }
     /// Propriétaire : clé 1 ; agent : clé 2 ; adresse de retour : clé 11 ; attaquant : clé 10.
     fn coeur_avec(agent: u8, capacite: i64) -> Coeur {
-        Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(agent)), capacite, periode: R as i64, retour: Some(empreinte(&p2pk(11))) }
+        Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(agent)), capacite, periode: R as i64, retour: Some(empreinte(&p2pk(11))), destinataire: None }
     }
     fn compiler_coeur(source: &str, c: &Coeur) -> SilAbiArtifact {
         let args: Vec<ArtifactValue> =
@@ -431,7 +431,7 @@ mod tests {
     /// d'entrée sans clé. Le cœur v0.8 a une autre adresse.
     #[test]
     fn coffres_v07_inchanges_et_sans_absorb() {
-        let ref07 = Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(2)), capacite: crate::CAPACITY, periode: crate::JOUR_DAA, retour: Some(empreinte(&p2pk(1))) };
+        let ref07 = Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(2)), capacite: crate::CAPACITY, periode: crate::JOUR_DAA, retour: Some(empreinte(&p2pk(1))), destinataire: None };
         let b2 = |code: &[u8]| hex::encode(blake2b_simd::Params::new().hash_length(32).hash(code).as_bytes());
         assert_eq!(b2(&crate::bytecode(&ref07.artifact().unwrap())), "b85e0c9df3a116287344ce7f0a11bc275758f14de64b62642fda39238b8122be", "bytecode v0.7 inchangé");
         assert_eq!(b2(crate::coeur::SOURCE.as_bytes()), "817f910f77087108678e9541892bc208c5790927356a733a028ee94e50b7f894", "source v0.7 archivé à l'identique");

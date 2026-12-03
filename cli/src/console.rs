@@ -399,7 +399,7 @@ async fn depot_json(c: &kaspa_wrpc_client::KaspaRpcClient, owner: &Keypair, agen
     let coeur = crate::coffre::coeur_de(&xonly(owner), &crate::agent_pk(agent));
     if etat.attestation.is_none() {
         // Sans attendre : si la création n'est pas encore inscrite, on le dit et on réessaiera.
-        let inscrite = match coeur.artifact_v092() {
+        let inscrite = match coeur.artifact_lignee() {
             Ok(art) => crate::coffre::pieces(c, &art).await.map(|ps| ps.iter().any(|p| p.creation.is_some())).unwrap_or(false),
             Err(_) => false,
         };

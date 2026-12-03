@@ -865,7 +865,7 @@ fn mouvements_classes_par_genre() {
         // ancienne lecture : la reprise 3 avait été notée comme un achat
         achats: vec![AchatVu { txid: tx(2), sompi: 100, daa: 20, ..Default::default() }, AchatVu { txid: tx(3), sompi: 250, daa: 30, ..Default::default() }],
         retraits: vec![Apport { txid: tx(3), sompi: 250, daa: 30 }],
-        versements: vec![tx(5)], ages_remis: vec![] };
+        versements: vec![tx(5)], ages_remis: vec![], destinataire: None };
     let m = mouvements(&e);
     let genre = |t: &str| m.iter().filter(|x| x["txid"] == t).map(|x| x["genre"].as_str().unwrap().to_string()).collect::<Vec<_>>();
     assert_eq!(genre(&tx(2)), ["achat"]);

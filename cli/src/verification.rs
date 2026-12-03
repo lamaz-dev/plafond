@@ -388,7 +388,7 @@ mod tests {
         Keypair::from_seckey_slice(secp256k1::SECP256K1, &[b; 32]).unwrap()
     }
     fn coeur() -> Coeur {
-        Coeur { owner: xonly(&k(1)), agent: xonly(&k(2)), capacite: 50_000_000, periode: 36_000, retour: Some(coffre::empreinte_retour(&address(&k(11)))) }
+        Coeur { owner: xonly(&k(1)), agent: xonly(&k(2)), capacite: 50_000_000, periode: 36_000, retour: Some(coffre::empreinte_retour(&address(&k(11)))), destinataire: None }
     }
     fn s() -> ScriptPublicKey {
         vault_spk(&coeur().artifact_v092().unwrap())

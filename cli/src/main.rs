@@ -535,6 +535,7 @@ pub fn empreintes() -> Res<String> {
         capacite: CAPACITY,
         periode: JOUR_DAA,
         retour: Some(sequestre::spk_hash(&refund).to_vec()),
+ destinataire: None,
     };
     let coeur = coeur_ref.artifact()?;
     // Cœur v0.9.2 (lignée KIP-20, retrait partiel, pièces de retour sans lignée) et son sas v0.2.1,
@@ -1504,6 +1505,9 @@ async fn main() -> Res<()> {
                 Some(_) => {
                     let v = coffre::vue(&c, &xonly(&owner), &agent_pk(&agent)).await?;
                     println!("Coffre (cœur {}) {} : {} TKAS en {} pièce(s)", if v.lignee.is_some() { "v0.9.2, à lignée" } else if v.coeur.retour.is_some() { "v0.7" } else { "v0.6" }, v.adresse, v.solde() as f64 / 1e8, v.pieces.len());
+                    if let Some(d) = coffre::charger().and_then(|e| e.destinataire) {
+                        println!("  destinataire imposé par le réseau (cœur v0.10) : {d}");
+                    }
                     if let Some(x) = v.lignee {
                         println!("  lignée : {x} ; pièces d'un tiers à la même adresse (hors budget) : {} ({} TKAS)", v.hors_lignee.len(), v.hors_lignee.iter().map(|p| p.valeur).sum::<u64>() as f64 / 1e8);
                     }
@@ -1516,8 +1520,22 @@ async fn main() -> Res<()> {
             liberer(&c).await?;
         }
         "deployer" => {
-            // `deployer [adresse_de_retour]` : sans adresse, l'adresse du propriétaire (ou PLAFOND_RETOUR).
-            match args.get(2) {
+            // `deployer [adresse_de_retour] [--destinataire <adresse>]` : sans adresse de retour,
+            // l'adresse du propriétaire (ou PLAFOND_RETOUR). Avec --destinataire, cœur v0.10 :
+            // l'agent ne pourra payer que cette adresse (ou PLAFOND_DESTINATAIRE).
+            let mut libres: Vec<String> = vec![];
+            let mut i = 2;
+            while i < args.len() {
+                if args[i] == "--destinataire" {
+                    let d = args.get(i + 1).ok_or("--destinataire attend une adresse")?;
+                    *coffre::DESTINATAIRE_COURANT.lock().unwrap_or_else(|e| e.into_inner()) = Some(d.clone());
+                    i += 2;
+                } else {
+                    libres.push(args[i].clone());
+                    i += 1;
+                }
+            }
+            match libres.first() {
                 Some(retour) => {
                     coffre::deployer_vers(&owner, &agent, Some(retour)).await?;
                 }
@@ -1554,9 +1572,14 @@ async fn main() -> Res<()> {
             println!("Lot terminé : {ok} paiements autorisés inscrits sur la chaîne, {a} autres issues (non comptées).");
         }
         "payer" => {
+            // `payer <sompi> [--vers <adresse>] [--sans-verif]` : par défaut, l'adresse du service de test.
             let amount: i64 = args.get(2).ok_or("montant en sompi manquant")?.parse()?;
             let no_check = args.iter().any(|a| a == "--sans-verif");
-            match coffre::payer(&xonly(&owner), &agent, amount.max(0) as u64, pay_to_address_script(&address(&service)), no_check, 0).await {
+            let vers = match args.iter().position(|a| a == "--vers") {
+                Some(i) => coffre::valider_destinataire(args.get(i + 1).ok_or("--vers attend une adresse")?)?,
+                None => address(&service),
+            };
+            match coffre::payer(&xonly(&owner), &agent, amount.max(0) as u64, pay_to_address_script(&vers), no_check, 0).await {
                 Ok(txid) => println!("Paiement accepté par le réseau : {}", explorer(&txid)),
                 Err(err) => {
                     println!("Paiement {err}");
@@ -1794,6 +1817,7 @@ async fn main() -> Res<()> {
                         capacite: r.capacite,
                         periode: r.recharge_daa,
                         retour: (version == coffre::VERSION).then(|| coffre::empreinte_retour(&address(&owner))),
+ destinataire: None,
                     };
                     let art = coeur.artifact()?;
                     // Les nœuds publics ne répondent pas toujours : quelques essais avant d'abandonner.
@@ -1839,6 +1863,7 @@ async fn main() -> Res<()> {
                         sas_max_frais: None,
                         attestation: None,
                         retraits: vec![], versements: vec![], ages_remis: vec![],
+ destinataire: None,
                     })?;
                     match coffre::geler(&owner, &agent).await {
                         Ok(ids) => {

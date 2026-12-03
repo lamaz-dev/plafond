@@ -61,6 +61,9 @@ pub struct Coeur {
     pub periode: i64,
     /// Empreinte blake2b (32 octets) du script de l'adresse de retour ; `None` : coffre v0.6.
     pub retour: Option<Vec<u8>>,
+    /// Cœur v0.10 : empreinte blake2b du script du SEUL bénéficiaire que l'agent peut payer.
+    /// `None` : coffre libre, compilé en v0.9.2 (ce que l'outil crée sans destinataire).
+    pub destinataire: Option<[u8; 32]>,
 }
 
 /// Paramètres publics d'un coffre, tels qu'un vendeur les reçoit (clés en hexadécimal) : tout ce
@@ -78,6 +81,10 @@ pub struct Publics {
     /// ou v0.6. Le coffre s'identifie alors par son adresse ET cette lignée.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lignee: Option<String>,
+    /// Cœur v0.10 : ADRESSE du seul bénéficiaire permis (lisible par qui reçoit la fiche ; le script
+    /// en contient l'empreinte). Absente : coffre libre.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destinataire: Option<String>,
 }
 
 impl Publics {
@@ -91,12 +98,19 @@ impl Publics {
     /// Le script du coffre annoncé, selon sa version.
     pub fn artifact(&self) -> Res<SilAbiArtifact> {
         let c = self.coeur()?;
-        if self.lignee()?.is_some() { c.artifact_v092() } else { c.artifact() }
+        if self.lignee()?.is_some() { c.artifact_lignee() } else if c.destinataire.is_some() { Err("destinataire imposé sans lignée : coffre inconnu".into()) } else { c.artifact() }
     }
 
     pub fn coeur(&self) -> Res<Coeur> {
         let retour = self.retour.as_deref().map(hex::decode).transpose()?;
-        let c = Coeur { owner: hex::decode(&self.owner)?, agent: hex::decode(&self.agent)?, capacite: self.capacite, periode: self.periode, retour };
+        let destinataire = match &self.destinataire {
+            None => None,
+            Some(a) => {
+                let adr = crate::coffre::valider_destinataire(a)?;
+                Some(crate::sequestre::spk_hash(&kaspa_txscript::pay_to_address_script(&adr)))
+            }
+        };
+        let c = Coeur { owner: hex::decode(&self.owner)?, agent: hex::decode(&self.agent)?, capacite: self.capacite, periode: self.periode, retour, destinataire };
         if c.owner.len() != 32 || c.agent.len() != 32 || c.retour.as_ref().is_some_and(|r| r.len() != 32) {
             return Err("clés ou adresse de retour du coffre invalides (32 octets attendus)".into());
         }
@@ -131,6 +145,8 @@ impl Coeur {
             periode: self.periode,
             retour: self.retour.as_ref().map(hex::encode),
             lignee: None,
+            // Le cœur ne garde que l'empreinte : l'adresse lisible est ajoutée par le fichier d'état.
+            destinataire: None,
         }
     }
 
@@ -208,6 +224,14 @@ impl Coeur {
         Ok(compile_to_sil_abi_artifact_with_options(SOURCE_V010, &args, CompileOptions::default())?)
     }
 
+    /// Le cœur à lignée de ce coffre : v0.10 s'il a un destinataire imposé, sinon v0.9.2.
+    pub fn artifact_lignee(&self) -> Res<SilAbiArtifact> {
+        match self.destinataire {
+            Some(d) => self.artifact_v010(Some(d)),
+            None => self.artifact_v092(),
+        }
+    }
+
     /// Âge exigé (unités DAA) pour dépenser `spent`, paiement et frais compris.
     pub fn attente(&self, spent: i64) -> u64 {
         ((spent as i128 * self.periode as i128 + self.capacite as i128 - 1) / self.capacite as i128) as u64
@@ -281,7 +305,7 @@ mod tests {
         std::env::var("FUZZ_CASES").ok().and_then(|v| v.parse().ok()).unwrap_or(n)
     }
     fn coeur(c: i64, r: i64) -> Coeur {
-        Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(2)), capacite: c, periode: r, retour: Some(retour_hash()) }
+        Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(2)), capacite: c, periode: r, retour: Some(retour_hash()), destinataire: None }
     }
     /// Adresse de retour des tests : la clé 11 (distincte du propriétaire, de l'agent et du vendeur).
     fn retour_spk() -> ScriptPublicKey {
@@ -516,7 +540,7 @@ mod tests {
     /// l'ancien script (mêmes octets, donc même adresse) pour les retrouver et les geler.
     #[test]
     fn retour_coffres_v06_toujours_reconnus() {
-        let c = Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(2)), capacite: crate::CAPACITY, periode: crate::JOUR_DAA, retour: None };
+        let c = Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(2)), capacite: crate::CAPACITY, periode: crate::JOUR_DAA, retour: None, destinataire: None };
         let code = crate::bytecode(&c.artifact().unwrap());
         let empreinte = hex::encode(blake2b_simd::Params::new().hash_length(32).hash(&code).as_bytes());
         assert_eq!(empreinte, "6057a023b315e2a2d609829d336b7ba76147af1115443adff4f377fde6c948f2", "bytecode v0.6 inchangé");
@@ -971,7 +995,7 @@ mod tests {
             let op = TransactionOutpoint::new(TransactionId::from_bytes([1; 32]), 0);
             let x = 1u64 << 40;
             let etat = crate::coffre::EtatCoeur { lignee: None, genese: None, sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: crate::coffre::VERSION.into(), retour: None, capacite: cap, periode: r, agent: String::new(), cree_daa: x,
-                apports: vec![crate::coffre::Apport { txid: String::new(), sompi: v, daa: x }], vues: vec![], achats: vec![] };
+                apports: vec![crate::coffre::Apport { txid: String::new(), sompi: v, daa: x }], vues: vec![], achats: vec![], destinataire: None };
             let vue = crate::coffre::Vue { lignee: None, hors_lignee: vec![], coeur: c.clone(), adresse: String::new(),
                 pieces: vec![crate::coffre::Piece { lignee: None, outpoint: op, valeur: v, creation: Some(x) }], now: x.saturating_add(age), etat: Some(etat) };
             prop_assert_eq!(vue.immediate(), c.immediate(v, x.saturating_add(age) - x));
@@ -1525,7 +1549,7 @@ mod bytecode {
     #[test]
     fn exporter_bytecode_de_reference() {
         let k = |b: u8| secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &[b; 32]).unwrap();
-        let c = super::Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(2)), capacite: crate::CAPACITY, periode: crate::JOUR_DAA, retour: None };
+        let c = super::Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(2)), capacite: crate::CAPACITY, periode: crate::JOUR_DAA, retour: None, destinataire: None };
         let b = crate::bytecode(&c.artifact().unwrap());
         assert_eq!(b.len(), 211);
         if let Ok(f) = std::env::var("PLAFOND_EXPORT_BYTECODE") {

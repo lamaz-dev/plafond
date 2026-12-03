@@ -74,7 +74,7 @@ pub struct Sas {
 impl Sas {
     /// Le sas d'un coffre v0.9 : lié à l'empreinte de son script, à sa lignée et à son adresse de retour.
     pub fn pour(coeur: &Coeur, lignee: Hash, max_frais: i64) -> Res<Sas> {
-        let art = coeur.artifact_v092()?;
+        let art = coeur.artifact_lignee()?;
         let retour = coeur.retour.clone().ok_or("le sas exige un coffre avec adresse de retour")?;
         let s = Sas {
             coffre: crate::sequestre::spk_hash(&vault_spk(&art)).to_vec(),
@@ -440,7 +440,7 @@ mod tests {
     }
     /// Propriétaire : clé 1 ; agent : clé 2 ; adresse de retour : clé 11 ; attaquant : clé 10.
     fn coeur_avec(agent: u8, capacite: i64) -> Coeur {
-        Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(agent)), capacite, periode: R as i64, retour: Some(empreinte(&p2pk(11))) }
+        Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(agent)), capacite, periode: R as i64, retour: Some(empreinte(&p2pk(11))), destinataire: None }
     }
     fn compiler_coeur(source: &str, c: &Coeur) -> SilAbiArtifact {
         let args: Vec<ArtifactValue> =
@@ -1261,7 +1261,7 @@ mod tests {
 
         // Pour la lecture opcode par opcode (spec/coeur-bytecode.md) : bytecode de référence en hexadécimal.
         if let Ok(f) = std::env::var("PLAFOND_EXPORT_BYTECODE_V092") {
-            let r = Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(2)), capacite: crate::CAPACITY, periode: crate::JOUR_DAA, retour: Some(empreinte(&p2pk(1))) };
+            let r = Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(2)), capacite: crate::CAPACITY, periode: crate::JOUR_DAA, retour: Some(empreinte(&p2pk(1))), destinataire: None };
             std::fs::write(f, hex::encode(crate::bytecode(&r.artifact_v092().unwrap()))).unwrap();
         }
         eprintln!(
@@ -1288,7 +1288,7 @@ mod tests {
         assert_eq!(b2(crate::coeur::SOURCE_V08.as_bytes()), "02c204bd016063b73da9d3b720cd168b35a95c9486913151422c7afa0e7434c5", "source v0.8 archivé à l'identique");
         assert_eq!(b2(crate::sas::SOURCE.as_bytes()), "0ce27f68a43a5c1928f204dadf8c6fc93aa7ff225ce0f2fd0ab20ff4e8c83520", "source du sas v0.1 archivé à l'identique");
         assert_eq!(b2(crate::coeur::SOURCE.as_bytes()), "817f910f77087108678e9541892bc208c5790927356a733a028ee94e50b7f894", "source v0.7 archivé à l'identique");
-        let r = Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(2)), capacite: crate::CAPACITY, periode: crate::JOUR_DAA, retour: Some(empreinte(&p2pk(1))) };
+        let r = Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(2)), capacite: crate::CAPACITY, periode: crate::JOUR_DAA, retour: Some(empreinte(&p2pk(1))), destinataire: None };
         assert_eq!(b2(&crate::bytecode(&r.artifact_v09().unwrap())), "38a3fea6d065c665ca4202f345ba4ebcd0423ef5d7b679dfec32ce17fee201f3", "bytecode v0.9 inchangé");
         assert_eq!(b2(&crate::bytecode(&r.artifact_v08().unwrap())), "849d197be4edcd6843463214fa900e15b2649637af33aca32439b95bbb4f3181", "bytecode v0.8 inchangé");
         assert_eq!(b2(&crate::bytecode(&r.artifact().unwrap())), "b85e0c9df3a116287344ce7f0a11bc275758f14de64b62642fda39238b8122be", "bytecode v0.7 inchangé");

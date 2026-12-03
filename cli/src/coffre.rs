@@ -12,6 +12,16 @@ pub const VERSION: &str = "coeur-v0.7";
 /// Coffres à lignée (cœur v0.9.2, src/coffre092.rs) : ceux que l'outil crée maintenant. Le coffre
 /// s'identifie par son adresse ET sa lignée ; son budget, ce sont les pièces de cette lignée.
 pub const VERSION_V092: &str = "coeur-v0.9.2";
+/// Fiche d'un coffre à destinataire imposé (cœur v0.10). Le fichier d'état garde `VERSION_V092`
+/// (même famille « à lignée ») et le champ `destinataire` ; seule la fiche publique change de nom.
+pub const VERSION_V010: &str = "coeur-v0.10";
+/// Destinataire imposé du prochain coffre créé (`deployer --destinataire <adresse>`, ou la variable
+/// PLAFOND_DESTINATAIRE). `None` : coffre libre.
+pub static DESTINATAIRE_COURANT: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+pub fn destinataire_demande() -> Option<String> {
+    DESTINATAIRE_COURANT.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        .or_else(|| std::env::var("PLAFOND_DESTINATAIRE").ok().filter(|a| !a.trim().is_empty()))
+}
 /// Coffres créés avant l'adresse de retour : retrouvés et gelables, plus créés.
 pub const VERSION_V06: &str = "coeur-v0.6";
 /// Marge (unités DAA, ≈ 2 s) entre l'âge lu et l'âge exigé : le bloc qui accepte le paiement est
@@ -46,6 +56,10 @@ pub struct EtatCoeur {
     /// Achats reconnus (les 50 derniers), plus récents en dernier.
     #[serde(default)]
     pub achats: Vec<AchatVu>,
+    /// Cœur v0.10 : adresse du SEUL bénéficiaire que l'agent peut payer, fixée à la création.
+    /// Absente : coffre libre (cœur v0.9.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destinataire: Option<String>,
     /// Coffre à lignée (v0.9.2) : identifiant de covenant de la lignée, en hexadécimal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lignee: Option<String>,
@@ -297,7 +311,30 @@ pub fn coeur_de(owner_pk: &[u8], agent_pk: &[u8]) -> Coeur {
             &adresse_retour(e.as_ref(), owner_pk).unwrap_or_else(|_| Address::new(Prefix::Testnet, Version::PubKey, owner_pk)),
         )),
     };
-    Coeur { owner: owner_pk.to_vec(), agent: agent_pk.to_vec(), capacite, periode, retour }
+    let destinataire = e.as_ref().and_then(|e| destinataire_de(e).ok().flatten());
+    Coeur { owner: owner_pk.to_vec(), agent: agent_pk.to_vec(), capacite, periode, retour, destinataire }
+}
+
+/// Destinataire imposé d'un coffre (cœur v0.10), lu dans son fichier d'état : empreinte du script
+/// de l'adresse enregistrée. Erreur si l'adresse est mal formée (jamais de repli silencieux sur
+/// « libre » : le coffre aurait une autre adresse).
+pub fn destinataire_de(e: &EtatCoeur) -> Res<Option<[u8; 32]>> {
+    match e.destinataire.as_deref() {
+        None => Ok(None),
+        Some(a) => {
+            let adr = valider_destinataire(a)?;
+            Ok(Some(crate::sequestre::spk_hash(&pay_to_address_script(&adr))))
+        }
+    }
+}
+
+/// Adresse de destinataire imposé : une adresse du réseau de test, comme l'adresse de retour.
+pub fn valider_destinataire(a: &str) -> Res<Address> {
+    let adr = Address::try_from(a.trim()).map_err(|_| format!("adresse de destinataire invalide : {a}"))?;
+    if adr.prefix != Prefix::Testnet {
+        return Err("destinataire imposé : une adresse du réseau de test (kaspatest:…) est attendue".into());
+    }
+    Ok(adr)
 }
 
 /// Lignée d'un coffre v0.9.2 (aucune pour un coffre v0.7 ou v0.6).
@@ -309,7 +346,7 @@ pub fn lignee_de(e: Option<&EtatCoeur>) -> Option<Hash> {
 
 /// Le script du coffre selon sa version : v0.9.2 s'il a une lignée, sinon v0.7 (ou v0.6).
 pub fn art_de(coeur: &Coeur, e: Option<&EtatCoeur>) -> Res<SilAbiArtifact> {
-    if lignee_de(e).is_some() { coeur.artifact_v092() } else { coeur.artifact() }
+    if lignee_de(e).is_some() { coeur.artifact_lignee() } else { coeur.artifact() }
 }
 
 /// Le script du coffre en cours (fichier d'état local).
@@ -445,6 +482,7 @@ pub async fn deployer_vers(owner: &Keypair, agent: &Keypair, retour: Option<&str
         capacite: r.capacite,
         periode: r.recharge_daa,
         retour: Some(empreinte_retour(&retour_adr)),
+ destinataire: None,
     };
     let art = coeur.artifact()?;
     let c = connect().await?;
@@ -467,6 +505,7 @@ pub async fn deployer_vers(owner: &Keypair, agent: &Keypair, retour: Option<&str
         apports: decouper(r.depot, r.pieces).into_iter().map(|sompi| Apport { txid: txid.clone(), sompi, daa }).collect(),
         vues: vec![],
         achats: vec![],
+ destinataire: None,
     };
     enregistrer(&e)?;
     println!("Coffre créé (cœur v0.7) : {} TKAS en {} pièce(s) à l'adresse {}", r.depot as f64 / 1e8, r.pieces, adresse(&art)?);
@@ -697,6 +736,13 @@ pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptP
     let lignee = lignee_de(etat.as_ref());
     let art = art_de(&coeur, etat.as_ref())?;
     let spent = montant + FEE;
+    // Cœur v0.10 : le réseau refuserait tout autre bénéficiaire ; on le dit avant d'essayer.
+    if let Some(d) = coeur.destinataire {
+        if crate::sequestre::spk_hash(&dest) != d && !forcer {
+            let adr = etat.as_ref().and_then(|e| e.destinataire.clone()).unwrap_or_default();
+            return Err(format!("refusé localement : ce coffre ne peut payer que son destinataire imposé ({adr})").into());
+        }
+    }
     if spent as i64 > coeur.capacite && !forcer {
         return Err(format!("refusé localement : {} TKAS (frais compris) dépasse le plafond par achat de {} TKAS", spent as f64 / 1e8, coeur.capacite as f64 / 1e8).into());
     }
@@ -1073,7 +1119,7 @@ impl Vue {
     }
     /// Paramètres publics du coffre, lignée comprise : ce qu'un vendeur reçoit pour le reconnaître.
     pub fn publics(&self) -> coeur::Publics {
-        coeur::Publics { lignee: self.lignee.map(|x| x.to_string()), ..self.coeur.publics() }
+        coeur::Publics { lignee: self.lignee.map(|x| x.to_string()), destinataire: self.etat.as_ref().and_then(|e| e.destinataire.clone()), ..self.coeur.publics() }
     }
     /// Le script du coffre, selon sa version.
     pub fn art(&self) -> Res<SilAbiArtifact> {
@@ -1102,7 +1148,7 @@ mod tests {
 
     pub(super) fn coeur(c: i64, r: i64) -> Coeur {
         let k = |b: u8| Keypair::from_seckey_slice(secp256k1::SECP256K1, &[b; 32]).unwrap();
-        Coeur { owner: xonly(&k(1)), agent: xonly(&k(2)), capacite: c, periode: r, retour: Some(empreinte_retour(&address(&k(11)))) }
+        Coeur { owner: xonly(&k(1)), agent: xonly(&k(2)), capacite: c, periode: r, retour: Some(empreinte_retour(&address(&k(11)))), destinataire: None }
     }
 
     #[test]
@@ -1160,7 +1206,7 @@ mod tests {
         let op = |t: u8, i: u32| TransactionOutpoint::new(TransactionId::from_bytes([t; 32]), i);
         let depot = TransactionId::from_bytes([1; 32]).to_string();
         let mut e = EtatCoeur { lignee: None, genese: None, sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION.into(), retour: None, capacite: 1, periode: 1, agent: String::new(), cree_daa: 0,
-            apports: vec![Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }, Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }], vues: vec![], achats: vec![] };
+            apports: vec![Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }, Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }], vues: vec![], achats: vec![], destinataire: None };
         let p = |t: u8, i: u32, v: u64| Piece { lignee: None, outpoint: op(t, i), valeur: v, creation: Some(1) };
         assert!(suivre(&mut e, &[p(1, 0, 1_000), p(1, 1, 1_000)], 10));
         assert!(e.achats.is_empty(), "première lecture : aucun achat");
@@ -1185,7 +1231,7 @@ mod tests {
         let depot = TransactionId::from_bytes([1; 32]);
         let (note, inscrit) = (1_000u64, 997u64); // noté par l'outil ; réellement inscrit
         let mut e = EtatCoeur { lignee: None, genese: None, sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION.into(), retour: None, capacite: c.capacite, periode: c.periode, agent: String::new(), cree_daa: note,
-            apports: vec![Apport { txid: depot.to_string(), sompi: 1_000_000_000, daa: note }], vues: vec![], achats: vec![] };
+            apports: vec![Apport { txid: depot.to_string(), sompi: 1_000_000_000, daa: note }], vues: vec![], achats: vec![], destinataire: None };
         let pieces = vec![Piece { lignee: None, outpoint: TransactionOutpoint::new(depot, 0), valeur: 1_000_000_000, creation: Some(inscrit) }];
         // L'agent paie 0,5 TKAS dès que le réseau le permet : à inscription + attente.
         let spent = 50_000_000u64;
@@ -1251,7 +1297,7 @@ mod tests {
         let op = |t: u8, i: u32| TransactionOutpoint::new(TransactionId::from_bytes([t; 32]), i);
         let depot = TransactionId::from_bytes([1; 32]).to_string();
         let neuf = || EtatCoeur { lignee: None, genese: None, sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION.into(), retour: None, capacite: 1, periode: 1, agent: String::new(), cree_daa: 0,
-            apports: vec![Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }, Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }], vues: vec![], achats: vec![] };
+            apports: vec![Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }, Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }], vues: vec![], achats: vec![], destinataire: None };
         let p = |t: u8, i: u32, v: u64| Piece { lignee: None, outpoint: op(t, i), valeur: v, creation: Some(1) };
         let total = |e: &EtatCoeur| e.achats.iter().map(|a| a.sompi).sum::<u64>();
         let perte_nette = |e: &EtatCoeur, ps: &[Piece]| e.apports.iter().map(|a| a.sompi).sum::<u64>().saturating_sub(ps.iter().map(|p| p.valeur).sum());
@@ -1429,7 +1475,7 @@ mod tests {
         let op = |t: u8, i: u32| TransactionOutpoint::new(TransactionId::from_bytes([t; 32]), i);
         let depot = TransactionId::from_bytes([1; 32]).to_string();
         let mut e = EtatCoeur { lignee: None, genese: None, sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION.into(), retour: None, capacite: 1, periode: 1, agent: String::new(), cree_daa: 0,
-            apports: vec![Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }, Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }], vues: vec![], achats: vec![] };
+            apports: vec![Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }, Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }], vues: vec![], achats: vec![], destinataire: None };
         assert_eq!(pieces_du_mandat(&e), 2);
         let p = |t: u8, i: u32, v: u64| Piece { lignee: None, outpoint: op(t, i), valeur: v, creation: Some(1) };
         suivre(&mut e, &[p(1, 0, 1_000), p(1, 1, 1_000)], 10);
@@ -1455,7 +1501,7 @@ mod tests {
         let op = |t: u8, i: u32| TransactionOutpoint::new(TransactionId::from_bytes([t; 32]), i);
         let depot = TransactionId::from_bytes([1; 32]).to_string();
         let mut e = EtatCoeur { lignee: None, genese: None, sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION.into(), retour: None, capacite: 1, periode: 1, agent: String::new(), cree_daa: 0,
-            apports: vec![Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }, Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }], vues: vec![], achats: vec![] };
+            apports: vec![Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }, Apport { txid: depot.clone(), sompi: 1_000, daa: 0 }], vues: vec![], achats: vec![], destinataire: None };
         let p = |t: u8, i: u32, v: u64| Piece { lignee: None, outpoint: op(t, i), valeur: v, creation: Some(1) };
         suivre(&mut e, &[p(1, 0, 1_000), p(1, 1, 1_000)], 10);
         // Reprise de 300 sur 1:1 (frais 5) : continuation 2:0 de 695.
@@ -1476,7 +1522,7 @@ mod tests {
     fn r62_courbe_promise_tenue_apres_regonflement() {
         let c = coeur(50_000_000, 36_000);
         let op = |t: u8| TransactionOutpoint::new(TransactionId::from_bytes([t; 32]), 0);
-        let etat = |apports: Vec<Apport>| EtatCoeur { lignee: None, genese: None, sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION.into(), retour: None, capacite: c.capacite, periode: c.periode, agent: String::new(), cree_daa: 0, apports, vues: vec![], achats: vec![] };
+        let etat = |apports: Vec<Apport>| EtatCoeur { lignee: None, genese: None, sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION.into(), retour: None, capacite: c.capacite, periode: c.periode, agent: String::new(), cree_daa: 0, apports, vues: vec![], achats: vec![], destinataire: None };
         let v0 = 200_000_000u64;
         let mut apports = vec![Apport { txid: String::new(), sompi: v0, daa: 0 }];
         // L'agent dépense au maximum jusqu'à t_r, puis la pièce est regonflée de m.
@@ -1521,7 +1567,7 @@ mod tests {
         assert_eq!(parts.iter().sum::<u64>(), r.depot);
         let pieces: Vec<Piece> = parts.iter().map(|v| Piece { lignee: None, outpoint: op, valeur: *v, creation: Some(0) }).collect();
         let etat = EtatCoeur { lignee: None, genese: None, sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION.into(), retour: None, capacite: c.capacite, periode: c.periode, agent: String::new(), cree_daa: 0,
-            apports: parts.iter().map(|v| Apport { txid: String::new(), sompi: *v, daa: 0 }).collect(), vues: vec![], achats: vec![] };
+            apports: parts.iter().map(|v| Apport { txid: String::new(), sompi: *v, daa: 0 }).collect(), vues: vec![], achats: vec![], destinataire: None };
         let v = Vue { lignee: None, hors_lignee: vec![], coeur: c, adresse: String::new(), pieces, now: r.recharge_daa as u64, etat: Some(etat) };
         // Au bout d'une période de recharge, k achats au plafond sont possibles d'affilée.
         assert_eq!(v.immediate(), r.pieces as u64 * r.capacite as u64);
@@ -1534,7 +1580,7 @@ mod tests {
         let c = coeur(50_000_000, 288_000);
         let op = TransactionOutpoint::new(TransactionId::from_bytes([1; 32]), 0);
         let etat = EtatCoeur { lignee: None, genese: None, sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION.into(), retour: None, capacite: c.capacite, periode: c.periode, agent: String::new(), cree_daa: 0,
-            apports: vec![Apport { txid: String::new(), sompi: 2_000_000_000, daa: 0 }], vues: vec![], achats: vec![] };
+            apports: vec![Apport { txid: String::new(), sompi: 2_000_000_000, daa: 0 }], vues: vec![], achats: vec![], destinataire: None };
         let v = Vue { lignee: None, hors_lignee: vec![], coeur: c, adresse: String::new(), pieces: vec![Piece { lignee: None, outpoint: op, valeur: 2_000_000_000, creation: Some(0) }], now: 0, etat: Some(etat) };
         assert_eq!(v.immediate(), 0, "un mandat neuf démarre à zéro");
         assert_eq!(v.courbe(0), 0);
@@ -1637,6 +1683,7 @@ mod chaos_reseau {
             lignee: None, genese: None, sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![],
             version: VERSION.into(), retour: None, capacite: 1, periode: 1, agent: String::new(), cree_daa: 0,
             apports: valeurs.iter().map(|v| Apport { txid: txid(0).to_string(), sompi: *v, daa: 0 }).collect(), vues: vec![], achats: vec![],
+ destinataire: None,
         }
     }
 
