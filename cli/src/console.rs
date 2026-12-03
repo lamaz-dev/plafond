@@ -396,7 +396,10 @@ async fn depot_json(c: &kaspa_wrpc_client::KaspaRpcClient, owner: &Keypair, agen
     if crate::coffre::lignee_de(Some(etat)).is_none() {
         return Value::Null;
     }
-    let coeur = crate::coffre::coeur_de(&xonly(owner), &crate::agent_pk(agent));
+    let coeur = match crate::coffre::coeur_de(&xonly(owner), &crate::agent_pk(agent)) {
+        Ok(c) => c,
+        Err(e) => return json!({ "publie": false, "raison": e.to_string() }),
+    };
     if etat.attestation.is_none() {
         // Sans attendre : si la création n'est pas encore inscrite, on le dit et on réessaiera.
         let inscrite = match coeur.artifact_lignee() {

@@ -114,7 +114,7 @@ pub fn refus_du_contrat(genre: Genre, e: &str) -> bool {
 /// Renvoie (refusées par le contrat, autres issues).
 pub async fn lancer(owner: &Keypair, agent: &Keypair, total: u64, pause_ms: u64, dossier: &str, premier: u64) -> Res<(u64, u64)> {
     let etat = coffre::charger().ok_or("aucun coffre : créer d'abord le coffre de la campagne")?;
-    let coeur = coffre::coeur_de(&xonly(owner), &xonly(agent));
+    let coeur = coffre::coeur_de(&xonly(owner), &xonly(agent))?;
     let lignee = coffre::lignee_de(Some(&etat)).ok_or("la campagne exige un coffre à lignée (v0.9.2 ou v0.10)")?;
     let art = coffre::art_de(&coeur, Some(&etat))?;
     let adresse_coffre = extract_script_pub_key_address(&vault_spk(&art), Prefix::Testnet).map_err(|_| "adresse")?.to_string();

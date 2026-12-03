@@ -187,7 +187,7 @@ pub struct Fiche {
 /// La fiche de dépôt du coffre en cours. Erreur tant que la création n'est pas confirmée (L5).
 pub fn fiche(owner_pk: &[u8], agent_pk: &[u8]) -> Res<Fiche> {
     let e = coffre::charger().ok_or("aucun coffre")?;
-    let coeur = coffre::coeur_de(owner_pk, agent_pk);
+    let coeur = coffre::coeur_de(owner_pk, agent_pk)?;
     let sas = sas_de(&coeur, &e)?;
     let attestation = e.attestation.clone().ok_or("adresse de dépôt pas encore publiée : la création du coffre doit d'abord être confirmée par le réseau")?;
     let f = Fiche {
@@ -284,8 +284,8 @@ pub async fn creer(owner: &Keypair, agent: &Keypair, retour: Option<&str>) -> Re
     };
     // Destinataire imposé (cœur v0.10) : l'agent ne pourra payer que cette adresse, à vie.
     let dest_adr = coffre::destinataire_demande().map(|a| coffre::valider_destinataire(&a)).transpose()?;
-    if dest_adr.as_ref().is_some_and(|d| *d == retour_adr) {
-        return Err("le destinataire imposé ne peut pas être l'adresse de retour".into());
+    if let Some(d) = &dest_adr {
+        coffre::controler_destinataire(d, &retour_adr, &agent_pk(agent))?;
     }
     let destinataire = dest_adr.as_ref().map(|d| crate::sequestre::spk_hash(&pay_to_address_script(d)));
     let coeur = Coeur { owner: xonly(owner), agent: agent_pk(agent), capacite: r.capacite, periode: r.recharge_daa, retour: Some(coffre::empreinte_retour(&retour_adr)), destinataire };
@@ -366,7 +366,7 @@ pub async fn publier_depot(c: &KaspaRpcClient, owner: &Keypair, coeur: &Coeur, e
 pub async fn ajouter(owner: &Keypair, agent: &Keypair, montant: u64) -> Res<String> {
     let mut e = coffre::charger().ok_or("aucun coffre")?;
     let x = coffre::lignee_de(Some(&e)).ok_or("coffre sans lignée")?;
-    let coeur = coffre::coeur_de(&xonly(owner), &agent_pk(agent));
+    let coeur = coffre::coeur_de(&xonly(owner), &agent_pk(agent))?;
     let art = coeur.artifact_lignee()?;
     let c = connect().await?;
     let daa = virtual_daa(&c).await?;
@@ -457,7 +457,7 @@ fn preparer_reprise(coeur: &Coeur, x: Hash, ps: &[Piece], retour: &ScriptPublicK
 pub async fn reprendre(owner: &Keypair, agent: &Keypair, montant: u64, attente_max: u64) -> Res<String> {
     let mut e = coffre::charger().ok_or("aucun coffre")?;
     let x = coffre::lignee_de(Some(&e)).ok_or("reprise partielle : seulement pour un coffre à lignée (v0.9.2) ; un coffre v0.7 se gèle en entier")?;
-    let coeur = coffre::coeur_de(&xonly(owner), &agent_pk(agent));
+    let coeur = coffre::coeur_de(&xonly(owner), &agent_pk(agent))?;
     let art = coeur.artifact_lignee()?;
     let retour = pay_to_address_script(&coffre::adresse_retour(Some(&e), &xonly(owner))?);
     if montant == 0 {
@@ -515,7 +515,7 @@ pub fn reprise_possible(coeur: &Coeur, ps: &[Piece], now: u64) -> Option<Reprise
 /// minimum (S6) est laissé : il attend le propriétaire. Renvoie les transactions diffusées.
 pub async fn verser_depots(owner_pk: &[u8], agent_pk: &[u8]) -> Res<Vec<String>> {
     let mut e = coffre::charger().ok_or("aucun coffre")?;
-    let coeur = coffre::coeur_de(owner_pk, agent_pk);
+    let coeur = coffre::coeur_de(owner_pk, agent_pk)?;
     let sas = sas_de(&coeur, &e)?;
     let (x, art) = (sas.id(), coeur.artifact_lignee()?);
     let c = connect_silencieux().await?;
@@ -586,7 +586,7 @@ fn tx_fermeture(coeur: &Coeur, sas: &Sas, ps: &[Piece], ds: &[(TransactionOutpoi
 /// attente est remplacé ; s'il passe quand même, son reste est rapatrié à la passe suivante.
 pub async fn fermer(owner: &Keypair, agent: &Keypair) -> Res<String> {
     let e = coffre::charger().ok_or("aucun coffre")?;
-    let coeur = coffre::coeur_de(&xonly(owner), &agent_pk(agent));
+    let coeur = coffre::coeur_de(&xonly(owner), &agent_pk(agent))?;
     let sas = sas_de(&coeur, &e)?;
     let (x, art) = (sas.id(), coeur.artifact_lignee()?);
     let retour_adr = coffre::adresse_retour(Some(&e), &xonly(owner))?;
@@ -955,6 +955,51 @@ mod tests {
         assert!(verifier_fiche(&Fiche { coffre: Publics { destinataire: Some(mainnet.to_string()), ..f.coffre.clone() }, ..f }).is_err());
     }
 
+    /// Red team v0.10, T5. L'adresse du destinataire est affichée telle quelle à qui lit la fiche
+    /// ou l'attestation, et la signature du propriétaire ne la couvre pas (elle couvre l'adresse du
+    /// coffre, qui n'en dépend que par l'empreinte). Seule sa forme exacte est donc acceptée : pas
+    /// d'espace ni de saut de ligne autour, que l'affichage reproduirait.
+    #[test]
+    fn fiche_destinataire_sous_sa_forme_exacte() {
+        let dest = address(&k(9));
+        let c = Coeur { destinataire: Some(crate::sequestre::spk_hash(&pay_to_address_script(&dest))), ..coeur(2) };
+        let f = fiche_d_essai_v010(&c, genese(4), &k(1), &dest);
+        assert!(verifier_fiche(&f).is_ok());
+        for autour in [format!(" {dest}"), format!("{dest} "), format!("\n{dest}"), format!("{dest}\n  CONFORME"), format!("\u{a0}{dest}"), dest.to_string().to_uppercase()] {
+            let g = Fiche { coffre: Publics { destinataire: Some(autour.clone()), ..f.coffre.clone() }, ..f.clone() };
+            assert!(verifier_fiche(&g).is_err(), "destinataire « {autour:?} » accepté dans une fiche");
+        }
+    }
+
+    /// Red team v0.10 (information). Une fiche dont le destinataire imposé EST l'adresse de retour
+    /// est cohérente pour le réseau : l'outil refuse d'en créer (`creer`), mais ne peut pas
+    /// empêcher un tiers d'en présenter une. Elle est vérifiée comme les autres : l'attestation dit
+    /// vrai (l'agent ne peut payer que cette adresse), et la borne est la même. Figé ici.
+    #[test]
+    fn fiche_destinataire_egal_a_l_adresse_de_retour() {
+        let retour = address(&k(11));
+        let c = Coeur { destinataire: Some(crate::sequestre::spk_hash(&pay_to_address_script(&retour))), ..coeur(2) };
+        assert_eq!(c.retour.as_deref(), c.destinataire.as_ref().map(|d| d.as_slice()));
+        assert!(verifier_fiche(&fiche_d_essai_v010(&c, genese(4), &k(1), &retour)).is_ok());
+    }
+
+    /// Red team v0.10, T2. Le sas contient l'empreinte du script du coffre : un sas calculé pour le
+    /// coffre libre des mêmes clés n'est pas celui du coffre à destinataire imposé (et inversement).
+    /// L'outil le voit avant de construire un versement que le réseau refuserait.
+    #[test]
+    fn sas_lie_au_coffre_avec_son_destinataire() {
+        let dest = address(&k(9));
+        let (libre, impose) = (coeur(2), Coeur { destinataire: Some(crate::sequestre::spk_hash(&pay_to_address_script(&dest))), ..coeur(2) });
+        let x = kaspa_consensus_core::Hash::from_bytes([5; 32]);
+        let (sl, si) = (Sas::pour(&libre, x, lignee::FRAIS_MAX_DEFAUT).unwrap(), Sas::pour(&impose, x, lignee::FRAIS_MAX_DEFAUT).unwrap());
+        assert_ne!(sl, si);
+        assert!(sl.verifier(&libre).is_ok() && si.verifier(&impose).is_ok());
+        assert!(sl.verifier(&impose).is_err() && si.verifier(&libre).is_err(), "sas d'un autre coffre accepté");
+        let op = |i: u32| TransactionOutpoint::new(TransactionId::from_bytes([7; 32]), i);
+        assert!(lignee::build_recharger(&impose, &si, (op(0), 300_000_000), (op(1), 1_000_000_000), lignee::FRAIS_RECHARGE).is_ok());
+        assert!(lignee::build_recharger(&impose, &sl, (op(0), 300_000_000), (op(1), 1_000_000_000), lignee::FRAIS_RECHARGE).is_err(), "versement construit avec le sas d'un autre coffre");
+    }
+
     fn k(b: u8) -> Keypair {
         Keypair::from_seckey_slice(secp256k1::SECP256K1, &[b; 32]).unwrap()
     }
@@ -1035,6 +1080,26 @@ mod tests {
         assert!(sas_de(&c, &EtatCoeur { genese: None, ..e.clone() }).is_err());
         assert!(sas_de(&c, &EtatCoeur { version: coffre::VERSION.into(), ..e.clone() }).is_err(), "coffre v0.7 : pas de sas");
         assert_eq!(coffre::lignee_de(Some(&EtatCoeur { version: coffre::VERSION.into(), ..e })), None);
+    }
+
+    /// Red team v0.10, T11. Le destinataire imposé fait partie du script, donc de la lignée (elle
+    /// engage le script des pièces créées). Un fichier d'état dont on RETIRE le destinataire (pour
+    /// faire croire à un coffre libre), dont on le CHANGE, ou auquel on en AJOUTE un, ne donne plus
+    /// la lignée de la création : l'outil le voit et ne publie ni fiche ni adresse de dépôt.
+    #[test]
+    fn etat_au_destinataire_retire_change_ou_ajoute_refuse() {
+        let dest = address(&k(9));
+        let h = |a: &Address| Some(crate::sequestre::spk_hash(&pay_to_address_script(a)));
+        let (libre, impose) = (coeur(2), Coeur { destinataire: h(&dest), ..coeur(2) });
+        let g = genese(1);
+        let etat = |c: &Coeur, d: Option<&Address>| EtatCoeur { lignee: Some(lignee_recalculee(c, &g).unwrap().to_string()), genese: Some(g.clone()), sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION_V092.into(), retour: Some(address(&k(11)).to_string()), capacite: c.capacite, periode: c.periode, agent: hex::encode(&c.agent), cree_daa: 0, apports: vec![], vues: vec![], achats: vec![], destinataire: d.map(|a| a.to_string()) };
+        let lu = |e: &EtatCoeur| coffre::coeur_selon(Some(e), &xonly(&k(1)), &xonly(&k(2))).and_then(|c| sas_de(&c, e));
+        let (e_libre, e_impose) = (etat(&libre, None), etat(&impose, Some(&dest)));
+        assert_ne!(e_libre.lignee, e_impose.lignee, "le destinataire change la lignée");
+        assert!(lu(&e_libre).is_ok() && lu(&e_impose).is_ok(), "témoins");
+        assert!(lu(&EtatCoeur { destinataire: None, ..e_impose.clone() }).is_err(), "destinataire retiré du fichier d'état");
+        assert!(lu(&EtatCoeur { destinataire: Some(address(&k(8)).to_string()), ..e_impose.clone() }).is_err(), "destinataire changé dans le fichier d'état");
+        assert!(lu(&EtatCoeur { destinataire: Some(dest.to_string()), ..e_libre.clone() }).is_err(), "destinataire ajouté à un coffre libre");
     }
 
     /// B (mission du 28 nov.) : TROIS lignées à la même adresse (X légitime, Y et Z d'un tiers) et

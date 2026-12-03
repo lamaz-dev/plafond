@@ -298,8 +298,12 @@ pub fn enregistrer(e: &EtatCoeur) -> Res<()> {
 }
 
 /// Le contrat du coffre : réglages du fichier s'il existe (ils font foi), sinon règles courantes.
-pub fn coeur_de(owner_pk: &[u8], agent_pk: &[u8]) -> Coeur {
-    let e = charger();
+pub fn coeur_de(owner_pk: &[u8], agent_pk: &[u8]) -> Res<Coeur> {
+    coeur_selon(charger().as_ref(), owner_pk, agent_pk)
+}
+
+/// Le contrat d'un coffre d'après son fichier d'état (`None` : pas de coffre, règles courantes).
+pub fn coeur_selon(e: Option<&EtatCoeur>, owner_pk: &[u8], agent_pk: &[u8]) -> Res<Coeur> {
     let (capacite, periode) = match &e {
         Some(e) => (e.capacite, e.periode),
         None => (regles().capacite, regles().recharge_daa),
@@ -308,24 +312,115 @@ pub fn coeur_de(owner_pk: &[u8], agent_pk: &[u8]) -> Coeur {
         Some(e) if e.version == VERSION_V06 => None,
         // Adresse enregistrée invalide (fichier modifié à la main) : repli sur le propriétaire.
         _ => Some(empreinte_retour(
-            &adresse_retour(e.as_ref(), owner_pk).unwrap_or_else(|_| Address::new(Prefix::Testnet, Version::PubKey, owner_pk)),
+            &adresse_retour(e, owner_pk).unwrap_or_else(|_| Address::new(Prefix::Testnet, Version::PubKey, owner_pk)),
         )),
     };
-    let destinataire = e.as_ref().and_then(|e| destinataire_de(e).ok().flatten());
-    Coeur { owner: owner_pk.to_vec(), agent: agent_pk.to_vec(), capacite, periode, retour, destinataire }
+    // Destinataire illisible ou incohérent : erreur. Un repli sur « libre » donnerait un autre
+    // script (une autre adresse), sans contrôle local du bénéficiaire.
+    let destinataire = match e {
+        Some(e) => destinataire_de(e)?,
+        None => None,
+    };
+    Ok(Coeur { owner: owner_pk.to_vec(), agent: agent_pk.to_vec(), capacite, periode, retour, destinataire })
+}
+
+/// Version du cœur d'un NOUVEAU coffre, selon PLAFOND_COEUR (`v0.7` : ancien cœur, essais de
+/// comparaison) et le destinataire imposé demandé.
+pub fn version_a_creer(plafond_coeur: Option<&str>, destinataire: Option<&str>) -> Res<&'static str> {
+    Ok(match (plafond_coeur == Some("v0.7"), destinataire.is_some()) {
+        // Le cœur v0.7 ne sait pas imposer un destinataire : créer quand même donnerait un coffre
+        // LIBRE à qui en a demandé un bridé.
+        (true, true) => return Err("destinataire imposé demandé (--destinataire ou PLAFOND_DESTINATAIRE) avec PLAFOND_COEUR=v0.7 : le cœur v0.7 ne l'impose pas ; retirez l'un des deux".into()),
+        (true, false) => VERSION,
+        (false, true) => VERSION_V010,
+        (false, false) => VERSION_V092,
+    })
+}
+
+/// Arguments de `deployer [adresse_de_retour] [--destinataire <adresse>]` : (retour, destinataire).
+pub fn args_deployer(args: &[String]) -> Res<(Option<String>, Option<String>)> {
+    let (mut libres, mut destinataire): (Vec<String>, Option<String>) = (vec![], None);
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--destinataire" {
+            let d = args.get(i + 1).filter(|d| !d.starts_with("--")).ok_or("--destinataire attend une adresse")?;
+            if destinataire.replace(d.clone()).is_some() {
+                return Err("--destinataire donné deux fois : un coffre n'a qu'un destinataire imposé".into());
+            }
+            i += 2;
+        } else if args[i].starts_with("--") {
+            return Err(format!("option inconnue pour `deployer` : {}", args[i]).into());
+        } else {
+            libres.push(args[i].clone());
+            i += 1;
+        }
+    }
+    // Rien n'est ignoré : une seconde adresse sans drapeau est sans doute un destinataire oublié.
+    if libres.len() > 1 {
+        return Err(format!("argument en trop pour `deployer` : {} (pour imposer un destinataire : --destinataire <adresse>)", libres[1]).into());
+    }
+    Ok((libres.pop(), destinataire))
 }
 
 /// Destinataire imposé d'un coffre (cœur v0.10), lu dans son fichier d'état : empreinte du script
-/// de l'adresse enregistrée. Erreur si l'adresse est mal formée (jamais de repli silencieux sur
-/// « libre » : le coffre aurait une autre adresse).
+/// de l'adresse enregistrée. Erreur si l'adresse est mal formée ou n'est pas sous sa forme exacte
+/// (jamais de repli silencieux sur « libre » : le coffre aurait une autre adresse), et erreur si le
+/// coffre n'a pas de lignée : un cœur v0.7 ou v0.6 n'impose aucun destinataire, l'outil ne doit
+/// ni l'annoncer ni s'en servir pour refuser un paiement que le réseau accepterait.
 pub fn destinataire_de(e: &EtatCoeur) -> Res<Option<[u8; 32]>> {
     match e.destinataire.as_deref() {
         None => Ok(None),
         Some(a) => {
-            let adr = valider_destinataire(a)?;
+            if lignee_de(Some(e)).is_none() {
+                return Err("fichier d'état incohérent : un destinataire imposé est inscrit, mais ce coffre n'a pas de lignée (cœur v0.7 ou v0.6) et son script n'en impose aucun".into());
+            }
+            let adr = destinataire_exact(a)?;
             Ok(Some(crate::sequestre::spk_hash(&pay_to_address_script(&adr))))
         }
     }
+}
+
+/// Adresse de destinataire imposé ENREGISTRÉE ou REÇUE (fichier d'état, fiche, attestation) : la
+/// même règle que `valider_destinataire`, et en plus sa forme exacte, celle que l'outil écrit.
+/// Elle est affichée telle quelle à qui lit la fiche : ni espace, ni saut de ligne, ni autre casse.
+pub fn destinataire_exact(a: &str) -> Res<Address> {
+    let adr = valider_destinataire(a)?;
+    if adr.to_string() != a {
+        return Err(format!("adresse de destinataire imposé : forme inattendue (attendu exactement {adr})").into());
+    }
+    Ok(adr)
+}
+
+/// Destinataire imposé d'un NOUVEAU coffre : refusé s'il vide la règle de son sens. Le réseau, lui,
+/// accepterait ces coffres ; c'est à l'outil de ne pas les créer.
+pub fn controler_destinataire(dest: &Address, retour: &Address, agent_pk: &[u8]) -> Res<()> {
+    if dest == retour {
+        return Err("le destinataire imposé ne peut pas être l'adresse de retour".into());
+    }
+    if destinataire_sans_effet(dest, agent_pk, None).is_some() {
+        return Err("le destinataire imposé ne peut pas être une adresse de la clé de l'agent : qui volerait cette clé se paierait lui-même".into());
+    }
+    Ok(())
+}
+
+/// Un destinataire imposé que le réseau impose bel et bien, mais qui ne protège pas comme on le
+/// croirait, et pourquoi (`None` : rien à signaler). `retour` : empreinte de l'adresse de retour.
+///  - une adresse de la clé de l'agent (Schnorr, ou ECDSA des deux parités) : la clé volée se paie ;
+///  - l'adresse de retour du coffre : l'agent « paie » le propriétaire, ce n'est pas un fournisseur.
+pub fn destinataire_sans_effet(dest: &Address, agent_pk: &[u8], retour: Option<&[u8]>) -> Option<&'static str> {
+    let cle = dest.payload.as_slice();
+    let a_l_agent = match dest.version {
+        Version::PubKey => cle == agent_pk,
+        Version::PubKeyECDSA => cle.len() == 33 && &cle[1..] == agent_pk,
+        Version::ScriptHash => false,
+    };
+    if a_l_agent {
+        return Some("une adresse de la clé de l'agent");
+    }
+    if retour.is_some_and(|r| r == empreinte_retour(dest).as_slice()) {
+        return Some("l'adresse de retour du coffre");
+    }
+    None
 }
 
 /// Adresse de destinataire imposé : une adresse du réseau de test, comme l'adresse de retour.
@@ -468,7 +563,7 @@ pub async fn deployer_vers(owner: &Keypair, agent: &Keypair, retour: Option<&str
     }
     // Nouveaux coffres : cœur v0.9.2, à lignée. PLAFOND_COEUR=v0.7 garde l'ancien cœur (essais de
     // comparaison) ; les coffres v0.7 existants restent gérés par les fonctions ci-dessous.
-    if std::env::var("PLAFOND_COEUR").as_deref() != Ok("v0.7") {
+    if version_a_creer(std::env::var("PLAFOND_COEUR").ok().as_deref(), destinataire_demande().as_deref())? != VERSION {
         return crate::coffre092::creer(owner, agent, retour).await;
     }
     let r = regles();
@@ -591,7 +686,7 @@ pub async fn recharger(owner: &Keypair, agent: &Keypair, montant: u64) -> Res<St
     if lignee_de(Some(&e)).is_some() {
         return crate::coffre092::ajouter(owner, agent, montant).await;
     }
-    let coeur = coeur_de(&xonly(owner), &agent_pk(agent));
+    let coeur = coeur_de(&xonly(owner), &agent_pk(agent))?;
     let art = coeur.artifact()?;
     let c = connect().await?;
     let daa = virtual_daa(&c).await?;
@@ -731,7 +826,7 @@ pub fn delai(coeur: &Coeur, pieces: &[Piece], now: u64, spent: u64) -> Option<u6
 /// d'attente, ou attend jusqu'à `attente_max` secondes. `forcer` : démonstration du refus, la
 /// transaction annonce tout l'âge réel de la pièce et le réseau tranche.
 pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptPublicKey, forcer: bool, attente_max: u64) -> Res<String> {
-    let coeur = coeur_de(owner_pk, &xonly(agent));
+    let coeur = coeur_de(owner_pk, &xonly(agent))?;
     let etat = charger();
     let lignee = lignee_de(etat.as_ref());
     let art = art_de(&coeur, etat.as_ref())?;
@@ -1006,7 +1101,7 @@ pub async fn geler(owner: &Keypair, agent: &Keypair) -> Res<String> {
     if lignee_de(charger().as_ref()).is_some() {
         return crate::coffre092::fermer(owner, agent).await;
     }
-    let coeur = coeur_de(&xonly(owner), &agent_pk(agent));
+    let coeur = coeur_de(&xonly(owner), &agent_pk(agent))?;
     let art = coeur.artifact()?;
     let c = connect().await?;
     let proprio = adresse_retour(charger().as_ref(), &xonly(owner))?;
@@ -1133,7 +1228,7 @@ impl Vue {
 }
 
 pub async fn vue(c: &KaspaRpcClient, owner_pk: &[u8], agent_pk: &[u8]) -> Res<Vue> {
-    let coeur = coeur_de(owner_pk, agent_pk);
+    let coeur = coeur_de(owner_pk, agent_pk)?;
     let etat = charger();
     let lignee = lignee_de(etat.as_ref());
     let art = art_de(&coeur, etat.as_ref())?;
@@ -1149,6 +1244,87 @@ mod tests {
     pub(super) fn coeur(c: i64, r: i64) -> Coeur {
         let k = |b: u8| Keypair::from_seckey_slice(secp256k1::SECP256K1, &[b; 32]).unwrap();
         Coeur { owner: xonly(&k(1)), agent: xonly(&k(2)), capacite: c, periode: r, retour: Some(empreinte_retour(&address(&k(11)))), destinataire: None }
+    }
+
+    fn etat_a_lignee(destinataire: Option<String>) -> EtatCoeur {
+        EtatCoeur { lignee: Some(hex::encode([7u8; 32])), genese: None, sas_max_frais: None, attestation: None, retraits: vec![], versements: vec![], ages_remis: vec![], version: VERSION_V092.into(), retour: None, capacite: 50_000_000, periode: 36_000, agent: String::new(), cree_daa: 0, apports: vec![], vues: vec![], achats: vec![], destinataire }
+    }
+
+    /// Red team v0.10, T3 et T9. Le destinataire imposé d'un coffre fait partie de son adresse :
+    /// s'il est illisible dans le fichier d'état, ou porté par un coffre sans lignée (v0.7, v0.6,
+    /// dont le script ne connaît pas de destinataire), l'outil s'arrête. Il ne se replie jamais
+    /// sur « coffre libre » (autre script, autre adresse, et plus de contrôle local), et n'affiche
+    /// jamais « destinataire imposé » pour un script qui ne l'impose pas.
+    #[test]
+    fn destinataire_illisible_ou_incoherent_jamais_libre() {
+        let k = |b: u8| Keypair::from_seckey_slice(secp256k1::SECP256K1, &[b; 32]).unwrap();
+        let (o, a) = (xonly(&k(1)), xonly(&k(2)));
+        let dest = address(&k(8));
+        let empreinte = crate::sequestre::spk_hash(&pay_to_address_script(&dest));
+        // Témoins : un état sain, avec et sans destinataire.
+        assert_eq!(coeur_selon(Some(&etat_a_lignee(Some(dest.to_string()))), &o, &a).unwrap().destinataire, Some(empreinte));
+        assert_eq!(coeur_selon(Some(&etat_a_lignee(None)), &o, &a).unwrap().destinataire, None);
+        assert_eq!(coeur_selon(None, &o, &a).unwrap().destinataire, None);
+        // Illisible, d'un autre réseau, ou pas sous sa forme exacte : erreur, jamais « libre ».
+        let mainnet = Address::new(Prefix::Mainnet, Version::PubKey, &xonly(&k(8))).to_string();
+        for mauvais in [String::new(), "   ".into(), "kaspatest:pasuneadresse".into(), mainnet, format!(" {dest}"), format!("{dest}\n"), dest.to_string().to_uppercase()] {
+            let r = coeur_selon(Some(&etat_a_lignee(Some(mauvais.clone()))), &o, &a);
+            assert!(r.is_err(), "destinataire « {mauvais} » dans le fichier d'état : lu comme {:?}", r.map(|c| c.destinataire));
+        }
+        // Un coffre sans lignée n'a pas de destinataire imposé : son script paie qui l'agent veut.
+        for version in [VERSION, VERSION_V06] {
+            let e = EtatCoeur { version: version.into(), lignee: None, ..etat_a_lignee(Some(dest.to_string())) };
+            assert!(coeur_selon(Some(&e), &o, &a).is_err(), "destinataire annoncé sur un coffre {version} : le script ne l'impose pas");
+        }
+        assert!(coeur_selon(Some(&EtatCoeur { lignee: None, ..etat_a_lignee(Some(dest.to_string())) }), &o, &a).is_err(), "destinataire sans lignée");
+    }
+
+    /// Red team v0.10, T10. Un destinataire imposé tenu par la clé de l'agent ne protège de rien :
+    /// qui vole cette clé se paie lui-même, et la fiche annoncerait pourtant « destinataire imposé ».
+    /// L'outil refuse d'en créer un, sous les trois formes d'adresse de cette clé (Schnorr, ECDSA
+    /// paire et impaire), comme il refuse l'adresse de retour. Les autres adresses restent permises.
+    #[test]
+    fn destinataire_tenu_par_l_agent_refuse_a_la_creation() {
+        let k = |b: u8| Keypair::from_seckey_slice(secp256k1::SECP256K1, &[b; 32]).unwrap();
+        let (agent, retour) = (xonly(&k(2)), address(&k(11)));
+        let ecdsa = |parite: u8| Address::new(Prefix::Testnet, Version::PubKeyECDSA, &[&[parite][..], &agent[..]].concat());
+        assert!(controler_destinataire(&address(&k(8)), &retour, &agent).is_ok(), "un fournisseur");
+        assert!(controler_destinataire(&address(&k(1)), &retour, &agent).is_ok(), "l'adresse du propriétaire, si ce n'est pas l'adresse de retour");
+        assert!(controler_destinataire(&Address::new(Prefix::Testnet, Version::ScriptHash, &[9u8; 32]), &retour, &agent).is_ok(), "une adresse script");
+        assert!(controler_destinataire(&retour, &retour, &agent).is_err(), "l'adresse de retour");
+        assert!(controler_destinataire(&address(&k(2)), &retour, &agent).is_err(), "l'adresse de l'agent");
+        assert!(controler_destinataire(&ecdsa(2), &retour, &agent).is_err() && controler_destinataire(&ecdsa(3), &retour, &agent).is_err(), "la clé de l'agent sous forme ECDSA");
+        assert_eq!(destinataire_sans_effet(&address(&k(2)), &agent, None), Some("une adresse de la clé de l'agent"));
+        assert_eq!(destinataire_sans_effet(&retour, &agent, Some(&empreinte_retour(&retour))), Some("l'adresse de retour du coffre"));
+        assert_eq!(destinataire_sans_effet(&address(&k(8)), &agent, Some(&empreinte_retour(&retour))), None);
+    }
+
+    /// Red team v0.10, T4. PLAFOND_COEUR=v0.7 (essais de comparaison) et un destinataire imposé :
+    /// le cœur v0.7 ne sait pas l'imposer. Créer quand même le coffre donnerait un coffre LIBRE à
+    /// qui en a demandé un bridé : refusé.
+    #[test]
+    fn destinataire_demande_jamais_ignore_a_la_creation() {
+        assert!(version_a_creer(Some("v0.7"), Some("kaspatest:x")).is_err(), "cœur v0.7 et destinataire imposé : refusé");
+        assert_eq!(version_a_creer(Some("v0.7"), None).unwrap(), VERSION);
+        assert_eq!(version_a_creer(None, Some("kaspatest:x")).unwrap(), VERSION_V010);
+        assert_eq!(version_a_creer(None, None).unwrap(), VERSION_V092);
+        assert_eq!(version_a_creer(Some("autre"), None).unwrap(), VERSION_V092);
+    }
+
+    /// Red team v0.10, T6. `deployer` : un argument en trop n'est jamais ignoré. Oublier le drapeau
+    /// (`deployer <retour> <destinataire>`) créerait un coffre libre sans le dire.
+    #[test]
+    fn deployer_refuse_les_arguments_en_trop() {
+        let a = |v: &[&str]| args_deployer(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(a(&[]).unwrap(), (None, None));
+        assert_eq!(a(&["kaspatest:r"]).unwrap(), (Some("kaspatest:r".into()), None));
+        assert_eq!(a(&["kaspatest:r", "--destinataire", "kaspatest:d"]).unwrap(), (Some("kaspatest:r".into()), Some("kaspatest:d".into())));
+        assert_eq!(a(&["--destinataire", "kaspatest:d", "kaspatest:r"]).unwrap(), (Some("kaspatest:r".into()), Some("kaspatest:d".into())));
+        assert_eq!(a(&["--destinataire", "kaspatest:d"]).unwrap(), (None, Some("kaspatest:d".into())));
+        assert!(a(&["--destinataire"]).is_err(), "drapeau sans adresse");
+        assert!(a(&["kaspatest:r", "kaspatest:d"]).is_err(), "drapeau oublié : la seconde adresse n'est pas ignorée");
+        assert!(a(&["--destinataire", "kaspatest:d", "--destinataire", "kaspatest:e"]).is_err(), "deux destinataires");
+        assert!(a(&["--destinataire", "--autre"]).is_err() && a(&["--destinatair", "kaspatest:d"]).is_err() && a(&["kaspatest:r", "--vers"]).is_err(), "drapeau inconnu ou pris pour une adresse");
     }
 
     #[test]

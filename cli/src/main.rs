@@ -1504,7 +1504,7 @@ async fn main() -> Res<()> {
             match coffre::charger() {
                 Some(_) => {
                     let v = coffre::vue(&c, &xonly(&owner), &agent_pk(&agent)).await?;
-                    println!("Coffre (cœur {}) {} : {} TKAS en {} pièce(s)", if v.lignee.is_some() { "v0.9.2, à lignée" } else if v.coeur.retour.is_some() { "v0.7" } else { "v0.6" }, v.adresse, v.solde() as f64 / 1e8, v.pieces.len());
+                    println!("Coffre (cœur {}) {} : {} TKAS en {} pièce(s)", if v.coeur.destinataire.is_some() { "v0.10, à lignée, destinataire imposé" } else if v.lignee.is_some() { "v0.9.2, à lignée" } else if v.coeur.retour.is_some() { "v0.7" } else { "v0.6" }, v.adresse, v.solde() as f64 / 1e8, v.pieces.len());
                     if let Some(d) = coffre::charger().and_then(|e| e.destinataire) {
                         println!("  destinataire imposé par le réseau (cœur v0.10) : {d}");
                     }
@@ -1523,21 +1523,13 @@ async fn main() -> Res<()> {
             // `deployer [adresse_de_retour] [--destinataire <adresse>]` : sans adresse de retour,
             // l'adresse du propriétaire (ou PLAFOND_RETOUR). Avec --destinataire, cœur v0.10 :
             // l'agent ne pourra payer que cette adresse (ou PLAFOND_DESTINATAIRE).
-            let mut libres: Vec<String> = vec![];
-            let mut i = 2;
-            while i < args.len() {
-                if args[i] == "--destinataire" {
-                    let d = args.get(i + 1).ok_or("--destinataire attend une adresse")?;
-                    *coffre::DESTINATAIRE_COURANT.lock().unwrap_or_else(|e| e.into_inner()) = Some(d.clone());
-                    i += 2;
-                } else {
-                    libres.push(args[i].clone());
-                    i += 1;
-                }
+            let (retour, destinataire) = coffre::args_deployer(&args[2..])?;
+            if destinataire.is_some() {
+                *coffre::DESTINATAIRE_COURANT.lock().unwrap_or_else(|e| e.into_inner()) = destinataire;
             }
-            match libres.first() {
+            match retour {
                 Some(retour) => {
-                    coffre::deployer_vers(&owner, &agent, Some(retour)).await?;
+                    coffre::deployer_vers(&owner, &agent, Some(&retour)).await?;
                 }
                 None => {
                     deployer(&owner, &agent).await?;
@@ -1785,7 +1777,7 @@ async fn main() -> Res<()> {
         "sas" => {
             // Adresse de dépôt du coffre : recalculée, signée par le propriétaire, avec sa fiche vérifiable.
             let mut e = coffre::charger().ok_or("aucun coffre")?;
-            let coeur = coffre::coeur_de(&xonly(&owner), &agent_pk(&agent));
+            let coeur = coffre::coeur_de(&xonly(&owner), &agent_pk(&agent))?;
             let c = connect().await?;
             let r = coffre092::publier_depot(&c, &owner, &coeur, &mut e).await;
             let attente = match coffre092::sas_de(&coeur, &e) {

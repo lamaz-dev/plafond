@@ -106,7 +106,8 @@ impl Publics {
         let destinataire = match &self.destinataire {
             None => None,
             Some(a) => {
-                let adr = crate::coffre::valider_destinataire(a)?;
+                // Forme exacte : la fiche est lue par un tiers, et sa signature ne couvre pas ce champ.
+                let adr = crate::coffre::destinataire_exact(a)?;
                 Some(crate::sequestre::spk_hash(&kaspa_txscript::pay_to_address_script(&adr)))
             }
         };
