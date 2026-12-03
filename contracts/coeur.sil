@@ -1,12 +1,26 @@
 pragma silverscript ^0.1.0;
 
-// Cœur v0.10 — budget d'agent SANS MÉMOIRE, avec adresse de retour, rechargement sans clé, LIGNÉE,
+// Cœur v0.11 — budget d'agent SANS MÉMOIRE, avec adresse de retour, rechargement sans clé, LIGNÉE,
 // retrait partiel et DESTINATAIRE IMPOSÉ (facultatif).
+//
+// v0.11 (3 déc. 2026), deux règles de plus dans `pay`, seulement quand un destinataire est imposé :
+//  1. Frais bornés : la dépense (`spent`) moins ce que reçoit le destinataire ne dépasse pas
+//     FRAIS_MAX_PAIEMENT (3 000 000 sompi, soit 0,03 KAS). Sans elle (limite D1 de spec/red-team/coeur-v0.10-2026-12-03.md), une clé
+//     d'agent volée pouvait verser 1 sompi au destinataire et laisser le reste de la dépense aux
+//     mineurs : rien ne partait ailleurs que vers le destinataire ou en frais, mais le destinataire
+//     ne recevait rien. Désormais, tout ce que l'agent dépense, sauf au plus FRAIS_MAX_PAIEMENT,
+//     arrive au destinataire.
+//  2. Pièce ordinaire : la sortie du destinataire ne déclare AUCUNE lignée, pas même une lignée neuve
+//     (limite F2) : le destinataire reçoit une pièce que tout portefeuille sait lire.
+// Coffre libre (empreinte nulle) : `pay` reste celui de la v0.9.2, à l'identique. `ownerControl` et
+// `absorb` sont inchangés. Les deux règles ne font que refuser des paiements : la borne de perte est
+// inchangée. Version précédente, à l'identique : contracts/archive/coeur-v0.10.sil.
 //
 // v0.10 (3 déc. 2026), un seul changement, dans `pay` : un paramètre de plus, `destinataireSpkHash`.
 // S'il n'est pas nul, l'agent ne peut payer QUE le script dont c'est l'empreinte (blake2b), fixé à la
 // création : le réseau borne combien l'agent dépense ET à qui. Une clé d'agent volée ne peut plus
-// envoyer le budget ailleurs ; elle ne peut que payer ce destinataire, au rythme permis.
+// envoyer le budget ailleurs : ses SORTIES ne vont qu'à ce destinataire, au rythme permis. (En v0.10,
+// les frais n'étaient bornés que par le plafond : voir v0.11 ci-dessus.)
 // S'il est nul (32 octets à zéro), `pay` est celui de la v0.9.2, à l'identique. Aucun script n'a une
 // empreinte blake2b nulle (il faudrait une préimage de zéro), donc « nul » ne désigne aucun destinataire réel.
 // `ownerControl` et `absorb` sont ceux de la v0.9.2, à l'identique : la borne de perte (spec/borne-de-perte-v0.9.md)
@@ -85,7 +99,7 @@ contract Coeur(
     int capacity,    // dépense maximale d'un seul paiement (frais compris), en sompi
     int period,      // unités DAA pour regagner toute la capacité (864 000 ≈ 1 jour)
     byte[32] retourSpkHash, // empreinte blake2b du script de l'adresse de retour (gel, retrait)
-    byte[32] destinataireSpkHash // v0.10 : empreinte blake2b du SEUL script que l'agent peut payer ; 32 zéros = libre
+    byte[32] destinataireSpkHash // v0.10 (v0.11 : frais bornés, pièce ordinaire) : empreinte blake2b du SEUL script que l'agent peut payer ; 32 zéros = libre
 ) {
     entry pay(sig agentSig) {
         require(checkSig(agentSig, agentKey));
@@ -110,9 +124,19 @@ contract Coeur(
 
         // Destinataire imposé (v0.10) : si l'empreinte n'est pas nulle, le bénéficiaire (sortie 0)
         // est ce script et aucun autre. Nulle : bénéficiaire libre, comme en v0.9.2.
+        // Porteur de cette garantie : la règle « deux sorties » ci-dessus. Sans elle, une troisième
+        // sortie, libre, échapperait au destinataire (sabotage S1, spec/red-team/coeur-v0.10-2026-12-03.md).
         byte[32] libre = byte[32](0x0000000000000000000000000000000000000000000000000000000000000000);
         if (destinataireSpkHash != libre) {
             require(blake2b(tx.outputs[0].scriptPubKey) == destinataireSpkHash);
+            // v0.11, frais bornés : ce que l'agent dépense va au destinataire, à FRAIS_MAX_PAIEMENT
+            // près (3 000 000 sompi = 0,03 KAS ; l'outil paie 1 500 000). Les sorties ne dépassent
+            // jamais les entrées (réseau), donc frais ≥ 0. Si les frais du réseau dépassaient ce
+            // seuil, l'agent ne pourrait plus payer ; le propriétaire garde la main (ownerControl).
+            int frais = tx.inputs[this.activeInputIndex].value - tx.outputs[1].value - tx.outputs[0].value;
+            require(frais <= 3000000);
+            // v0.11, pièce ordinaire : le destinataire ne reçoit aucune lignée, pas même neuve.
+            require(OpOutputCovenantId(0) == libre);
         }
 
         // Lignée (v0.9) : la pièce a exactement une héritière, la sortie 1 (le reste). Une pièce hors

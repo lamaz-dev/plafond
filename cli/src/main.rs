@@ -545,6 +545,8 @@ pub fn empreintes() -> Res<String> {
     // Cœur v0.10 : libre, puis avec un destinataire imposé de référence (l'adresse de remboursement de test).
     let coeur_v010 = coeur_ref.artifact_v010(None)?;
     let coeur_v010_dest = coeur_ref.artifact_v010(Some(sequestre::spk_hash(&merchant)))?;
+    let coeur_v011 = coeur_ref.artifact_v011(None)?;
+    let coeur_v011_dest = coeur_ref.artifact_v011(Some(sequestre::spk_hash(&merchant)))?;
     let coeur_v091 = coeur_ref.artifact_v091()?;
     let coeur_v09 = coeur_ref.artifact_v09()?;
     let lignee_ref = Hash::from_bytes(<[u8; 32]>::try_from(hex::decode(LIGNEE_REF)?.as_slice()).expect("32 octets"));
@@ -559,7 +561,8 @@ pub fn empreintes() -> Res<String> {
     r.push_str(&format!("source agent_budget.sil : {}\n", b2(SOURCE.as_bytes())));
     r.push_str(&format!("source delivery_escrow.sil : {}\n", b2(sequestre::SOURCE.as_bytes())));
     r.push_str(&format!("source ardoise.sil : {}\n", b2(ardoise::SOURCE.as_bytes())));
-    r.push_str(&format!("source coeur.sil (v0.10, v0.9.2 plus destinataire imposé facultatif) : {}\n", b2(coeur::SOURCE_V010.as_bytes())));
+    r.push_str(&format!("source coeur.sil (v0.11, v0.10 plus frais bornés et pièce ordinaire au destinataire imposé) : {}\n", b2(coeur::SOURCE_V011.as_bytes())));
+    r.push_str(&format!("source archive/coeur-v0.10.sil (destinataire imposé ; essai du 3 déc. 2026, retiré) : {}\n", b2(coeur::SOURCE_V010.as_bytes())));
     r.push_str(&format!("source archive/coeur-v0.9.2.sil (lignée KIP-20, retrait partiel, pièces de retour sans lignée ; coffres déployés) : {}\n", b2(coeur::SOURCE_V092.as_bytes())));
     r.push_str(&format!("source sas.sil (v0.2.1, sas de rechargement lié à la lignée, retour sans lignée) : {}\n", b2(lignee::SOURCE.as_bytes())));
     r.push_str(&format!("source archive/coeur-v0.9.1.sil (retrait partiel en entrée séparée ; jamais déployé) : {}\n", b2(coeur::SOURCE_V091.as_bytes())));
@@ -573,6 +576,8 @@ pub fn empreintes() -> Res<String> {
         ("AgentBudget (paramètres de référence)", &vault),
         ("DeliveryEscrow (paramètres de référence)", &escrow),
         ("Ardoise (paramètres de référence)", &tab),
+        ("Coeur v0.11 libre (paramètres de référence)", &coeur_v011),
+        ("Coeur v0.11 à destinataire imposé (paramètres de référence)", &coeur_v011_dest),
         ("Coeur v0.10 libre (paramètres de référence)", &coeur_v010),
         ("Coeur v0.10 à destinataire imposé (paramètres de référence)", &coeur_v010_dest),
         ("Coeur v0.9.2 (paramètres de référence)", &coeur_v092),

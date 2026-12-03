@@ -3,7 +3,8 @@ compilateur silverscript : 7eb04634bfbae5350c1808efc7e34c4efa7f93af
 source agent_budget.sil : 849ca5814d6fd359c806e522fa06479ac2ee43298f1a66e97a7e9b30ec0f8223
 source delivery_escrow.sil : 5efed001d10a4591525b09c1a0753abe913a680f98ea98600ee2c447a464a1c9
 source ardoise.sil : 28c2fd0cf518971ce5863da17abaa4e999a2ac68ea137d2039a6a9adbc544126
-source coeur.sil (v0.10, v0.9.2 plus destinataire imposé facultatif) : 8bc0e57aab85a8bc1fc70eb40d74053e7d29599270c901b27a289fc390c6c563
+source coeur.sil (v0.11, v0.10 plus frais bornés et pièce ordinaire au destinataire imposé) : b0ce7da3f4c70dbcf295160887137977435fcb76141b6b0ba27525c0fd91cabe
+source archive/coeur-v0.10.sil (destinataire imposé ; essai du 3 déc. 2026, retiré) : 8bc0e57aab85a8bc1fc70eb40d74053e7d29599270c901b27a289fc390c6c563
 source archive/coeur-v0.9.2.sil (lignée KIP-20, retrait partiel, pièces de retour sans lignée ; coffres déployés) : 67d122e02a1c404f2ad6f76036f1586dc9b0ad1736d56488c97625330e95f91d
 source sas.sil (v0.2.1, sas de rechargement lié à la lignée, retour sans lignée) : cbe9d498ad4521b35ba8903232e2eebcd03c654a573fda349574b88b2b739675
 source archive/coeur-v0.9.1.sil (retrait partiel en entrée séparée ; jamais déployé) : 7f41a36d65a3cd3ecc929f76afe655896ff5ac8e2f5d418f02ec091149f2e9a6
@@ -19,6 +20,10 @@ DeliveryEscrow (paramètres de référence) : 263 octets, bytecode ff913ff347b26
   adresse P2SH testnet : kaspatest:prlez0lng7exxy264j9vzwxjy6rdhh382vrc8f3wm7jscnssjrcz60s87m0vs
 Ardoise (paramètres de référence) : 356 octets, bytecode 9776db472f44bcfae891944bcf7892f66c65e0b59f4fb2f490442d04792e96e7
   adresse P2SH testnet : kaspatest:pzthdk689azte7hgjx2yhnmcjtmxce0qkk05lvh5jpzz6pre96tww49xppcf0
+Coeur v0.11 libre (paramètres de référence) : 682 octets, bytecode 2c8582c987df9cfc74fabec271fe32672ab89d7ddf9f61e9c5032b05df9dab35
+  adresse P2SH testnet : kaspatest:pqkgtqkfsl0eelr5l2lvyu07xfnj4wya0h0e7c0fc5pjkpwlnk4n2pvcmmm3n
+Coeur v0.11 à destinataire imposé (paramètres de référence) : 682 octets, bytecode 13e5ac6b04b6594670be371d4e2ace9fcee570f39c23f41d476b00cc3e0bdc27
+  adresse P2SH testnet : kaspatest:pqf7ttrtqjm9j3nshcm36n32e60uaets7wwz8aqaga4spnp7p0wzwq3sdswmn
 Coeur v0.10 libre (paramètres de référence) : 660 octets, bytecode fc61dd81f5e6a9b74de0789f6da718ad9d13397f4b3a4c704b74a74f73834455
   adresse P2SH testnet : kaspatest:pr7xrhvp7hn2nd6dupuf7md8rzke6yee0a9n5nrsfd62wnmnsdz92lxyswrf6
 Coeur v0.10 à destinataire imposé (paramètres de référence) : 660 octets, bytecode e2f28bc062139da34d4003f54148bb399bafd977a57d6847d32885bac496e6df

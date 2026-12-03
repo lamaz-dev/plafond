@@ -189,6 +189,10 @@ pub fn build_pay(
     if c.destinataire.is_some_and(|d| crate::sequestre::spk_hash(&beneficiaire) != d) {
         return Err("ce coffre ne peut payer que son destinataire imposé : autre bénéficiaire refusé".into());
     }
+    // Cœur v0.11 : à destinataire imposé, le réseau refuse des frais au-delà de FRAIS_MAX_PAIEMENT.
+    if c.destinataire.is_some() && frais > crate::coeur::FRAIS_MAX_PAIEMENT {
+        return Err(format!("frais {frais} au-delà de {} sompi : refusés par un coffre à destinataire imposé (cœur v0.11)", crate::coeur::FRAIS_MAX_PAIEMENT).into());
+    }
     build_pay_sans_controle(c, piece, lignee, beneficiaire, montant, frais, agent, sequence)
 }
 
@@ -435,6 +439,12 @@ mod tests {
     mod v010 {
         use super::*;
         include!("lignee_v010_tests.rs");
+    }
+
+    /// Cœur v0.11 (frais bornés et pièce ordinaire au destinataire imposé) : D1 et F2 fermées.
+    mod v011 {
+        use super::*;
+        include!("lignee_v011_tests.rs");
     }
 
     /// Lignée du coffre d'essai, et lignée d'un attaquant (sa propre genèse, à la même adresse).

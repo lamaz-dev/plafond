@@ -32,9 +32,15 @@ pub const SOURCE_V091: &str = include_str!("../../contracts/archive/coeur-v0.9.1
 /// branche de `ownerControl`, et toute sortie vers l'adresse de retour est une pièce ordinaire, sans
 /// aucune lignée (W10 fermé). Celui que l'outil déploie et relit aujourd'hui.
 pub const SOURCE_V092: &str = include_str!("../../contracts/archive/coeur-v0.9.2.sil");
-/// Cœur v0.10 (contracts/coeur.sil) : v0.9.2 plus le destinataire imposé facultatif dans `pay`
-/// (paramètre `destinataireSpkHash`, 32 zéros = libre). Pas encore déployé par l'outil.
-pub const SOURCE_V010: &str = include_str!("../../contracts/coeur.sil");
+/// Cœur v0.10 (contracts/archive/coeur-v0.10.sil, à l'identique) : v0.9.2 plus le destinataire imposé
+/// facultatif dans `pay` (paramètre `destinataireSpkHash`, 32 zéros = libre). Essai réel du 3 déc. ;
+/// l'outil ne le crée plus (limites D1 et F2, fermées en v0.11).
+pub const SOURCE_V010: &str = include_str!("../../contracts/archive/coeur-v0.10.sil");
+/// Cœur v0.11 (contracts/coeur.sil) : v0.10 plus, à destinataire imposé, des frais de paiement bornés
+/// (`FRAIS_MAX_PAIEMENT`) et une pièce ordinaire (sans lignée) pour le destinataire. Mêmes paramètres.
+pub const SOURCE_V011: &str = include_str!("../../contracts/coeur.sil");
+/// Frais maximaux d'un paiement d'un coffre v0.11 à destinataire imposé (sompi), écrits dans le script.
+pub const FRAIS_MAX_PAIEMENT: u64 = 3_000_000;
 /// Cœur v0.9, archivé à l'identique : v0.8 plus la lignée KIP-20 (le nombre de pièces du coffre ne
 /// peut plus augmenter), sans retrait partiel. Jamais déployé.
 pub const SOURCE_V09: &str = include_str!("../../contracts/archive/coeur-v0.9.sil");
@@ -225,10 +231,24 @@ impl Coeur {
         Ok(compile_to_sil_abi_artifact_with_options(SOURCE_V010, &args, CompileOptions::default())?)
     }
 
-    /// Le cœur à lignée de ce coffre : v0.10 s'il a un destinataire imposé, sinon v0.9.2.
+    /// Cœur v0.11 : v0.10 plus, à destinataire imposé, frais bornés et pièce ordinaire au destinataire.
+    /// Mêmes paramètres et mêmes règles d'appel que `artifact_v010`.
+    pub fn artifact_v011(&self, destinataire: Option<[u8; 32]>) -> Res<SilAbiArtifact> {
+        self.verifier()?;
+        let retour = self.retour.clone().ok_or("le cœur v0.11 exige une adresse de retour")?;
+        if destinataire == Some([0u8; 32]) {
+            return Err("destinataire imposé : empreinte nulle refusée (utilisez None pour un coffre libre)".into());
+        }
+        let dest = destinataire.unwrap_or([0u8; 32]);
+        let args: Vec<ArtifactValue> =
+            vec![self.owner.clone().into(), self.agent.clone().into(), self.capacite.into(), self.periode.into(), retour.into(), dest.to_vec().into()];
+        Ok(compile_to_sil_abi_artifact_with_options(SOURCE_V011, &args, CompileOptions::default())?)
+    }
+
+    /// Le cœur à lignée de ce coffre : v0.11 s'il a un destinataire imposé, sinon v0.9.2.
     pub fn artifact_lignee(&self) -> Res<SilAbiArtifact> {
         match self.destinataire {
-            Some(d) => self.artifact_v010(Some(d)),
+            Some(d) => self.artifact_v011(Some(d)),
             None => self.artifact_v092(),
         }
     }

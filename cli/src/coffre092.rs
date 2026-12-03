@@ -20,7 +20,7 @@ use kaspa_consensus_core::hashing::covenant_id::covenant_id;
 use secp256k1::{Message, XOnlyPublicKey, schnorr::Signature};
 
 use crate::coeur::{Coeur, Publics};
-use crate::coffre::{self, Apport, EtatCoeur, Genese, MARGE, Piece, VERSION_V010, VERSION_V092};
+use crate::coffre::{self, Apport, EtatCoeur, Genese, MARGE, Piece, VERSION_V011, VERSION_V092};
 use crate::lignee::{self, Sas};
 use crate::*;
 
@@ -191,7 +191,7 @@ pub fn fiche(owner_pk: &[u8], agent_pk: &[u8]) -> Res<Fiche> {
     let sas = sas_de(&coeur, &e)?;
     let attestation = e.attestation.clone().ok_or("adresse de dépôt pas encore publiée : la création du coffre doit d'abord être confirmée par le réseau")?;
     let f = Fiche {
-        version: if e.destinataire.is_some() { VERSION_V010 } else { VERSION_V092 }.into(),
+        version: if e.destinataire.is_some() { VERSION_V011 } else { VERSION_V092 }.into(),
         coffre: Publics { destinataire: e.destinataire.clone(), ..coeur.publics() },
         genese: e.genese.clone().expect("vérifié par sas_de"),
         lignee: e.lignee.clone().expect("vérifié par sas_de"),
@@ -210,10 +210,10 @@ pub fn fiche(owner_pk: &[u8], agent_pk: &[u8]) -> Res<Fiche> {
 /// du propriétaire. Une adresse de dépôt qui ne sort pas de ce calcul est refusée, d'où qu'elle vienne.
 /// Renvoie le sas vérifié. Ce contrôle est hors ligne ; `fiche_en_ligne` y ajoute la lecture du nœud.
 pub fn verifier_fiche(f: &Fiche) -> Res<Sas> {
-    // v0.9.2 : coffre libre ; v0.10 : destinataire imposé, inscrit dans la fiche. Jamais l'un sans l'autre.
+    // v0.9.2 : coffre libre ; v0.11 : destinataire imposé, inscrit dans la fiche. Jamais l'un sans l'autre.
     match (f.version.as_str(), f.coffre.destinataire.is_some()) {
-        (VERSION_V092, false) | (VERSION_V010, true) => {}
-        (VERSION_V092, true) | (VERSION_V010, false) => return Err("REFUSÉ : version du coffre et destinataire imposé incohérents".into()),
+        (VERSION_V092, false) | (VERSION_V011, true) => {}
+        (VERSION_V092, true) | (VERSION_V011, false) => return Err("REFUSÉ : version du coffre et destinataire imposé incohérents".into()),
         _ => return Err(format!("version de coffre inconnue : {}", f.version).into()),
     }
     let coeur = f.coffre.coeur()?;
@@ -282,7 +282,7 @@ pub async fn creer(owner: &Keypair, agent: &Keypair, retour: Option<&str>) -> Re
         Some(a) => coffre::valider_retour(a)?,
         None => address(owner),
     };
-    // Destinataire imposé (cœur v0.10) : l'agent ne pourra payer que cette adresse, à vie.
+    // Destinataire imposé (cœur v0.11) : l'agent ne pourra payer que cette adresse, à vie.
     let dest_adr = coffre::destinataire_demande().map(|a| coffre::valider_destinataire(&a)).transpose()?;
     if let Some(d) = &dest_adr {
         coffre::controler_destinataire(d, &retour_adr, &agent_pk(agent))?;
@@ -321,7 +321,7 @@ pub async fn creer(owner: &Keypair, agent: &Keypair, retour: Option<&str>) -> Re
         destinataire: dest_adr.as_ref().map(|d| d.to_string()),
     };
     coffre::enregistrer(&e)?;
-    println!("Coffre créé (cœur {}, à lignée) : {} TKAS en {k} pièce(s) à l'adresse {}", if dest_adr.is_some() { "v0.10" } else { "v0.9.2" }, r.depot as f64 / 1e8, coffre::adresse(&art)?);
+    println!("Coffre créé (cœur {}, à lignée) : {} TKAS en {k} pièce(s) à l'adresse {}", if dest_adr.is_some() { "v0.11" } else { "v0.9.2" }, r.depot as f64 / 1e8, coffre::adresse(&art)?);
     if let Some(d) = &dest_adr {
         println!("Destinataire imposé par le réseau (seul bénéficiaire possible de l'agent) : {d}");
     }
@@ -911,7 +911,7 @@ pub(crate) fn fiche_d_essai(c: &Coeur, g: Genese, signataire: &Keypair) -> Fiche
 #[cfg(test)]
 pub(crate) fn fiche_d_essai_v010(c: &Coeur, g: Genese, signataire: &Keypair, dest: &Address) -> Fiche {
     let f = fiche_d_essai(c, g, signataire);
-    Fiche { version: VERSION_V010.into(), coffre: Publics { destinataire: Some(dest.to_string()), ..f.coffre }, ..f }
+    Fiche { version: VERSION_V011.into(), coffre: Publics { destinataire: Some(dest.to_string()), ..f.coffre }, ..f }
 }
 
 #[cfg(test)]
@@ -929,7 +929,7 @@ mod tests {
         let op = TransactionOutpoint::new(TransactionId::from_bytes([7; 32]), 1);
         let fonds = [(op, UtxoEntry::new(1_000_000_000, pay_to_address_script(&address(&k(1))), 5, false, None))];
         let (tx, x) = lignee::build_genese(&c, &fonds, &[300_000_000], None, &k(1)).unwrap();
-        assert_eq!(tx.outputs[0].script_public_key, vault_spk(&c.artifact_v010(c.destinataire).unwrap()), "pièce au script v0.10");
+        assert_eq!(tx.outputs[0].script_public_key, vault_spk(&c.artifact_v011(c.destinataire).unwrap()), "pièce au script v0.11");
         assert_ne!(tx.outputs[0].script_public_key, vault_spk(&coeur(2).artifact_v092().unwrap()));
         let g = Genese { txid: tx.id().to_string(), entree_txid: op.transaction_id.to_string(), entree_index: 1, valeurs: vec![300_000_000], repere: None };
         assert_eq!(lignee_recalculee(&c, &g).unwrap(), x);
@@ -949,7 +949,7 @@ mod tests {
         // Destinataire effacé de la fiche (pour faire croire à un coffre libre, ou l'inverse) : refusé.
         assert!(verifier_fiche(&Fiche { coffre: Publics { destinataire: None, ..f.coffre.clone() }, ..f.clone() }).is_err());
         assert!(verifier_fiche(&Fiche { version: VERSION_V092.into(), ..f.clone() }).is_err(), "version v0.9.2 avec destinataire : refusé");
-        assert!(verifier_fiche(&Fiche { version: VERSION_V010.into(), ..fiche_de(&coeur(2), genese(4), 1) }).is_err(), "version v0.10 sans destinataire : refusé");
+        assert!(verifier_fiche(&Fiche { version: VERSION_V011.into(), ..fiche_de(&coeur(2), genese(4), 1) }).is_err(), "version v0.10 sans destinataire : refusé");
         // Adresse hors réseau de test : refusée.
         let mainnet = Address::new(Prefix::Mainnet, Version::PubKey, &xonly(&k(9)));
         assert!(verifier_fiche(&Fiche { coffre: Publics { destinataire: Some(mainnet.to_string()), ..f.coffre.clone() }, ..f }).is_err());

@@ -12,9 +12,10 @@ pub const VERSION: &str = "coeur-v0.7";
 /// Coffres à lignée (cœur v0.9.2, src/coffre092.rs) : ceux que l'outil crée maintenant. Le coffre
 /// s'identifie par son adresse ET sa lignée ; son budget, ce sont les pièces de cette lignée.
 pub const VERSION_V092: &str = "coeur-v0.9.2";
-/// Fiche d'un coffre à destinataire imposé (cœur v0.10). Le fichier d'état garde `VERSION_V092`
+/// Fiche d'un coffre à destinataire imposé (cœur v0.11 ; la v0.10, essai du 3 déc., est retirée et
+/// sa fiche « coeur-v0.10 » n'est plus reconnue). Le fichier d'état garde `VERSION_V092`
 /// (même famille « à lignée ») et le champ `destinataire` ; seule la fiche publique change de nom.
-pub const VERSION_V010: &str = "coeur-v0.10";
+pub const VERSION_V011: &str = "coeur-v0.11";
 /// Destinataire imposé du prochain coffre créé (`deployer --destinataire <adresse>`, ou la variable
 /// PLAFOND_DESTINATAIRE). `None` : coffre libre.
 pub static DESTINATAIRE_COURANT: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
@@ -332,7 +333,7 @@ pub fn version_a_creer(plafond_coeur: Option<&str>, destinataire: Option<&str>) 
         // LIBRE à qui en a demandé un bridé.
         (true, true) => return Err("destinataire imposé demandé (--destinataire ou PLAFOND_DESTINATAIRE) avec PLAFOND_COEUR=v0.7 : le cœur v0.7 ne l'impose pas ; retirez l'un des deux".into()),
         (true, false) => VERSION,
-        (false, true) => VERSION_V010,
+        (false, true) => VERSION_V011,
         (false, false) => VERSION_V092,
     })
 }
@@ -831,7 +832,7 @@ pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptP
     let lignee = lignee_de(etat.as_ref());
     let art = art_de(&coeur, etat.as_ref())?;
     let spent = montant + FEE;
-    // Cœur v0.10 : le réseau refuserait tout autre bénéficiaire ; on le dit avant d'essayer.
+    // Cœur v0.11 : le réseau refuserait tout autre bénéficiaire ; on le dit avant d'essayer.
     if let Some(d) = coeur.destinataire {
         if crate::sequestre::spk_hash(&dest) != d && !forcer {
             let adr = etat.as_ref().and_then(|e| e.destinataire.clone()).unwrap_or_default();
@@ -1306,7 +1307,7 @@ mod tests {
     fn destinataire_demande_jamais_ignore_a_la_creation() {
         assert!(version_a_creer(Some("v0.7"), Some("kaspatest:x")).is_err(), "cœur v0.7 et destinataire imposé : refusé");
         assert_eq!(version_a_creer(Some("v0.7"), None).unwrap(), VERSION);
-        assert_eq!(version_a_creer(None, Some("kaspatest:x")).unwrap(), VERSION_V010);
+        assert_eq!(version_a_creer(None, Some("kaspatest:x")).unwrap(), VERSION_V011);
         assert_eq!(version_a_creer(None, None).unwrap(), VERSION_V092);
         assert_eq!(version_a_creer(Some("autre"), None).unwrap(), VERSION_V092);
     }

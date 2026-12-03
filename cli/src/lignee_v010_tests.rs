@@ -365,15 +365,15 @@ fn v010_differentiel_les_trois_cas_existent() {
 
 /// LES TRANSACTIONS DE L'OUTIL POUR UN COFFRE À DESTINATAIRE IMPOSÉ : genèse, paiement, versement
 /// sans clé, gel, retrait partiel, fermeture, retour d'un dépôt. Chacune est acceptée par le vrai
-/// moteur avec le script v0.10, dans les budgets de calcul et les frais de la v0.9.2 (le script est
+/// moteur avec le script v0.11 (celui que l’outil crée), dans les budgets de calcul et les frais de la v0.9.2 (le script est
 /// plus long de 110 octets : la masse et le calcul sont mesurés ici).
 #[test]
-fn v010_transactions_de_l_outil() {
+fn v011_transactions_de_l_outil() {
     let (x, rt) = (p2pk(10), p2pk(11));
     let libre = coeur_avec(2, C as i64);
     let c = Coeur { destinataire: Some(dest_x()), ..libre.clone() };
     let art = c.artifact_lignee().unwrap();
-    assert_eq!(crate::bytecode(&art), crate::bytecode(&c.artifact_v010(Some(dest_x())).unwrap()), "destinataire imposé : script v0.10");
+    assert_eq!(crate::bytecode(&art), crate::bytecode(&c.artifact_v011(Some(dest_x())).unwrap()), "destinataire imposé : script v0.11");
     assert_eq!(crate::bytecode(&libre.artifact_lignee().unwrap()), crate::bytecode(&libre.artifact_v092().unwrap()), "coffre libre : script v0.9.2");
     let m = vault_spk(&art);
     let op = |i: u32| TransactionOutpoint::new(TransactionId::from_bytes([9; 32]), i);
@@ -478,3 +478,4 @@ fn v010_budget_de_calcul_selon_le_destinataire() {
     }
     eprintln!("pay : {reference} unité(s) de calcul en v0.9.2, au plus {pire} en v0.10 à destinataire imposé ; budget déclaré {CB_PAY}");
 }
+
