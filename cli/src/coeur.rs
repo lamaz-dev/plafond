@@ -34,7 +34,7 @@ pub const SOURCE_V091: &str = include_str!("../../contracts/archive/coeur-v0.9.1
 pub const SOURCE_V092: &str = include_str!("../../contracts/archive/coeur-v0.9.2.sil");
 /// Cœur v0.10 (contracts/archive/coeur-v0.10.sil, à l'identique) : v0.9.2 plus le destinataire imposé
 /// facultatif dans `pay` (paramètre `destinataireSpkHash`, 32 zéros = libre). Essai réel du 3 déc. ;
-/// l'outil ne le crée plus (limites D1 et F2, fermées en v0.11).
+/// l'outil ne le crée plus (limite F2 fermée et limite D1 réduite en v0.11).
 pub const SOURCE_V010: &str = include_str!("../../contracts/archive/coeur-v0.10.sil");
 /// Cœur v0.11 (contracts/coeur.sil) : v0.10 plus, à destinataire imposé, des frais de paiement bornés
 /// (`FRAIS_MAX_PAIEMENT`) et une pièce ordinaire (sans lignée) pour le destinataire. Mêmes paramètres.

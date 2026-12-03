@@ -322,7 +322,14 @@ pub fn coeur_selon(e: Option<&EtatCoeur>, owner_pk: &[u8], agent_pk: &[u8]) -> R
         Some(e) => destinataire_de(e)?,
         None => None,
     };
-    Ok(Coeur { owner: owner_pk.to_vec(), agent: agent_pk.to_vec(), capacite, periode, retour, destinataire })
+    let c = Coeur { owner: owner_pk.to_vec(), agent: agent_pk.to_vec(), capacite, periode, retour, destinataire };
+    // Red team v0.11, O1 : un coffre v0.10 n'est pas relu comme un coffre v0.11 (autre script, autre adresse).
+    if let Some(e) = e.filter(|_| c.destinataire.is_some()) {
+        if crate::coffre092::est_coffre_v010(&c, e) {
+            return Err("coffre à destinataire imposé créé en cœur v0.10 (essai du 3 déc. 2026, retiré) : cet outil ne relit que la v0.11, dont le script et l'adresse diffèrent. Ses pièces sont intactes à son adresse v0.10 ; pour le fermer, utilisez une version de l'outil qui gère la v0.10, avec ce même fichier d'état. Rien n'a été envoyé.".into());
+        }
+    }
+    Ok(c)
 }
 
 /// Version du cœur d'un NOUVEAU coffre, selon PLAFOND_COEUR (`v0.7` : ancien cœur, essais de

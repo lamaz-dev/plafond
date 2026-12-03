@@ -441,7 +441,7 @@ mod tests {
         include!("lignee_v010_tests.rs");
     }
 
-    /// Cœur v0.11 (frais bornés et pièce ordinaire au destinataire imposé) : D1 et F2 fermées.
+    /// Cœur v0.11 (frais bornés et pièce ordinaire au destinataire imposé) : F2 fermée, D1 réduite (frais bornés par paiement, pas en cumul : R1).
     mod v011 {
         use super::*;
         include!("lignee_v011_tests.rs");

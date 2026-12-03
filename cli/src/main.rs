@@ -1509,9 +1509,9 @@ async fn main() -> Res<()> {
             match coffre::charger() {
                 Some(_) => {
                     let v = coffre::vue(&c, &xonly(&owner), &agent_pk(&agent)).await?;
-                    println!("Coffre (cœur {}) {} : {} TKAS en {} pièce(s)", if v.coeur.destinataire.is_some() { "v0.10, à lignée, destinataire imposé" } else if v.lignee.is_some() { "v0.9.2, à lignée" } else if v.coeur.retour.is_some() { "v0.7" } else { "v0.6" }, v.adresse, v.solde() as f64 / 1e8, v.pieces.len());
+                    println!("Coffre (cœur {}) {} : {} TKAS en {} pièce(s)", if v.coeur.destinataire.is_some() { "v0.11, à lignée, destinataire imposé" } else if v.lignee.is_some() { "v0.9.2, à lignée" } else if v.coeur.retour.is_some() { "v0.7" } else { "v0.6" }, v.adresse, v.solde() as f64 / 1e8, v.pieces.len());
                     if let Some(d) = coffre::charger().and_then(|e| e.destinataire) {
-                        println!("  destinataire imposé par le réseau (cœur v0.10) : {d}");
+                        println!("  destinataire imposé par le réseau (cœur v0.11 ; frais de chaque paiement au plus {} sompi) : {d}", coeur::FRAIS_MAX_PAIEMENT);
                     }
                     if let Some(x) = v.lignee {
                         println!("  lignée : {x} ; pièces d'un tiers à la même adresse (hors budget) : {} ({} TKAS)", v.hors_lignee.len(), v.hors_lignee.iter().map(|p| p.valeur).sum::<u64>() as f64 / 1e8);

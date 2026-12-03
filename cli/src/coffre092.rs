@@ -116,10 +116,24 @@ fn hash32(hexa: &str) -> Res<Hash> {
 /// Il engage la pièce dépensée, et l'indice, la valeur et le script de chaque pièce créée : toutes
 /// au script du coffre, sorties 0..k.
 pub fn lignee_recalculee(coeur: &Coeur, g: &Genese) -> Res<Hash> {
+    lignee_de_script(&vault_spk(&coeur.artifact_lignee()?), g)
+}
+
+/// Red team v0.11, O1. Un coffre à destinataire imposé créé en cœur v0.10 (essai du 3 déc. 2026,
+/// retiré) a le même fichier d'état qu'un coffre v0.11 (`VERSION_V092` et `destinataire`) : sans ce
+/// contrôle, l'outil le relirait en v0.11, regarderait une autre adresse (vide) et le dirait vide.
+/// Vrai si la lignée enregistrée est celle que la création enregistrée donne au script v0.10.
+pub fn est_coffre_v010(coeur: &Coeur, e: &EtatCoeur) -> bool {
+    let (Some(d), Some(x), Some(g)) = (coeur.destinataire, coffre::lignee_de(Some(e)), e.genese.as_ref()) else { return false };
+    coeur.artifact_v010(Some(d)).ok().and_then(|art| lignee_de_script(&vault_spk(&art), g).ok()) == Some(x)
+}
+
+/// Lignée que la création `g` donne à des pièces de script `m`.
+fn lignee_de_script(m: &ScriptPublicKey, g: &Genese) -> Res<Hash> {
     if g.valeurs.is_empty() || g.valeurs.len() > lignee::PIECES_MAX {
         return Err("création invalide : de 1 à 4 pièces".into());
     }
-    let m = vault_spk(&coeur.artifact_lignee()?);
+    let m = m.clone();
     let sorties: Vec<TransactionOutput> = g.valeurs.iter().map(|v| TransactionOutput::new(*v, m.clone())).collect();
     let entree = TransactionOutpoint::new(TransactionId::from_bytes(*hash32(&g.entree_txid)?.as_bytes().first_chunk::<32>().expect("32 octets")), g.entree_index);
     Ok(covenant_id(entree, sorties.iter().enumerate().map(|(i, o)| (i as u32, o))))
