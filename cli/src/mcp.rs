@@ -25,9 +25,11 @@ pub const POLITIQUE: &str = "mcp-politique.json";
 pub const JOURNAL: &str = "mcp-journal.jsonl";
 /// Verrou des paiements du serveur (vide ; seul compte le verrou posé dessus).
 pub const VERROU: &str = "mcp-journal.lock";
+/// Taille maximale d'une requête (une ligne), en octets.
+pub const LIGNE_MAX: usize = 1 << 20;
 /// Frais comptés dans la capacité d'un paiement (même valeur que l'outil).
 const FRAIS: u64 = 1_500_000;
-const OU_LA_LIMITE: &str = "Kaspa network (covenant vault core v0.9.2): the cap holds even if this server, the agent or its key is compromised. This server's checks come first and only add restrictions.";
+const OU_LA_LIMITE: &str = "Kaspa network (covenant vault): the cap holds even if this server, the agent or its key is compromised. This server's checks come first and only add restrictions.";
 
 /// Politique locale du serveur, écrite par le propriétaire. Sans fichier : aucun destinataire autorisé.
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
@@ -104,7 +106,8 @@ pub fn valider(args: &Value, pol: &Politique, capacite: Option<u64>) -> Result<D
         return Err(refus("payee_not_allowed", "this payee is not in the owner's allow list (mcp-politique.json)"));
     }
     let montant = match &args["amount_sompi"] {
-        Value::Number(n) => n.as_u64().filter(|m| *m > 0),
+        // Au plus ce qu'un montant signé de l'outil peut représenter, frais compris.
+        Value::Number(n) => n.as_u64().filter(|m| *m > 0 && *m <= i64::MAX as u64 - FRAIS),
         _ => None,
     }
     .ok_or_else(|| refus("invalid_amount", "amount_sompi must be a positive integer (1 KAS = 100000000 sompi)"))?;
@@ -314,13 +317,30 @@ impl<E: Executeur> Serveur<E> {
         let mut ligne = Vec::new();
         loop {
             ligne.clear();
-            if entree.read_until(b'\n', &mut ligne)? == 0 {
+            // Une ligne au plus LIGNE_MAX octets lus : au-delà, le reste de la ligne est jeté sans être gardé.
+            let lu = std::io::Read::take(std::io::Read::by_ref(&mut entree), LIGNE_MAX as u64 + 1).read_until(b'\n', &mut ligne)?;
+            if lu == 0 {
                 break;
+            }
+            if ligne.len() > LIGNE_MAX && !ligne.ends_with(b"\n") {
+                let mut jete = Vec::new();
+                loop {
+                    jete.clear();
+                    let n = std::io::Read::take(std::io::Read::by_ref(&mut entree), LIGNE_MAX as u64).read_until(b'\n', &mut jete)?;
+                    if n == 0 || jete.ends_with(b"\n") {
+                        break;
+                    }
+                }
+                writeln!(sortie, "{}", json!({ "jsonrpc": "2.0", "id": Value::Null, "error": { "code": -32600, "message": "request too large" } }))?;
+                sortie.flush()?;
+                continue;
             }
             if ligne.trim_ascii().is_empty() {
                 continue;
             }
             let rep = match serde_json::from_slice::<Value>(&ligne) {
+                // Les lots JSON-RPC (tableaux) ne sont pas pris en charge : une erreur, jamais le silence.
+                Ok(Value::Array(_)) => Some(json!({ "jsonrpc": "2.0", "id": Value::Null, "error": { "code": -32600, "message": "batch requests are not supported" } })),
                 Ok(m) => self.traiter(&m),
                 Err(_) => Some(json!({ "jsonrpc": "2.0", "id": Value::Null, "error": { "code": -32700, "message": "parse error" } })),
             };
@@ -365,7 +385,7 @@ pub fn lire_sortie_payer(code: Option<i32>, sortie: &str, erreurs: &str) -> Resu
     }
     if code == Some(SORTIE_REFUS_RESEAU) {
         return if sortie.lines().any(|l| l.starts_with("Paiement REFUSÉ par le réseau")) {
-            Err(refus("rejected_by_network", "the Kaspa network rejected this payment: it exceeds what the vault allows now (on-chain limit)"))
+            Err(refus("rejected_by_network", "the Kaspa network rejected this payment under the vault's on-chain rules; call plafond_status before any other payment, and reuse the same idempotency key if you retry the same payment"))
         } else {
             Err(doute())
         };
@@ -701,6 +721,24 @@ mod tests {
             .collect();
         let r: Vec<Value> = fils.into_iter().map(|f| f.join().unwrap()).collect();
         assert_eq!(n.load(std::sync::atomic::Ordering::SeqCst), 1, "même clé, appels simultanés : un seul paiement ({r:?})");
+    }
+
+    /// Revue (avis non bloquants traités) : lot JSON-RPC, ligne démesurée, montant hors bornes.
+    #[test]
+    fn revue_lot_ligne_geante_montant_hors_bornes() {
+        let s = serveur(pol());
+        let mut entree = b"[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}]\n".to_vec();
+        entree.extend(std::iter::repeat_n(b'a', LIGNE_MAX + 10));
+        entree.extend(b"\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}\n");
+        let mut sortie = Vec::new();
+        s.servir(&entree[..], &mut sortie).unwrap();
+        let lignes: Vec<Value> = String::from_utf8(sortie).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        assert_eq!(lignes.len(), 3, "{lignes:?}");
+        assert_eq!(lignes[0]["error"]["code"], -32600);
+        assert_eq!(lignes[1]["error"]["message"], "request too large");
+        assert_eq!(lignes[2]["id"], 2, "le serveur continue après la ligne démesurée");
+        let r = appel(&s, json!({ "to": adr(7), "amount_sompi": u64::MAX, "idempotency_key": "cle-hors-bornes" }));
+        assert_eq!(r["structuredContent"]["code"], "invalid_amount", "{r}");
     }
 
     /// Revue : un octet hors UTF-8 sur l'entrée ne doit pas arrêter le serveur (erreur de syntaxe,
