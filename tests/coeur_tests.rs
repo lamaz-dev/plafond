@@ -1,9 +1,12 @@
-//! Cœur v0.9.2 (budget sans mémoire, adresse de retour, rechargement sans clé, lignée KIP-20,
-//! retrait partiel, pièces de retour sans lignée) : comportement du contrat contre le vrai moteur de
+//! Cœur v0.10 (budget sans mémoire, adresse de retour, rechargement sans clé, lignée KIP-20,
+//! retrait partiel, pièces de retour sans lignée, destinataire imposé facultatif) : comportement du
+//! contrat contre le vrai moteur de
 //! script. Les règles de `pay` sont celles de la v0.7, celles de `absorb` celles de la v0.8 ; la v0.9
 //! a ajouté la règle de lignée (une pièce de la lignée a au plus une héritière, sa propre sortie) ;
 //! la v0.9.2 ajoute à `ownerControl` le retrait partiel (frais au rythme du contrat) et exige que
-//! tout ce qui part à l'adresse de retour soit une pièce ordinaire, sans aucune lignée.
+//! tout ce qui part à l'adresse de retour soit une pièce ordinaire, sans aucune lignée ; la v0.10
+//! permet d'imposer le seul bénéficiaire de `pay` (empreinte nulle : libre, comme en v0.9.2). Sauf
+//! mention contraire, les essais utilisent un coffre libre.
 //! Dans ces essais, les pièces du coffre portent la lignée `LIGNEE` et, sauf mention contraire, toute
 //! sortie à l'adresse du coffre est déclarée dans cette lignée (voir `sorties`).
 //! Le verrou relatif est donné par `sequence` : le script exige `sequence ≥ délai` (OpCheckSequenceVerify),
@@ -51,7 +54,12 @@ fn retour() -> ScriptPublicKey {
     p2pk(&kp(11))
 }
 fn art_avec(c: i64, r: i64) -> SilAbiArtifact {
-    compile_contract(SOURCE, &[x(1).into(), x(2).into(), c.into(), r.into(), spk_hash(&retour()).into()], CompileOptions::default()).unwrap()
+    art_complet(c, r, vec![0; 32])
+}
+/// `dest` : empreinte du seul bénéficiaire permis (v0.10), 32 zéros pour un coffre libre.
+fn art_complet(c: i64, r: i64, dest: Vec<u8>) -> SilAbiArtifact {
+    compile_contract(SOURCE, &[x(1).into(), x(2).into(), c.into(), r.into(), spk_hash(&retour()).into(), dest.into()], CompileOptions::default())
+        .unwrap()
 }
 fn art() -> SilAbiArtifact {
     art_avec(C, R)
@@ -376,11 +384,40 @@ fn piece_de_retour_sans_lignee() {
 }
 
 #[test]
+fn destinataire_impose() {
+    let a = art_complet(C, R, spk_hash(&vendeur()));
+    let m = moi(&a);
+    let pay = 50_000_000;
+    let seq = attente(pay + FEE);
+    assert!(run(&a, 2, "pay", vec![(pay, vendeur()), (V - pay - FEE, m.clone())], seq), "le destinataire imposé : accepté");
+    assert!(!run(&a, 2, "pay", vec![(pay, p2pk(&kp(8))), (V - pay - FEE, m.clone())], seq), "un autre destinataire : refusé");
+    assert!(!run(&a, 2, "pay", vec![(pay, retour()), (V - pay - FEE, m.clone())], seq), "l'adresse de retour par `pay` : refusée");
+    // Même script, version de script différente : empreinte différente, refusé.
+    let autre_version = ScriptPublicKey::new(1, vendeur().script().to_vec().into());
+    assert!(!run(&a, 2, "pay", vec![(pay, autre_version), (V - pay - FEE, m.clone())], seq), "même script, autre version : refusé");
+    // Le rythme et le plafond restent ceux du coffre, même vers le bon destinataire.
+    assert!(!run(&a, 2, "pay", vec![(pay, vendeur()), (V - pay - FEE, m.clone())], seq - 1), "trop tôt : refusé");
+    assert!(!run(&a, 2, "pay", vec![(C as u64, vendeur()), (V - C as u64 - FEE, m.clone())], attente(C as u64 + FEE)), "au-delà du plafond : refusé");
+    // La clé du propriétaire ne paie toujours pas, même le destinataire imposé.
+    assert!(!run(&a, 1, "pay", vec![(pay, vendeur()), (V - pay - FEE, m.clone())], seq), "propriétaire via pay : refusé");
+    // Le propriétaire garde ses gestes (gel vers l'adresse de retour, rechargement).
+    assert!(run(&a, 1, "ownerControl", vec![(V - FEE, retour())], 0), "gel vers l'adresse de retour : accepté");
+    assert!(run(&a, 1, "ownerControl", vec![(V, m.clone())], 0), "rechargement : accepté");
+    // Coffre libre (empreinte nulle) : n'importe quel bénéficiaire, comme en v0.9.2.
+    let l = art();
+    assert!(run(&l, 2, "pay", vec![(pay, p2pk(&kp(8))), (V - pay - FEE, moi(&l))], seq), "coffre libre : autre destinataire accepté");
+    // Les deux coffres n'ont pas la même adresse : le destinataire fait partie de l'identité du coffre.
+    assert_ne!(moi(&a), moi(&l));
+}
+
+#[test]
 fn taille_du_coeur() {
     let a = art();
     let n = bytecode(&a).len();
-    eprintln!("Cœur v0.9.2 : {n} octets ; attente pour 0,5 KAS = {} DAA", attente(50_000_000 + FEE));
+    eprintln!("Cœur v0.10 : {n} octets ; attente pour 0,5 KAS = {} DAA", attente(50_000_000 + FEE));
     // v0.9 : 376 octets. Le retrait partiel et la règle « pièce de retour sans lignée » en ajoutent
     // 174 (dont 33 pour l'identifiant nul et 33 pour l'empreinte de l'adresse de retour, répétée).
-    assert!(n < 560, "le cœur doit rester minimal ({n} octets)");
+    // v0.10 : 660 octets (+110) : le paramètre `destinataireSpkHash` (33), l'empreinte nulle de la
+    // branche « libre » (33) et la comparaison au bénéficiaire.
+    assert!(n < 680, "le cœur doit rester minimal ({n} octets)");
 }

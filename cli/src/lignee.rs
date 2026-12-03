@@ -1307,6 +1307,19 @@ mod tests {
             assert_eq!(entree(crate::coeur::SOURCE_V092, nom), entree(crate::coeur::SOURCE_V09, nom), "l'entrée {nom} doit être celle de la v0.9");
         }
         assert_ne!(entree(crate::coeur::SOURCE_V092, "ownerControl"), entree(crate::coeur::SOURCE_V09, "ownerControl"));
+        // v0.10 : la v0.9.2 archivée à l'identique ; `ownerControl` et `absorb` inchangés ; `pay` est
+        // celui de la v0.9.2 plus le seul bloc « destinataire imposé », et rien d'autre.
+        assert_eq!(b2(crate::coeur::SOURCE_V092.as_bytes()), "67d122e02a1c404f2ad6f76036f1586dc9b0ad1736d56488c97625330e95f91d", "source v0.9.2 archivé à l'identique");
+        for nom in ["ownerControl", "absorb"] {
+            assert_eq!(entree(crate::coeur::SOURCE_V010, nom), entree(crate::coeur::SOURCE_V092, nom), "l'entrée {nom} doit être celle de la v0.9.2");
+        }
+        let bloc = "\n        // Destinataire imposé (v0.10) : si l'empreinte n'est pas nulle, le bénéficiaire (sortie 0)\n        // est ce script et aucun autre. Nulle : bénéficiaire libre, comme en v0.9.2.\n        byte[32] libre = byte[32](0x0000000000000000000000000000000000000000000000000000000000000000);\n        if (destinataireSpkHash != libre) {\n            require(blake2b(tx.outputs[0].scriptPubKey) == destinataireSpkHash);\n        }\n";
+        assert_eq!(entree(crate::coeur::SOURCE_V010, "pay").replace(bloc, ""), entree(crate::coeur::SOURCE_V092, "pay"), "pay v0.10 = pay v0.9.2 plus le destinataire imposé");
+        let libre = r.artifact_v010(None).unwrap();
+        let impose = r.artifact_v010(Some(empreinte(&p2pk(3)).try_into().unwrap())).unwrap();
+        assert_ne!(vault_spk(&libre), vault_spk(&impose), "le destinataire fait partie de l'adresse du coffre");
+        assert_ne!(vault_spk(&libre), vault_spk(&r.artifact_v092().unwrap()), "le cœur v0.10 a une autre adresse que le v0.9.2");
+        assert!(r.artifact_v010(Some([0u8; 32])).is_err(), "empreinte nulle explicite refusée");
         assert!(!crate::coeur::SOURCE_V092.contains("entry ownerWithdraw"), "le retrait partiel est une branche de ownerControl");
         assert_eq!(entree(SOURCE, "recharger"), entree(SOURCE_V02, "recharger"), "l'entrée recharger du sas est inchangée");
         let regle = "\n        // v0.2.1 : une pièce ordinaire, sans aucune lignée (une genèse la marquerait).\n        require(OpOutputCovenantId(i) == byte[32](0x0000000000000000000000000000000000000000000000000000000000000000));";

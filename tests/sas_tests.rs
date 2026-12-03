@@ -1,4 +1,4 @@
-//! Sas de rechargement v0.2.1 (contracts/sas.sil) avec le cœur v0.9.2 (contracts/coeur.sil) : comportement
+//! Sas de rechargement v0.2.1 (contracts/sas.sil) avec le cœur v0.10 (contracts/coeur.sil, ici sans destinataire imposé) : comportement
 //! des deux contrats ensemble contre le vrai moteur de script, compilateur figé. Chaque entrée de la
 //! transaction est exécutée. Banc complet (attaques nommées, sabotages, fuzzing) : cli/src/lignee.rs.
 //! Les pièces du coffre portent la lignée `LIGNEE` ; le sas est lié à cette lignée.
@@ -50,7 +50,7 @@ const LIGNEE: Hash = Hash::from_bytes([0xA1; 32]);
 const FAUSSE: Hash = Hash::from_bytes([0xB2; 32]);
 /// Coffre v0.9 : propriétaire 1, agent `agent`, adresse de retour = clé 11.
 fn coffre(agent: u8) -> SilAbiArtifact {
-    compile_contract(COEUR, &[x(1).into(), x(agent).into(), C.into(), R.into(), spk_hash(&p2pk(11)).into()], CompileOptions::default()).unwrap()
+    compile_contract(COEUR, &[x(1).into(), x(agent).into(), C.into(), R.into(), spk_hash(&p2pk(11)).into(), vec![0u8; 32].into()], CompileOptions::default()).unwrap()
 }
 fn sas(c: &SilAbiArtifact) -> SilAbiArtifact {
     compile_contract(

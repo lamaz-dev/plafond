@@ -28,9 +28,13 @@ pub const SOURCE: &str = include_str!("../../contracts/archive/coeur-v0.7.sil");
 /// Cœur v0.9.1 (contracts/coeur.sil) : v0.9 plus l'entrée `ownerWithdraw` (retrait partiel par le
 /// propriétaire, frais au rythme du contrat). Utilisé par src/lignee.rs.
 pub const SOURCE_V091: &str = include_str!("../../contracts/archive/coeur-v0.9.1.sil");
-/// Cœur v0.9.2 (contracts/coeur.sil) : le retrait partiel est une branche de `ownerControl`, et
-/// toute sortie vers l'adresse de retour est une pièce ordinaire, sans aucune lignée (W10 fermé).
-pub const SOURCE_V092: &str = include_str!("../../contracts/coeur.sil");
+/// Cœur v0.9.2 (contracts/archive/coeur-v0.9.2.sil, à l'identique) : le retrait partiel est une
+/// branche de `ownerControl`, et toute sortie vers l'adresse de retour est une pièce ordinaire, sans
+/// aucune lignée (W10 fermé). Celui que l'outil déploie et relit aujourd'hui.
+pub const SOURCE_V092: &str = include_str!("../../contracts/archive/coeur-v0.9.2.sil");
+/// Cœur v0.10 (contracts/coeur.sil) : v0.9.2 plus le destinataire imposé facultatif dans `pay`
+/// (paramètre `destinataireSpkHash`, 32 zéros = libre). Pas encore déployé par l'outil.
+pub const SOURCE_V010: &str = include_str!("../../contracts/coeur.sil");
 /// Cœur v0.9, archivé à l'identique : v0.8 plus la lignée KIP-20 (le nombre de pièces du coffre ne
 /// peut plus augmenter), sans retrait partiel. Jamais déployé.
 pub const SOURCE_V09: &str = include_str!("../../contracts/archive/coeur-v0.9.sil");
@@ -186,6 +190,22 @@ impl Coeur {
         let args: Vec<ArtifactValue> =
             vec![self.owner.clone().into(), self.agent.clone().into(), self.capacite.into(), self.periode.into(), retour.into()];
         Ok(compile_to_sil_abi_artifact_with_options(SOURCE_V092, &args, CompileOptions::default())?)
+    }
+
+    /// Cœur v0.10 : v0.9.2 plus le destinataire imposé. `destinataire` : empreinte blake2b du script
+    /// du seul bénéficiaire permis, `None` pour un coffre libre (32 zéros, `pay` de la v0.9.2).
+    pub fn artifact_v010(&self, destinataire: Option<[u8; 32]>) -> Res<SilAbiArtifact> {
+        self.verifier()?;
+        let retour = self.retour.clone().ok_or("le cœur v0.10 exige une adresse de retour")?;
+        let dest = destinataire.unwrap_or([0u8; 32]);
+        // Une empreinte nulle signifie « libre » : un appelant ne peut pas l'obtenir par erreur en
+        // passant une vraie adresse, mais on refuse explicitement Some(zéros), qui serait ambigu.
+        if destinataire == Some([0u8; 32]) {
+            return Err("destinataire imposé : empreinte nulle refusée (utilisez None pour un coffre libre)".into());
+        }
+        let args: Vec<ArtifactValue> =
+            vec![self.owner.clone().into(), self.agent.clone().into(), self.capacite.into(), self.periode.into(), retour.into(), dest.to_vec().into()];
+        Ok(compile_to_sil_abi_artifact_with_options(SOURCE_V010, &args, CompileOptions::default())?)
     }
 
     /// Âge exigé (unités DAA) pour dépenser `spent`, paiement et frais compris.
