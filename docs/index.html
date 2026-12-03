@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Plafond: what is your AI agents' worst case?</title>
-<meta name="description" content="A risk engine for AI agents, enforced by Kaspa covenants: maximum loss now, over 24 hours, covered and not covered, live. Open source prototype on Kaspa testnet-10, not audited.">
+<title>Plafond: everyone sells limits, Plafond proves them</title>
+<meta name="description" content="Caps what your AI agents can spend, with a limit enforced by Kaspa covenants, and lets your company produce an attestation of its maximum exposure. Open source prototype on Kaspa testnet-10, not audited.">
 <link rel="icon" type="image/svg+xml" href="assets/plafond-icone.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <meta property="og:title" content="Plafond">
-<meta property="og:description" content="What is your AI agents' worst case? Maximum loss, guaranteed by Kaspa covenants.">
+<meta property="og:description" content="Everyone sells limits. Nobody proves them. Plafond does.">
 <meta property="og:image" content="assets/plafond-logo-fond-sombre.png">
 <style>
 @font-face{font-family:"Space Grotesk";src:url(assets/fonts/SpaceGrotesk.woff2) format("woff2");font-weight:300 700;font-display:swap}
@@ -39,8 +39,6 @@ h1 em{font-style:normal;color:var(--menthe);display:block}
 .btn:hover{text-decoration:none;border-color:var(--menthe)}
 .btn.plein{background:var(--menthe);color:#04221B;border-color:var(--menthe)}
 .btn.plein:hover{filter:brightness(1.08)}
-.video{margin:56px auto 0;max-width:960px;border-radius:18px;overflow:hidden;border:1px solid var(--ligne);box-shadow:0 30px 80px rgba(0,0,0,.55);background:#000}
-.video video{display:block;width:100%;height:auto}
 section{padding:88px 0;border-top:1px solid var(--ligne)}
 h2{font-size:clamp(28px,3.6vw,40px);font-weight:600;margin:0 0 14px;line-height:1.15}
 .intro{color:var(--doux);max-width:680px;margin:0 0 44px;font-size:18px}
@@ -75,7 +73,7 @@ html[lang=en] [data-l=en],html[lang=fr] [data-l=fr]{display:revert}
   <div class="enveloppe">
     <a class="marque" href="#" aria-label="Plafond">
       <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="9" width="48" height="6" rx="3" fill="#3DDBB4"/><rect x="11" y="40" width="11" height="16" rx="2.5" fill="#3DDBB4" opacity=".45"/><rect x="26.5" y="30" width="11" height="26" rx="2.5" fill="#3DDBB4" opacity=".72"/><rect x="42" y="20" width="11" height="36" rx="2.5" fill="#3DDBB4"/></svg>
-      <span>plafond<b>.ai</b></span>
+      <span>plafond</span>
     </a>
     <nav>
       <a href="#comment"><span data-l="en">How it works</span><span data-l="fr">Fonctionnement</span></a>
@@ -90,16 +88,11 @@ html[lang=en] [data-l=en],html[lang=fr] [data-l=fr]{display:revert}
   <div class="hero">
     <div class="enveloppe">
       <div class="statut">● <span data-l="en">Open-source prototype · Kaspa testnet-10 · not audited yet</span><span data-l="fr">Prototype open source · testnet-10 de Kaspa · pas encore audité</span></div>
-      <h1><span data-l="en">What is your <em>worst case?</em></span><span data-l="fr">Quel est votre <em>pire scénario ?</em></span></h1>
-      <p class="sous"><span data-l="en">Plafond tells you how much your AI agents can lose at most, right now and over the next 24 hours. The Kaspa network enforces it, not our servers: even a hacked agent can't go beyond.</span><span data-l="fr">Plafond vous dit combien vos agents IA peuvent perdre au maximum, maintenant et sur les prochaines 24 heures. C'est le réseau Kaspa qui l'impose, pas nos serveurs : même un agent piraté ne peut pas aller au-delà.</span></p>
+      <h1><span data-l="en">Everyone sells limits. <em>Plafond proves them.</em></span><span data-l="fr">Tout le monde vend des limites. <em>Plafond les prouve.</em></span></h1>
+      <p class="sous"><span data-l="en">Plafond caps what your AI agents can spend, with a limit enforced by the Kaspa network (testnet today), within the vault's rules, even if an agent's key leaks. Your company produces an attestation of its maximum exposure, and its insurer or auditor can check the cap by itself, without going through us.</span><span data-l="fr">Plafond limite ce que vos agents IA peuvent dépenser, avec une limite imposée par le réseau Kaspa (aujourd'hui son réseau de test), dans les règles du coffre, même si la clé d'un agent fuit. Votre entreprise produit une attestation de son exposition maximale, que son assureur ou son auditeur peut vérifier par lui-même, sans passer par nous.</span></p>
       <div class="boutons">
         <a class="btn plein" href="#essayer"><span data-l="en">Run the demo</span><span data-l="fr">Lancer la démo</span></a>
         <a class="btn" href="https://github.com/lamaz-dev/plafond"><span data-l="en">Read the code</span><span data-l="fr">Lire le code</span></a>
-      </div>
-      <div class="video">
-        <video id="video" controls playsinline preload="metadata" poster="media/affiche-en.jpg">
-          <source id="video-src" src="media/plafond-en.mp4" type="video/mp4">
-        </video>
       </div>
     </div>
   </div>
@@ -107,24 +100,24 @@ html[lang=en] [data-l=en],html[lang=fr] [data-l=fr]{display:revert}
   <section id="comment">
     <div class="enveloppe">
       <h2><span data-l="en">One question, four figures</span><span data-l="fr">Une question, quatre chiffres</span></h2>
-      <p class="intro"><span data-l="en">Agents will only be trusted with money at scale if their exposure is measurable, verifiable and guaranteed. Plafond keeps the answer on screen, live, as agents pay, get blocked or get stopped.</span><span data-l="fr">Les agents ne se verront confier de l'argent à grande échelle que si leur exposition est mesurable, vérifiable et garantie. Plafond garde la réponse à l'écran, en direct, quand un agent paie, se fait bloquer ou est arrêté.</span></p>
+      <p class="intro"><span data-l="en">Agents will only be trusted with money at scale if their exposure is measurable, verifiable and enforced by the network. Plafond keeps the answer on screen, live, as agents pay, get blocked or get stopped.</span><span data-l="fr">Les agents ne se verront confier de l'argent à grande échelle que si leur exposition est mesurable, vérifiable et imposée par le réseau. Plafond garde la réponse à l'écran, en direct, quand un agent paie, se fait bloquer ou est arrêté.</span></p>
       <div class="grille">
         <div class="carte"><div class="pastille">1</div>
           <h3><span data-l="en">Maximum loss now</span><span data-l="fr">Perte maximale maintenant</span></h3>
-          <p><span data-l="en">What could leave if every agent turned hostile this second. Not an estimate: the exact amount the network would still accept.</span><span data-l="fr">Ce qui pourrait partir si tous les agents devenaient hostiles à l'instant. Pas une estimation : le montant exact que le réseau accepterait encore.</span></p></div>
+          <p><span data-l="en">What could leave if every agent turned hostile this second. Within the vault's rules: the amount the network would still accept.</span><span data-l="fr">Ce qui pourrait partir si tous les agents devenaient hostiles à l'instant. Dans les règles du coffre : le montant que le réseau accepterait encore.</span></p></div>
         <div class="carte"><div class="pastille">2</div>
           <h3><span data-l="en">Maximum loss over 24 h</span><span data-l="fr">Perte maximale sur 24 h</span></h3>
-          <p><span data-l="en">Budgets refill over time; this figure includes that. At creation, each mandate gets a curve: its total loss at any date, never exceeded. An emergency stop brings it to zero in one click.</span><span data-l="fr">Les budgets se rechargent avec le temps ; ce chiffre en tient compte. À sa création, chaque mandat reçoit une courbe : sa perte totale à chaque date, jamais dépassée. L'arrêt d'urgence la ramène à zéro en un clic.</span></p></div>
+          <p><span data-l="en">Budgets refill over time; this figure includes that. At creation, each mandate gets a curve: its maximum total loss at any date, within the vault's rules. An emergency stop brings it to zero in one click.</span><span data-l="fr">Les budgets se rechargent avec le temps ; ce chiffre en tient compte. À sa création, chaque mandat reçoit une courbe : sa perte totale maximale à chaque date, dans les règles du coffre. L'arrêt d'urgence la ramène à zéro en un clic.</span></p></div>
         <div class="carte"><div class="pastille">3</div>
-          <h3><span data-l="en">Covered, not covered</span><span data-l="fr">Couvert, non couvert</span></h3>
-          <p><span data-l="en">What the network enforces, and what it doesn't reach, said plainly. Anyone can recompute it from public data, without trusting us.</span><span data-l="fr">Ce que le réseau impose, et ce qu'il n'atteint pas, dit clairement. Tout le monde peut refaire le calcul à partir de données publiques, sans nous croire sur parole.</span></p></div>
+          <h3><span data-l="en">Enforced by the network, outside the limit</span><span data-l="fr">Imposé par le réseau, hors limite</span></h3>
+          <p><span data-l="en">What the network enforces, and what it doesn't reach, said plainly. Anyone can recompute it from public data and check it for themselves.</span><span data-l="fr">Ce que le réseau impose, et ce qu'il n'atteint pas, dit clairement. Tout le monde peut refaire le calcul à partir de données publiques et le vérifier par soi-même.</span></p></div>
       </div>
 
       <div class="preuves" style="margin-top:20px">
         <div class="chiffre"><b>7/7</b><span data-l="en">demo steps verified on testnet-10</span><span data-l="fr">étapes de la démo vérifiées sur testnet-10</span></div>
         <div class="chiffre"><b>0</b><span data-l="en">over-budget payments accepted by the network</span><span data-l="fr">paiement hors budget accepté par le réseau</span></div>
         <div class="chiffre"><b>56</b><span data-l="en">risks analysed in the threat model</span><span data-l="fr">risques analysés dans le modèle de menace</span></div>
-        <div class="chiffre"><b>211</b><span data-l="en">bytes: the whole vault contract, one rule</span><span data-l="fr">octets : tout le contrat du coffre, une seule règle</span></div>
+        <div class="chiffre"><b>550</b><span data-l="en">bytes: the whole vault core contract (v0.9.2)</span><span data-l="fr">octets : tout le cœur du contrat du coffre (v0.9.2)</span></div>
         <div class="chiffre"><b>1</b><span data-l="en">command to run the whole demo</span><span data-l="fr">commande pour lancer toute la démo</span></div>
       </div>
     </div>
@@ -135,10 +128,10 @@ html[lang=en] [data-l=en],html[lang=fr] [data-l=fr]{display:revert}
       <h2><span data-l="en">What the budget covers, and what it doesn't</span><span data-l="fr">Ce que couvre le budget, et ce qu'il ne couvre pas</span></h2>
       <p class="intro"><span data-l="en">The budget limits payments made by the agent. It does not limit invoices your providers send you directly.</span><span data-l="fr">Le budget limite les paiements effectués par l'agent. Il ne limite pas les factures que vos fournisseurs vous envoient directement.</span></p>
       <div class="couvre">
-        <div class="carte oui"><h3><span data-l="en">✓ Covered</span><span data-l="fr">✓ Couvert</span></h3>
-          <p><span data-l="en">Everything the agent pays itself from its vault: pay-per-use APIs, data, services (HTTP 402 / x402). Over the limit, the payment is refused, even if the agent is hacked.</span><span data-l="fr">Tout ce que l'agent paie lui-même depuis son coffre : API à l'usage, données, services (HTTP 402 / x402). Au-delà de la limite, le paiement est refusé, même si l'agent est piraté.</span></p></div>
-        <div class="carte non"><h3><span data-l="en">✗ Not covered</span><span data-l="fr">✗ Non couvert</span></h3>
-          <p><span data-l="en">Subscriptions and invoices billed to you directly (OpenAI, Anthropic, AWS…), even if the agent's key is stored in Plafond. Set a spending limit with those providers too.</span><span data-l="fr">Les abonnements et factures qu'on vous adresse directement (OpenAI, Anthropic, AWS…), même si la clé de l'agent est rangée dans Plafond. Fixez aussi une limite chez ces fournisseurs.</span></p></div>
+        <div class="carte oui"><h3><span data-l="en">✓ Enforced by the network</span><span data-l="fr">✓ Imposé par le réseau</span></h3>
+          <p><span data-l="en">Everything the agent pays itself from its vault: pay-per-use APIs, data, services (HTTP 402 / x402). Over the limit, the payment is refused by the network, within the vault's rules, even if the agent's key leaks.</span><span data-l="fr">Tout ce que l'agent paie lui-même depuis son coffre : API à l'usage, données, services (HTTP 402 / x402). Au-delà de la limite, le réseau refuse le paiement, dans les règles du coffre, même si la clé de l'agent fuit.</span></p></div>
+        <div class="carte non"><h3><span data-l="en">✗ Outside the limit</span><span data-l="fr">✗ Hors limite</span></h3>
+          <p><span data-l="en">Subscriptions and invoices billed to you directly (your AI and cloud providers), even if the agent's key is stored in Plafond. Set a spending limit with those providers too.</span><span data-l="fr">Les abonnements et factures qu'on vous adresse directement (vos fournisseurs d'IA et de cloud), même si la clé de l'agent est rangée dans Plafond. Fixez aussi une limite chez ces fournisseurs.</span></p></div>
       </div>
     </div>
   </section>
@@ -161,6 +154,7 @@ cd plafond
     <div class="enveloppe">
       <h2><span data-l="en">Honest status</span><span data-l="fr">Où en est le projet, honnêtement</span></h2>
       <div class="etapes">
+        <div class="etape"><div><b><span data-l="en">Our recommendation: everything in KAS</span><span data-l="fr">Notre recommandation : tout en KAS</span></b><span data-l="en">Agents pay vendors directly in KAS from their vault, one authorised vendor per agent vault (in progress). In KAS, the cap is held by the network all the way to the vendor's payment; with a card, it stops at the top-up.</span><span data-l="fr">L'agent paie le vendeur directement en KAS depuis son coffre, avec un vendeur autorisé par coffre d'agent (en cours). En KAS, la limite est tenue par le réseau jusqu'au paiement du vendeur. Avec une carte, elle s'arrête à la recharge.</span></div></div>
         <div class="etape"><div><b><span data-l="en">Working on testnet-10</span><span data-l="fr">Fonctionne sur le testnet-10</span></b><span data-l="en">Contracts, demo, console and survival mode, with a loss bound proven and tested against the real Kaspa script engine.</span><span data-l="fr">Contrats, démo, console et mode survie, avec une borne de perte démontrée et testée contre le vrai moteur de scripts Kaspa.</span></div></div>
         <div class="etape"><div><b><span data-l="en">Not audited yet</span><span data-l="fr">Pas encore audité</span></b><span data-l="en">Reviewed by automated adversarial reviews only. A human security audit comes before any mainnet use.</span><span data-l="fr">Relu uniquement par des revues adverses automatisées. Un audit de sécurité humain passera avant tout usage sur le réseau principal.</span></div></div>
         <div class="etape"><div><b><span data-l="en">Mainnet after the audit</span><span data-l="fr">Réseau principal après l'audit</span></b><span data-l="en">Covenants have been live on Kaspa mainnet since June 30, 2026 (Toccata). Plafond is not deployed there yet: do not use it with real KAS before the audit.</span><span data-l="fr">Les covenants sont actifs sur le réseau principal de Kaspa depuis le 30 juin 2026 (Toccata). Plafond n'y est pas encore déployé : n'y mettez pas de vrais KAS avant l'audit.</span></div></div>
@@ -173,18 +167,15 @@ cd plafond
 <footer>
   <div class="enveloppe">
     <span>© 2026 Lamaz · Plafond · <span data-l="en">ISC license</span><span data-l="fr">licence ISC</span> · <span data-l="en">Built on</span><span data-l="fr">Construit sur</span> <a href="https://kaspa.org">Kaspa</a></span>
-    <span><span data-l="en">Interface shown in the video is a preview; the console log is real.</span><span data-l="fr">L'interface de la vidéo est un aperçu ; le journal de la console est réel.</span></span>
   </div>
 </footer>
 
 <script>
 (function(){
-  var html=document.documentElement, btn=document.getElementById('langue'), v=document.getElementById('video'), src=document.getElementById('video-src');
+  var html=document.documentElement, btn=document.getElementById('langue');
   function choisir(l){
     html.lang=l; btn.textContent = l==='en' ? 'FR' : 'EN';
-    document.title = l==='en' ? 'Plafond: give your AI agents a budget, not your whole treasury' : 'Plafond : donnez un budget à vos agents, pas toute votre trésorerie';
-    var f='media/plafond-'+l+'.mp4';
-    if(src.getAttribute('src')!==f){ src.setAttribute('src',f); v.poster='media/affiche-'+l+'.jpg'; v.load(); }
+    document.title = l==='en' ? 'Plafond: everyone sells limits, Plafond proves them' : 'Plafond : tout le monde vend des limites, Plafond les prouve';
     try{ localStorage.setItem('langue',l) }catch(e){}
   }
   var l; try{ l=localStorage.getItem('langue') }catch(e){}

@@ -7,7 +7,7 @@ address the security team can watch and stop.
 
 The gateway is built on one rule: **a compromised gateway must not cost more than the vaults already allow.**
 
-## What it guarantees
+## What it enforces
 
 | | |
 |---|---|

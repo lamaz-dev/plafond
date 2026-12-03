@@ -8,7 +8,7 @@ coffre à covenant, derrière une adresse que l'équipe de sécurité surveille 
 La passerelle repose sur une règle : **une passerelle piratée ne doit pas coûter plus que ce que les coffres
 permettent déjà.**
 
-## Ce qu'elle garantit
+## Ce qu'elle impose
 
 | | |
 |---|---|

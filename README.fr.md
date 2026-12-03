@@ -5,9 +5,9 @@
 </picture>
 </p>
 
-<h3 align="center">Quel est votre pire scénario ?</h3>
+<h3 align="center">Tout le monde vend des limites. Personne ne les prouve. Plafond prouve.</h3>
 
-<p align="center">Plafond vous dit combien vos agents IA peuvent perdre au maximum, maintenant et sur les prochaines 24 heures, et le réseau Kaspa l'impose, même si un agent est piraté.<br><sub>Réseau de test seulement, pas encore audité : n'utilisez pas de vrais fonds.</sub></p>
+<p align="center">Plafond limite ce que vos agents IA peuvent dépenser, avec une limite imposée par le réseau Kaspa (aujourd'hui son réseau de test), dans les règles du coffre, même si la clé d'un agent fuit. Votre entreprise produit une attestation de son exposition maximale, que son assureur ou son auditeur peut vérifier par lui-même, sans passer par nous.<br><sub>Réseau de test seulement, pas encore audité : n'utilisez pas de vrais fonds.</sub></p>
 
 <p align="center">
 <a href="https://github.com/lamaz-dev/plafond/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/lamaz-dev/plafond/actions/workflows/ci.yml/badge.svg?branch=main"></a>
@@ -20,18 +20,20 @@
 
 # Plafond
 
-Un moteur de risque pour agents IA, garanti par des covenants Kaspa. Le projet s'appelait auparavant `kaspa-agent-vault`.
+Des limites de dépense pour agents IA, imposées par des covenants Kaspa. Le projet s'appelait auparavant `kaspa-agent-vault`.
 
-Les agents ne se verront confier de l'argent à grande échelle que si leur exposition financière est mesurable, vérifiable et garantie. Plafond répond en permanence à une seule question, en quatre chiffres :
+Les agents ne se verront confier de l'argent à grande échelle que si leur exposition financière est mesurable, vérifiable et imposée par le réseau. Plafond répond en permanence à une seule question, en quatre chiffres :
 
 | | |
 |---|---|
 | **Perte maximale maintenant** | ce qui pourrait partir si tous les agents devenaient hostiles à l'instant |
 | **Perte maximale sur 24 h** | la même chose, sur les prochaines 24 heures |
-| **Couvert** | ce que le réseau impose lui-même |
-| **Non couvert** | ce que la garantie n'atteint pas, dit clairement |
+| **Imposé par le réseau** | ce que le réseau impose lui-même |
+| **Hors limite** | ce que le réseau n'atteint pas, dit clairement |
 
-Les budgets, coffres et modes de paiement sont les moyens ; le pire scénario garanti est le produit ([spécification du moteur](spec/moteur-de-risque.md)).
+Les budgets, coffres et modes de paiement sont les moyens ; la perte maximale, imposée par le réseau, est le produit ([spécification du moteur](spec/moteur-de-risque.md)).
+
+**Notre recommandation :** l'agent paie le vendeur directement en KAS depuis son coffre (en cours). En KAS, la limite est tenue par le réseau jusqu'au paiement du vendeur. Avec une carte, elle s'arrête à la recharge.
 
 *[English](README.md) · Français*
 
@@ -55,10 +57,10 @@ Vous préférez la ligne de commande ou compiler vous-même ? Voir [Compiler et 
 - ✅ reproductible en une commande : `./verify-proof.sh`
 - ✅ tests automatiques à chaque envoi, longue campagne de fuzzing chaque semaine
 - ✅ **passerelle d'entreprise** : un seul point d'entrée pour plusieurs agents, sans clé de propriétaire, clés d'API stockées en empreinte, arrêt d'urgence persistant, journal d'audit chaîné ([GATEWAY.fr.md](GATEWAY.fr.md))
-- ⚠️ pas encore relu de façon indépendante, pas audité
+- ⚠️ relectures adverses automatisées seulement ; pas encore d'audit humain indépendant
 - ⚠️ aucun déploiement sur le réseau principal ; ne pas utiliser avec de vrais fonds
 
-Historique : jusqu'à la v0.5.1, le coffre était un seau à jetons avec état et lignée KIP-20 ([preuve v0.5.1](spec/borne-de-perte.md)) ; l'outil sait toujours geler ces coffres. Avis de sécurité : [faille de rythme v0.4, corrigée en v0.5](spec/advisories/2026-11-20-v0.4-temps-mis-de-cote.md) · [constats de la première relecture indépendante, corrigés en v0.5.1](spec/advisories/2026-11-20-v0.5-relecture-independante.md).
+Historique : jusqu'à la v0.5.1, le coffre était un seau à jetons avec état et lignée KIP-20 ([preuve v0.5.1](spec/borne-de-perte.md)) ; l'outil sait toujours geler ces coffres. Avis de sécurité : [faille de rythme v0.4, corrigée en v0.5](spec/advisories/2026-11-20-v0.4-temps-mis-de-cote.md) · [constats de la première relecture adverse (automatisée), corrigés en v0.5.1](spec/advisories/2026-11-20-v0.5-relecture-independante.md).
 Signalez les failles en privé, comme indiqué dans [SECURITY.md](SECURITY.md).
 
 ## Vue d'ensemble
@@ -168,7 +170,7 @@ L'outil affiche ses messages en français.
 - [spec/threat-model.md](spec/threat-model.md) : risques, parades et tests qui les couvrent.
 - [spec/invariants.md](spec/invariants.md) : invariants et tests de propriétés.
 - [contracts/ardoise.sil](contracts/ardoise.sil) : l'ardoise (prototype) : micropaiements répétés à un même vendeur, signés hors chaîne par l'agent et réglés en une seule transaction ; contrat et tests faits ; commandes `ardoise-ouvrir`, `ardoise-bon`, `ardoise-clore`, `ardoise-rembourser` (testnet).
-- [spec/moteur-de-risque.md](spec/moteur-de-risque.md) : le moteur de risque : perte maximale maintenant, sur 24 h, par agent et par vendeur, et ce que la garantie ne couvre pas.
+- [spec/moteur-de-risque.md](spec/moteur-de-risque.md) : le moteur de risque : perte maximale maintenant, sur 24 h, par agent et par vendeur, et ce que le réseau ne couvre pas.
 - [spec/pre-audit.md](spec/pre-audit.md) : périmètre, formes de transaction, hypothèses de consensus, questions ouvertes.
 - [BUG-BOUNTY.md](BUG-BOUNTY.md) : règles de la prime aux bugs prévue.
 

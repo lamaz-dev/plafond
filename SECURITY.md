@@ -32,13 +32,13 @@ x402. Réseau de test seulement : **prototype non audité, à ne jamais utiliser
 Rules, out-of-scope items and the planned bounty: see [`BUG-BOUNTY.md`](BUG-BOUNTY.md).
 Threat model: [`spec/threat-model.md`](spec/threat-model.md). Pre-audit package: [`spec/pre-audit.md`](spec/pre-audit.md).
 
-## What the system guarantees / Ce que le système garantit
+## What the network enforces / Ce que le réseau impose
 
 Enforced by Kaspa consensus, for each vault (lane), even if the agent key, the agent software,
 the router or the server is compromised. Proof: [`spec/borne-de-perte.md`](spec/borne-de-perte.md);
 reproduce it locally with `./verify-proof.sh`.
 
-Garanti par le consensus de Kaspa, pour chaque coffre, même si la clé de l'agent, son logiciel,
+Imposé par le consensus de Kaspa, pour chaque coffre, même si la clé de l'agent, son logiciel,
 le routeur ou le serveur sont compromis :
 
 - **Loss bound / Borne de perte.** Over any real duration `D`, the agent moves out at most
@@ -61,7 +61,7 @@ le routeur ou le serveur sont compromis :
   pièce. Protection complète : une adresse de retour dont la clé n'est pas sur l'ordinateur de la console.
 - **No hidden outputs, no payload, one lineage** (KIP-20).
 
-## What the system does NOT guarantee / Ce que le système ne garantit pas
+## What the network does NOT enforce / Ce que le réseau n'impose pas
 
 - recovery of a lost owner password or key file (there is no custodian; keep a backup) /
   la récupération d'un mot de passe ou d'un fichier de clé perdu (personne ne détient la clé ; faites une sauvegarde) ;
@@ -188,7 +188,7 @@ Comment l'outil conserve ce qu'il doit garder (comportement de l'outil, pas une 
 
 - [2026-11-20, AgentBudget v0.4: refill time could be "set aside"](spec/advisories/2026-11-20-v0.4-temps-mis-de-cote.md)
   (fixed in v0.5, found by our own loss-bound test / corrigé en v0.5, trouvé par notre propre test de borne).
-- [2026-11-20, first independent review: survival-mode decoy, owner freeze priority, parameter guards](spec/advisories/2026-11-20-v0.5-relecture-independante.md)
+- [2026-11-20, first adversarial review (automated): survival-mode decoy, owner freeze priority, parameter guards](spec/advisories/2026-11-20-v0.5-relecture-independante.md)
   (fixed in v0.5.1 / corrigé en v0.5.1).
 
 Incident response plan / Plan de réponse à incident : [`INCIDENT-RESPONSE.md`](INCIDENT-RESPONSE.md).

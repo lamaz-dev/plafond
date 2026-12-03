@@ -5,9 +5,9 @@
 </picture>
 </p>
 
-<h3 align="center">What is your worst case?</h3>
+<h3 align="center">Everyone sells limits. Nobody proves them. Plafond does.</h3>
 
-<p align="center">Plafond tells you how much your AI agents can lose at most, right now and over the next 24 hours, and the Kaspa network enforces it, even if an agent is hacked.<br><sub>Testnet only, not audited yet: do not use with real funds.</sub></p>
+<p align="center">Plafond caps what your AI agents can spend, with a limit enforced by the Kaspa network (testnet today), within the vault's rules, even if an agent's key leaks. Your company produces an attestation of its maximum exposure, and its insurer or auditor can check the cap by itself, without going through us.<br><sub>Testnet only, not audited yet: do not use with real funds.</sub></p>
 
 <p align="center">
 <a href="https://github.com/lamaz-dev/plafond/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/lamaz-dev/plafond/actions/workflows/ci.yml/badge.svg?branch=main"></a>
@@ -20,18 +20,20 @@
 
 # Plafond
 
-A risk engine for AI agents, enforced by Kaspa covenants. *Plafond* is French for "ceiling". The project was previously called `kaspa-agent-vault`.
+Spending limits for AI agents, enforced by Kaspa covenants. *Plafond* is French for "ceiling". The project was previously called `kaspa-agent-vault`.
 
-Agents will only be trusted with money at scale if their financial exposure is measurable, verifiable and guaranteed. Plafond answers one question at all times, in four figures:
+Agents will only be trusted with money at scale if their financial exposure is measurable, verifiable and enforced by the network. Plafond answers one question at all times, in four figures:
 
 | | |
 |---|---|
 | **Maximum loss now** | what could leave if every agent turned hostile this second |
 | **Maximum loss over 24 h** | the same, over the next 24 hours |
-| **Covered** | what the network itself enforces |
-| **Not covered** | what the guarantee does not reach, said plainly |
+| **Enforced by the network** | what the network itself enforces |
+| **Outside the limit** | what the network does not reach, said plainly |
 
-The budgets, vaults and payment modes underneath are the means; the guaranteed worst case is the product ([risk engine spec](spec/moteur-de-risque.md)).
+The budgets, vaults and payment modes underneath are the means; the maximum loss, enforced by the network, is the product ([risk engine spec](spec/moteur-de-risque.md)).
+
+**Our recommended path:** agents pay vendors directly in KAS from their vault (in progress). In KAS, the cap is held by the network all the way to the vendor's payment; with a card, it stops at the top-up.
 
 *English · [Français](README.fr.md)*
 
@@ -54,10 +56,10 @@ Prefer the command line or want to build from source? See [Build & Test](#build-
 - ✅ reproducible in one command: `./verify-proof.sh`
 - ✅ automated CI on every push, long fuzzing campaign every week
 - ✅ **enterprise gateway**: one entry point for many agents, no owner key, API keys stored as fingerprints, persistent emergency stop, hash-chained audit log ([GATEWAY.md](GATEWAY.md))
-- ⚠️ not independently reviewed, not audited
+- ⚠️ automated adversarial reviews only; no independent human audit yet
 - ⚠️ no mainnet deployment; do not use with real funds
 
-History: up to v0.5.1 the vault was a stateful token bucket with a KIP-20 lineage ([v0.5.1 proof](spec/borne-de-perte.md)); the tool can still freeze such vaults. Security advisories: [v0.4 rate-limit flaw, fixed in v0.5](spec/advisories/2026-11-20-v0.4-temps-mis-de-cote.md) · [findings of the first independent review, fixed in v0.5.1](spec/advisories/2026-11-20-v0.5-relecture-independante.md).
+History: up to v0.5.1 the vault was a stateful token bucket with a KIP-20 lineage ([v0.5.1 proof](spec/borne-de-perte.md)); the tool can still freeze such vaults. Security advisories: [v0.4 rate-limit flaw, fixed in v0.5](spec/advisories/2026-11-20-v0.4-temps-mis-de-cote.md) · [findings of the first adversarial review (automated), fixed in v0.5.1](spec/advisories/2026-11-20-v0.5-relecture-independante.md).
 Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## Overview
@@ -165,7 +167,7 @@ The CLI prints its messages in French.
 - [spec/threat-model.md](spec/threat-model.md): risks, mitigations and the tests covering them.
 - [spec/invariants.md](spec/invariants.md): invariants and the property-based tests.
 - [contracts/ardoise.sil](contracts/ardoise.sil): the tab (prototype): repeated micropayments to one vendor, signed off-chain by the agent and settled in a single transaction; contract and tests done; tool commands `ardoise-ouvrir`, `ardoise-bon`, `ardoise-clore`, `ardoise-rembourser` (testnet).
-- [spec/moteur-de-risque.md](spec/moteur-de-risque.md): the risk engine (in French): maximum loss now, over 24 h, per agent and per vendor, and what the guarantee does not cover.
+- [spec/moteur-de-risque.md](spec/moteur-de-risque.md): the risk engine (in French): maximum loss now, over 24 h, per agent and per vendor, and what the network does not cover.
 - [spec/pre-audit.md](spec/pre-audit.md): scope, transaction layouts, consensus assumptions, open questions.
 - [BUG-BOUNTY.md](BUG-BOUNTY.md): rules for the planned bounty.
 

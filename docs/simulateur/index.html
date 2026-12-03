@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plafond : une clé d'agent publique, une perte bornée</title>
-<meta name="description" content="La clé privée de cet agent est publique. Il ne peut pourtant pas dépenser plus que son budget : 5 TKAS par jour, garanti par le réseau Kaspa. Simulez aussi le pire pour vos propres agents.">
+<meta name="description" content="La clé privée de cet agent est publique. Il ne peut pourtant pas dépenser plus que son budget : 5 TKAS par jour, imposé par le réseau Kaspa. Simulez aussi le pire pour vos propres agents.">
 <link rel="icon" type="image/svg+xml" href="../assets/plafond-icone.svg">
 <style>
 @font-face{font-family:"Space Grotesk";src:url(../assets/fonts/SpaceGrotesk.woff2) format("woff2");font-weight:300 700;font-display:swap}
@@ -126,7 +126,7 @@ footer{border-top:1px solid var(--ligne);padding:24px 0 48px;color:var(--doux);f
 </section>
 
 <section aria-labelledby="g-titre">
-  <h2 id="g-titre" data-t="g_titre">Pourquoi c'est garanti</h2>
+  <h2 id="g-titre" data-t="g_titre">Pourquoi le réseau l'impose</h2>
   <ul class="garanties">
     <li data-t="g1">La limite est inscrite dans un contrat sur le réseau Kaspa : c'est le réseau qui refuse le paiement de trop, pas un serveur de Plafond.</li>
     <li data-t="g2">Plafond ne détient jamais votre argent ni vos clés.</li>
@@ -162,7 +162,7 @@ const T = {
     q_total: "Set aside for the agent, in total", q_jour: "It can spend, per day", q_max: "At most, per payment",
     sim_note: "“At worst”: even if the agent is hacked, and even before it has spent anything. Whatever is not spent comes back to you.",
     pirater: "Simulate a hacked agent",
-    g_titre: "Why it is guaranteed",
+    g_titre: "Why the network enforces it",
     g1: "The limit is written in a contract on the Kaspa network: the network refuses the payment too many, not a Plafond server.",
     g2: "Plafond never holds your money or your keys.",
     g3: "The simulator uses the same formulas as the contract; a test checks they match on every release.",
