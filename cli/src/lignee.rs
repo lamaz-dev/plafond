@@ -101,6 +101,13 @@ impl Sas {
         if self.max_frais < 0 || self.max_frais > coeur.capacite {
             return Err("plafond de frais du sas hors de 0..=capacité".into());
         }
+        // Le sas est celui de CE coffre : même script (donc même destinataire imposé, s'il y en a
+        // un), même adresse de retour, même propriétaire. Un sas calculé pour le coffre libre des
+        // mêmes clés a une autre adresse : le réseau refuserait d'y prendre un dépôt pour ce coffre.
+        let m = vault_spk(&coeur.artifact_lignee()?);
+        if self.coffre != crate::sequestre::spk_hash(&m) || Some(&self.retour) != coeur.retour.as_ref() || self.owner != coeur.owner {
+            return Err("ce sas n'est pas celui de ce coffre (script, adresse de retour ou propriétaire différents)".into());
+        }
         Ok(())
     }
 
@@ -178,6 +185,10 @@ pub fn build_pay(
     if spent as i64 > c.capacite {
         return Err(format!("dépense {spent} au-delà de la capacité {}", c.capacite).into());
     }
+    // Cœur v0.10 : le réseau refuserait tout autre bénéficiaire ; l'outil ne construit pas ce paiement.
+    if c.destinataire.is_some_and(|d| crate::sequestre::spk_hash(&beneficiaire) != d) {
+        return Err("ce coffre ne peut payer que son destinataire imposé : autre bénéficiaire refusé".into());
+    }
     build_pay_sans_controle(c, piece, lignee, beneficiaire, montant, frais, agent, sequence)
 }
 
@@ -213,6 +224,7 @@ pub fn build_pay_sans_controle(
 /// Rechargement sans clé : [pièce de la lignée, dépôt du sas] -> [pièce regonflée, dans la lignée].
 /// Aucune signature : n'importe qui peut construire et diffuser cette transaction.
 pub fn build_recharger(c: &Coeur, sas: &Sas, piece: (TransactionOutpoint, u64), depot: (TransactionOutpoint, u64), frais: u64) -> Res<Transaction> {
+    sas.verifier(c)?;
     let (art_c, art_s) = (c.artifact_lignee()?, sas.artifact()?);
     if frais as i128 > sas.max_frais as i128 {
         return Err(format!("frais {frais} au-delà du plafond du sas {}", sas.max_frais).into());
@@ -419,6 +431,12 @@ mod tests {
     const F: u64 = FRAIS_MAX_DEFAUT as u64; // plafond de frais du sas
     const FR: u64 = FRAIS_RECHARGE; // frais ordinaires
 
+    /// Red team du cœur v0.10 (destinataire imposé) : spec/red-team/coeur-v0.10-2026-12-03.md.
+    mod v010 {
+        use super::*;
+        include!("lignee_v010_tests.rs");
+    }
+
     /// Lignée du coffre d'essai, et lignée d'un attaquant (sa propre genèse, à la même adresse).
     fn x_id() -> Hash {
         Hash::from_bytes([0xA1; 32])
@@ -443,8 +461,13 @@ mod tests {
         Coeur { owner: crate::xonly(&k(1)), agent: crate::xonly(&k(agent)), capacite, periode: R as i64, retour: Some(empreinte(&p2pk(11))), destinataire: None }
     }
     fn compiler_coeur(source: &str, c: &Coeur) -> SilAbiArtifact {
-        let args: Vec<ArtifactValue> =
+        let mut args: Vec<ArtifactValue> =
             vec![c.owner.clone().into(), c.agent.clone().into(), c.capacite.into(), c.periode.into(), c.retour.clone().unwrap().into()];
+        // Cœur v0.10 (et ses copies sabotées) : un sixième paramètre, l'empreinte du destinataire
+        // imposé ; 32 zéros pour un coffre libre.
+        if source.contains("byte[32] destinataireSpkHash") {
+            args.push(c.destinataire.unwrap_or([0u8; 32]).to_vec().into());
+        }
         compile_to_sil_abi_artifact_with_options(source, &args, CompileOptions::default()).unwrap()
     }
     fn compiler_sas(source: &str, coffre: &ScriptPublicKey, lignee: Hash, max_frais: i64) -> SilAbiArtifact {
@@ -464,18 +487,35 @@ mod tests {
         v07: SilAbiArtifact,
     }
     fn banc(source_coeur: &str, source_sas: &str) -> Banc {
-        let coffre = compiler_coeur(source_coeur, &coeur_avec(2, C as i64));
+        banc_de(source_coeur, source_sas, None)
+    }
+    /// `dest` : destinataire imposé (cœur v0.10 seulement) ; `None` : coffre libre.
+    fn banc_de(source_coeur: &str, source_sas: &str, dest: Option<[u8; 32]>) -> Banc {
+        let avec = |agent: u8| Coeur { destinataire: dest, ..coeur_avec(agent, C as i64) };
+        let coffre = compiler_coeur(source_coeur, &avec(2));
         let sas = compiler_sas(source_sas, &vault_spk(&coffre), x_id(), F as i64);
         Banc {
             coffre,
             sas,
-            autre: compiler_coeur(source_coeur, &coeur_avec(3, C as i64)),
+            autre: compiler_coeur(source_coeur, &avec(3)),
             v08: coeur_avec(2, C as i64).artifact_v08().unwrap(),
             v07: coeur_avec(2, C as i64).artifact().unwrap(),
         }
     }
     fn vrai() -> Banc {
         banc(crate::coeur::SOURCE_V092, SOURCE)
+    }
+    /// Empreinte du bénéficiaire des essais (clé 10) : le destinataire imposé des bancs v0.10.
+    fn dest_x() -> [u8; 32] {
+        crate::sequestre::spk_hash(&p2pk(10))
+    }
+    /// Cœur v0.10 libre (empreinte nulle), et cœur v0.10 dont le destinataire imposé est la clé 10,
+    /// le bénéficiaire de toutes les transactions du banc.
+    fn v010_libre() -> Banc {
+        banc_de(crate::coeur::SOURCE_V010, SOURCE, None)
+    }
+    fn v010_impose() -> Banc {
+        banc_de(crate::coeur::SOURCE_V010, SOURCE, Some(dest_x()))
     }
 
     /// Une entrée d'une transaction d'essai : une pièce, la lignée qu'elle porte, et qui la dépense.
@@ -928,21 +968,108 @@ mod tests {
             // La constante elle-même : toute autre valeur que l'identifiant nul bloquerait le gel
             // (aucune transaction légitime ne passerait), ce que la boucle ci-dessous refuserait.
         ];
-        for (lequel, texte, remplacement, attendue) in &sabotages {
-            let source = if *lequel == 0 { sas } else { coeur };
-            assert_eq!(source.matches(texte.as_str()).count(), 1, "règle introuvable ou ambiguë dans le source : {texte}");
-            let sabote = source.replace(texte.as_str(), remplacement);
-            let b = if *lequel == 0 { banc(coeur, &sabote) } else { banc(&sabote, sas) };
-            for (nom, essai) in legitimes(&b) {
-                assert!(acceptee(&essai), "le sabotage « {texte} » casse une transaction légitime : {nom}");
+        // La boucle : chaque sabotage est appliqué seul au cœur donné (ou au sas), recompilé, et tout
+        // le banc est rejoué. `dest` : destinataire imposé du coffre (cœur v0.10 seulement).
+        let rejouer = |coeur: &str, dest: Option<[u8; 32]>| {
+            for (lequel, texte, remplacement, attendue) in &sabotages {
+                let source = if *lequel == 0 { sas } else { coeur };
+                assert_eq!(source.matches(texte.as_str()).count(), 1, "règle introuvable ou ambiguë dans le source : {texte}");
+                let sabote = source.replace(texte.as_str(), remplacement);
+                let b = if *lequel == 0 { banc_de(coeur, &sabote, dest) } else { banc_de(&sabote, sas, dest) };
+                for (nom, essai) in legitimes(&b) {
+                    assert!(acceptee(&essai), "le sabotage « {texte} » casse une transaction légitime : {nom}");
+                }
+                let liste = if coeur == crate::coeur::SOURCE_V092 { attaques(&b) } else { v010::toutes_les_attaques(&b, dest.is_some()) };
+                let passees: Vec<&str> = liste.into_iter().filter(|(_, e)| acceptee(e)).map(|(n, _)| n).collect();
+                match attendue {
+                    Some(nom) => assert!(passees.contains(nom), "sabotage non détecté : sans « {texte} », l'attaque « {nom} » devrait passer (passées : {passees:?})"),
+                    None => assert!(passees.is_empty(), "règle annoncée non porteuse, mais {passees:?} passe sans « {texte} »"),
+                }
             }
-            let passees: Vec<&str> = attaques(&b).into_iter().filter(|(_, e)| acceptee(e)).map(|(n, _)| n).collect();
-            match attendue {
-                Some(nom) => assert!(passees.contains(nom), "sabotage non détecté : sans « {texte} », l'attaque « {nom} » devrait passer (passées : {passees:?})"),
-                None => assert!(passees.is_empty(), "règle annoncée non porteuse, mais {passees:?} passe sans « {texte} »"),
+        };
+        // Cœur v0.9.2 (coffres déployés) : couverture d'origine, inchangée.
+        rejouer(coeur, None);
+        // Cœur v0.10 : les MÊMES sabotages, sur le coffre libre et sur le coffre à destinataire
+        // imposé. Chaque règle héritée de la v0.9.2 y est toujours présente, une seule fois, et
+        // toujours porteuse (ou toujours non porteuse) ; le sas est rejoué contre le script v0.10.
+        let v010 = crate::coeur::SOURCE_V010;
+        rejouer(v010, None);
+        rejouer(v010, Some(dest_x()));
+        eprintln!("{} sabotages, tous détectés sur le cœur v0.9.2, le cœur v0.10 libre et le cœur v0.10 à destinataire imposé", sabotages.len());
+
+        // ---- v0.10 : la règle du destinataire imposé, sabotée de toutes les façons
+        // Un sabotage se voit de deux manières : une attaque nommée passe, ou une transaction
+        // légitime ne passe plus (coffre inutilisable). Les deux sont vérifiées, exactement.
+        enum Vu {
+            /// Les transactions légitimes passent toujours ; cette attaque passe.
+            Attaque(&'static str),
+            /// Aucune attaque ne passe ; cette transaction légitime est refusée.
+            Legitime(&'static str),
+            /// Cette transaction légitime est refusée ET cette attaque passe.
+            LesDeux(&'static str, &'static str),
+            /// Règle non porteuse dans ce mode : rien ne change.
+            Rien,
+        }
+        const DEST: &str = "require(blake2b(tx.outputs[0].scriptPubKey) == destinataireSpkHash);";
+        const SI: &str = "if (destinataireSpkHash != libre) {";
+        const LIBRE: &str = "byte[32] libre = byte[32](0x0000000000000000000000000000000000000000000000000000000000000000);";
+        const PAY_FORME: &str = "require(tx.inputs.length == 1 && tx.outputs.length == 2);\n\n        byte[] moi";
+        const PAS_MOI: &str = "require(tx.outputs[0].scriptPubKey != moi);";
+        let (paiement, autre_tiers, vers_retour, troisieme) = ("paiement de l'agent", v010::AUTRE_TIERS, v010::VERS_RETOUR, v010::TROISIEME_SORTIE);
+        // (coffre à destinataire imposé ?, texte, remplacement, ce qu'on doit voir)
+        let destinataire: Vec<(bool, &str, String, Vu)> = vec![
+            // Règle retirée : l'agent paie qui il veut.
+            (true, DEST, "".into(), Vu::Attaque(autre_tiers)),
+            // Mauvais indice de sortie : la sortie 1 est le coffre, jamais le destinataire ; plus
+            // aucun paiement ne passe (et aucune attaque non plus).
+            (true, DEST, DEST.replace("outputs[0]", "outputs[1]"), Vu::Legitime(paiement)),
+            // Mauvaise empreinte : comparée à celle de l'adresse de retour, la règle paie l'adresse
+            // de retour et refuse le vrai destinataire.
+            (true, DEST, DEST.replace("== destinataireSpkHash", "== retourSpkHash"), Vu::LesDeux(paiement, vers_retour)),
+            // Mauvaise fonction d'empreinte : aucun script n'a cette empreinte-là.
+            (true, DEST, DEST.replace("blake2b(", "sha256("), Vu::Legitime(paiement)),
+            // Empreinte d'autre chose que la sortie payée (le script du coffre).
+            (true, DEST, DEST.replace("tx.outputs[0].scriptPubKey", "moi"), Vu::Legitime(paiement)),
+            // Comparaison inversée : tout le monde sauf le destinataire.
+            (true, DEST, DEST.replace("==", "!="), Vu::LesDeux(paiement, autre_tiers)),
+            // Affaiblie : la règle ne s'applique plus qu'aux gros paiements.
+            (true, DEST, DEST.replace("require(", "require(tx.outputs[0].value < capacity || "), Vu::Attaque(autre_tiers)),
+            // Condition inversée : la règle ne s'applique qu'aux coffres LIBRES. Le coffre à
+            // destinataire imposé paie qui il veut ; le coffre libre ne paie plus personne.
+            (true, SI, "if (destinataireSpkHash == libre) {".into(), Vu::Attaque(autre_tiers)),
+            (false, SI, "if (destinataireSpkHash == libre) {".into(), Vu::Legitime(paiement)),
+            // Condition retirée (règle toujours appliquée) : sans effet sur un coffre à destinataire
+            // imposé, mais un coffre libre ne paie plus personne (aucun script n'a l'empreinte nulle).
+            (true, SI, "if (destinataireSpkHash == destinataireSpkHash) {".into(), Vu::Rien),
+            (false, SI, "if (destinataireSpkHash == destinataireSpkHash) {".into(), Vu::Legitime(paiement)),
+            // La sentinelle « libre » changée : l'empreinte nulle devient un destinataire, que
+            // personne ne peut être. Sans effet sur un coffre à destinataire imposé.
+            (false, LIBRE, LIBRE.replace("0x00", "0x01"), Vu::Legitime(paiement)),
+            (true, LIBRE, LIBRE.replace("0x00", "0x01"), Vu::Rien),
+            // « Deux sorties » dans `pay` : annoncée « attribution » en v0.9.2, elle PORTE la
+            // garantie du destinataire en v0.10. Sans elle, le destinataire reçoit une miette et
+            // une troisième sortie part chez n'importe qui.
+            (true, PAY_FORME, PAY_FORME.replace(" && tx.outputs.length == 2", ""), Vu::Attaque(troisieme)),
+            // « La sortie 0 n'est pas le coffre » : non porteuse avec un destinataire imposé (le
+            // coffre ne peut pas être son propre destinataire), comme elle ne porte pas la borne.
+            (true, PAS_MOI, "".into(), Vu::Rien),
+        ];
+        for (impose, texte, remplacement, vu) in &destinataire {
+            assert_eq!(v010.matches(texte).count(), 1, "règle introuvable ou ambiguë dans le source v0.10 : {texte}");
+            let sabote = v010.replace(texte, remplacement);
+            assert_ne!(sabote, v010, "sabotage sans effet sur le source : {texte}");
+            let b = banc_de(&sabote, sas, impose.then(dest_x));
+            let cassees: Vec<&str> = legitimes(&b).into_iter().filter(|(_, e)| !acceptee(e)).map(|(n, _)| n).collect();
+            let passees: Vec<&str> = v010::toutes_les_attaques(&b, *impose).into_iter().filter(|(_, e)| acceptee(e)).map(|(n, _)| n).collect();
+            let quoi = format!("« {texte} » -> « {remplacement} » (destinataire imposé : {impose}) ; refusées à tort : {cassees:?} ; attaques passées : {passees:?}");
+            match vu {
+                Vu::Attaque(a) => assert!(cassees.is_empty() && passees.contains(a), "sabotage non détecté par l'attaque « {a} » : {quoi}"),
+                Vu::Legitime(l) => assert!(cassees.contains(l) && passees.is_empty(), "sabotage non détecté par « {l} » : {quoi}"),
+                Vu::LesDeux(l, a) => assert!(cassees.contains(l) && passees.contains(a), "sabotage non détecté : {quoi}"),
+                Vu::Rien => assert!(cassees.is_empty() && passees.is_empty(), "règle annoncée non porteuse dans ce mode : {quoi}"),
             }
         }
-        eprintln!("{} sabotages, tous détectés", sabotages.len());
+        eprintln!("{} sabotages de la règle du destinataire imposé (v0.10), tous détectés", destinataire.len());
     }
 
     /// S3, avant et après. La MÊME attaque (un dépôt versé dans la pièce de poussière de
@@ -1574,8 +1701,22 @@ mod tests {
         ///    sans lignée ; l'argent du propriétaire et des payeurs est expliqué au sompi.
         #[test]
         fn coffre_entier_sous_la_borne(pieces in 1usize..=4, age0 in prop_oneof![Just(0u64), 0u64..2 * R], gestes in proptest::collection::vec(geste(), 1..60)) {
-            let c = coeur_avec(2, C as i64);
-            let coffre = c.artifact_v092().unwrap();
+            coffre_entier(coeur_avec(2, C as i64), pieces, age0, gestes)?;
+        }
+
+        /// LE MÊME COFFRE ENTIER, EN CŒUR v0.10 À DESTINATAIRE IMPOSÉ (le bénéficiaire de l'agent,
+        /// clé 10). Mêmes gestes, mêmes bornes, mêmes comptes ; en plus, avant chaque paiement
+        /// permis, le même paiement vers un autre bénéficiaire doit être refusé.
+        #[test]
+        fn coffre_entier_v010_sous_la_borne(pieces in 1usize..=4, age0 in prop_oneof![Just(0u64), 0u64..2 * R], gestes in proptest::collection::vec(geste(), 1..60)) {
+            coffre_entier(Coeur { destinataire: Some(dest_x()), ..coeur_avec(2, C as i64) }, pieces, age0, gestes)?;
+        }
+    }
+
+    /// Corps du fuzzing du coffre entier, pour un cœur donné (v0.9.2, ou v0.10 si `c.destinataire`).
+    fn coffre_entier(c: Coeur, pieces: usize, age0: u64, gestes: Vec<(u64, Geste)>) -> Result<(), TestCaseError> {
+        {
+            let coffre = c.artifact_lignee().unwrap();
             let (m, x, rt) = (vault_spk(&coffre), p2pk(10), p2pk(11));
             let debut = 10 * R;
             // Création : la genèse construite par l'outil, validée par le réseau, à `debut − age0`.
@@ -1617,6 +1758,9 @@ mod tests {
                             continue;
                         }
                         let e = sg(&coffre, valeur, "pay", 2).dans(lx);
+                        if c.destinataire.is_some() {
+                            prop_assert!(!w.diffuser(&[(e.clone(), p.op)], &[o(spent - FR, &p2pk(12)), l(valeur - spent, &m)], c.attente(spent as i64)), "destinataire imposé : paiement permis en montant et en temps accepté vers un autre bénéficiaire");
+                        }
                         prop_assert!(w.diffuser(&[(e, p.op)], &[o(spent - FR, &x), l(valeur - spent, &m)], c.attente(spent as i64)), "paiement permis refusé : {spent} à l'âge {age}");
                         sorti += spent;
                         paiements.push((w.now, p.emplacement.unwrap(), spent));
@@ -1831,5 +1975,6 @@ mod tests {
                 eprintln!("bilan : {} paiements, {} versements, {} poussières, {} détournements tentés, {} scissions tentées, {} paiements dans une autre lignée, {} retraits partiels", faits[0], faits[1], faits[2], faits[3], faits[4], faits[5], faits[6]);
             }
         }
+        Ok(())
     }
 }
