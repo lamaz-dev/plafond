@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc b8def1052924b48b2668a063f074b544cdaa6713cb970919fe7afa4ac15985f9 # shrinks to pieces = 1, age0 = 0, gestes = [(12601, Payer(0, 2))]
+cc 758dd87adc199f3145d98ba1a21be77042811161d0d1cead03aca720336131f9 # shrinks to pieces = 1, age0 = 0, gestes = [(0, Poussiere(true)), (253, PayerAutreLignee)]

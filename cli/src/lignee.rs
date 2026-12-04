@@ -441,7 +441,7 @@ mod tests {
         include!("lignee_v010_tests.rs");
     }
 
-    /// Cœur v0.11 (frais bornés et pièce ordinaire au destinataire imposé) : F2 fermée, D1 réduite (frais bornés par paiement, pas en cumul : R1).
+    /// Cœur v0.11 (frais bornés en proportion et pièce ordinaire au destinataire imposé) : F2 fermée, D1 bornée (au plus 20 % de toute dépense en frais, révision du 4 déc.).
     mod v011 {
         use super::*;
         include!("lignee_v011_tests.rs");
@@ -1634,6 +1634,13 @@ mod tests {
             }
             true
         }
+        /// Le même essai serait-il accepté une fois tous les verrous échus ? Le registre n'est pas
+        /// touché. Sert de témoin : un essai refusé pour le seul rythme doit passer plus tard.
+        fn passerait_plus_tard(&self, entrees: &[(In, TransactionOutpoint)], sorties: &[Out], seq: u64) -> bool {
+            let sur: Vec<(In, TransactionOutpoint, u64)> = entrees.iter().map(|(e, op)| (e.clone(), *op, self.piece(op).e.block_daa_score)).collect();
+            let (tx, entries) = monter_sur(&sur, sorties, seq);
+            acceptee_a(&tx, &entries, u32::MAX as u64 * 2)
+        }
         /// Pièces de la lignée du coffre, par emplacement croissant.
         fn lignee(&self) -> Vec<Piece> {
             let mut v: Vec<Piece> = self.pieces.iter().filter(|p| p.e.covenant_id.is_some() && p.e.covenant_id == self.lx).cloned().collect();
@@ -1724,6 +1731,13 @@ mod tests {
     }
 
     /// Corps du fuzzing du coffre entier, pour un cœur donné (v0.9.2, ou v0.10 si `c.destinataire`).
+    /// Frais des paiements d'essai de l'agent pour une dépense `spent` : FR, et au plus le quart du
+    /// paiement pour un cœur v0.11 à destinataire imposé (frais ≤ dépense / 5 ⟺ frais × 4 ≤ paiement).
+    /// Pour un paiement permis comme pour une triche : sans cela la règle des frais refuse avant le
+    /// rythme, que l'essai voulait vérifier (revue du 4 déc.).
+    fn frais_d_essai(c: &Coeur, spent: u64) -> u64 {
+        if c.destinataire.is_some() { FR.min(spent / (crate::coeur::RAPPORT_FRAIS + 1)) } else { FR }
+    }
     fn coffre_entier(c: Coeur, pieces: usize, age0: u64, gestes: Vec<(u64, Geste)>) -> Result<(), TestCaseError> {
         {
             let coffre = c.artifact_lignee().unwrap();
@@ -1768,8 +1782,7 @@ mod tests {
                             continue;
                         }
                         let e = sg(&coffre, valeur, "pay", 2).dans(lx);
-                        // Cœur v0.11 à destinataire imposé : frais au plus le quart du paiement.
-                        let f = if c.destinataire.is_some() { FR.min(spent / 5) } else { FR };
+                        let f = frais_d_essai(&c, spent);
                         if c.destinataire.is_some() {
                             prop_assert!(!w.diffuser(&[(e.clone(), p.op)], &[o(spent - f, &p2pk(12)), l(valeur - spent, &m)], c.attente(spent as i64)), "destinataire imposé : paiement permis en montant et en temps accepté vers un autre bénéficiaire");
                         }
@@ -1785,9 +1798,18 @@ mod tests {
                         if spent > valeur || spent <= FR {
                             continue;
                         }
+                        let f = frais_d_essai(&c, spent);
                         for seq in [c.attente(spent.min(C) as i64), age, 0] {
                             let e = sg(&coffre, valeur, "pay", 2).dans(lx);
-                            prop_assert!(!w.diffuser(&[(e, p.op)], &[o(spent - FR, &x), l(valeur - spent, &m)], seq), "dépense {spent} au-delà du rythme acceptée à l'âge {age}");
+                            prop_assert!(!w.diffuser(&[(e, p.op)], &[o(spent - f, &x), l(valeur - spent, &m)], seq), "dépense {spent} au-delà du rythme acceptée à l'âge {age}");
+                        }
+                        // Témoin (revue du 4 déc.) : dans la capacité, la même dépense passe une fois
+                        // l'âge exigé atteint ; elle n'était donc refusée QUE par le rythme. Sans ce
+                        // témoin, une autre règle (les frais de la v0.11) pouvait refuser à sa place,
+                        // et le rythme n'était plus vérifié pour les petites dépenses.
+                        if spent as i64 <= c.capacite {
+                            let e = sg(&coffre, valeur, "pay", 2).dans(lx);
+                            prop_assert!(w.passerait_plus_tard(&[(e, p.op)], &[o(spent - f, &x), l(valeur - spent, &m)], c.attente(spent as i64)), "triche refusée par une autre règle que le rythme : dépense {spent} à l'âge {age}");
                         }
                     }
                     Geste::Deposer(d) => {
@@ -1895,7 +1917,7 @@ mod tests {
                         }
                         let e = sg(&coffre, valeur, "pay", 2).dans(y);
                         // Permis : c'est l'argent du tiers, dans SA lignée ; il n'entre pas dans les comptes du coffre.
-                        let f = if c.destinataire.is_some() { FR.min(spent / 5) } else { FR };
+                        let f = frais_d_essai(&c, spent);
                         prop_assert!(w.diffuser(&[(e, p.op)], &[o(spent - f, &x), la(valeur - spent, &m, y, 0)], c.attente(spent as i64)));
                         faits[5] += 1;
                     }

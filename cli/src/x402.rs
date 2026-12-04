@@ -447,6 +447,22 @@ fn offre_du_vendeur(challenge_b64: &str) -> Res<(Value, i64, Address)> {
     Ok((req, amount, pay_to))
 }
 
+/// Frais d'un achat x402 : ceux de `coffre::payer` (au plus le quart du prix pour un coffre à
+/// destinataire imposé, cœur v0.11 ; sinon FEE).
+fn frais_achat(coeur: &crate::coeur::Coeur, amount: u64) -> u64 {
+    coffre::frais_de_paiement(coeur, amount)
+}
+
+/// Transaction d'achat de l'agent. Si l'outil refuse de la construire (agent tricheur des tests),
+/// elle est construite quand même avec l'âge réel de la pièce : le vendeur et le réseau tranchent.
+#[allow(clippy::too_many_arguments)]
+fn tx_achat(coeur: &crate::coeur::Coeur, art: &SilAbiArtifact, lignee: Option<kaspa_consensus_core::Hash>, piece: &coffre::Piece, dest: kaspa_consensus_core::tx::ScriptPublicKey, amount: u64, now: u64, agent: &Keypair) -> Res<Transaction> {
+    let frais = frais_achat(coeur, amount);
+    coffre::tx_payer(coeur, art, lignee, piece, dest.clone(), amount, frais, agent, None).or_else(|_| {
+        coffre::tx_payer(&crate::coeur::Coeur { capacite: i64::MAX / coeur.periode, ..coeur.clone() }, art, lignee, piece, dest, amount, frais, agent, Some(now.saturating_sub(piece.creation.unwrap_or(now)).min(u32::MAX as u64)))
+    })
+}
+
 fn agent_buy(handle: &Handle, owner_pk: &[u8], agent: &Keypair, url: &str, mode: Mode, max: Option<i64>) -> Res<Achat> {
     println!("\n[AGENT] GET {}", pour_terminal(&crate::routeur::url_journal(url)));
     let http = client_http();
@@ -471,7 +487,7 @@ fn agent_buy(handle: &Handle, owner_pk: &[u8], agent: &Keypair, url: &str, mode:
     let vue = handle.block_on(coffre::vue(&rpc, owner_pk, &xonly(agent)));
     handle.block_on(liberer(&rpc))?;
     let vue = vue?;
-    let spent = amount as u64 + FEE;
+    let spent = amount as u64 + frais_achat(&vue.coeur, amount as u64);
     // Chaos réseau : un paiement déjà remis pour cette même requête, resté sans issue constatée
     // (vendeur muet, refus après remise, réorganisation). Jamais de second paiement sur une autre
     // pièce tant que le premier peut encore être inscrit.
@@ -507,11 +523,7 @@ fn agent_buy(handle: &Handle, owner_pk: &[u8], agent: &Keypair, url: &str, mode:
         return Ok(Achat::refus(amount, "hors du budget du coffre : plafond par paiement dépassé"));
     }
     let art = vue.art()?;
-    let tx = coffre::tx_payer(&vue.coeur, &art, vue.lignee, &piece, pay_to_address_script(&pay_to), amount as u64, FEE, agent, None)
-        .or_else(|_| {
-            // Agent tricheur (tests) : la transaction est construite quand même, le vendeur et le réseau tranchent.
-            coffre::tx_payer(&crate::coeur::Coeur { capacite: i64::MAX / vue.coeur.periode, ..vue.coeur.clone() }, &art, vue.lignee, &piece, pay_to_address_script(&pay_to), amount as u64, FEE, agent, Some(vue.now.saturating_sub(piece.creation.unwrap_or(vue.now)).min(u32::MAX as u64)))
-        })?;
+    let tx = tx_achat(&vue.coeur, &art, vue.lignee, &piece, pay_to_address_script(&pay_to), amount as u64, vue.now, agent)?;
     let mut params = vue.publics();
     if mode == Mode::FakeVault {
         params.capacite *= 100; // l'agent ment sur son budget
@@ -1091,6 +1103,24 @@ mod vendeur_attaque_hors_ligne {
         assert!(sorti as i64 <= c.capacite);
         // Aucune date limite dans la transaction elle-même.
         assert_eq!(retenu.lock_time, 0);
+    }
+    /// Revue du 4 déc. (cœur v0.11) : un coffre à destinataire imposé exige frais × 4 ≤ prix. Un achat
+    /// x402 permis par le contrat (prix de 0,04 TKAS, frais au plus 0,01 TKAS) doit être construit,
+    /// avec des frais que le contrat accepte et qui couvrent le minimum de relais.
+    #[test]
+    fn achat_x402_d_un_coffre_a_destinataire_impose() {
+        let dest = pay_to_address_script(&vendeur());
+        let c = crate::coeur::Coeur { destinataire: Some(crate::sequestre::spk_hash(&dest)), ..coeur_retour() };
+        let art = c.artifact_lignee().unwrap();
+        let x = kaspa_consensus_core::Hash::from_bytes([0xA1; 32]);
+        let piece = crate::coffre::Piece { outpoint: TransactionOutpoint::new(TransactionId::from_bytes([5; 32]), 1), valeur: PIECE, creation: Some(0), lignee: Some(x) };
+        for prix in [4_000_000u64, 20_000_000] {
+            let tx = super::tx_achat(&c, &art, Some(x), &piece, dest.clone(), prix, 10 * crate::JOUR_DAA as u64, &k(2)).expect("achat permis par le contrat : construit");
+            let frais = PIECE - tx.outputs[0].value - tx.outputs[1].value;
+            assert!(crate::coeur::frais_permis_v011(prix, frais), "frais {frais} au-delà du quart de {prix}");
+            assert!(frais >= crate::masse::frais_relais(&tx), "frais {frais} sous le minimum de relais");
+            assert_eq!(tx.inputs[0].sequence, c.attente((prix + frais) as i64), "construit par la voie normale, pas par celle de l'agent tricheur");
+        }
     }
 }
 

@@ -187,8 +187,8 @@ proptest! {
     }
 }
 
-/// L'OUTIL ne construit pas un paiement que la v0.11 refuserait : frais au-delà de FRAIS_MAX_PAIEMENT
-/// à destinataire imposé. Un coffre libre (v0.9.2) n'a pas ce seuil.
+/// L'OUTIL ne construit pas un paiement que la v0.11 refuserait : frais au-delà du quart du paiement
+/// à destinataire imposé. Un coffre libre (v0.9.2) n'a pas cette règle.
 #[test]
 fn v011_outil_frais_au_dela_refuses() {
     let libre = coeur_avec(2, C as i64);
@@ -253,6 +253,8 @@ fn ecarts_v011(b: &Banc) -> Vec<String> {
             e.push(format!("{n} : {}", if ok { "refusé à tort" } else { "accepté à tort" }));
         }
     }
+    // Revue du 4 déc. : les bords ajoutés (petite pièce, champs libres de la transaction).
+    e.extend(premier_ecart(&b.coffre));
     e
 }
 
@@ -377,10 +379,7 @@ fn v011_d1_frais_cumules() {
     assert!(script_entree(&tx, std::slice::from_ref(&piece), 0).is_some(), "accepté par le script v0.11");
     assert!(crate::masse::frais_relais(&tx) <= f, "frais minimaux de relais couverts");
     assert!(crate::garde_diffusion(&tx).is_ok());
-    // Un sompi de frais de plus : refusé par le script (l'outil ne le construit même pas).
-    let mut trop = tx.clone();
-    trop.outputs[1].value -= 1;
-    let _ = trop; // le banc nommé ci-dessus (v011_d1_frais_bornes) couvre le seuil au sompi près
+    // Un sompi de frais de plus : le seuil au sompi près est vérifié par v011_d1_frais_bornes.
     let part = f as f64 / (a_min + f) as f64;
     let par_periode = C / (a_min + f);
     eprintln!(
@@ -467,3 +466,251 @@ fn v011_etat_d_un_coffre_v010_reconnu() {
     let e = r.as_ref().err().map(|e| e.to_string()).unwrap_or_default();
     assert!(e.contains("v0.10"), "coffre v0.10 relu comme un v0.11 : {:?}", r.map(|c| crate::coffre::adresse(&c.artifact_lignee().unwrap()).unwrap().to_string()));
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Relecture Red Team de la révision du 4 déc. 2026 (frais × 4 ≤ sortie 0) :
+// spec/red-team/coeur-v0.11-2026-12-03.md, section « Révision du 4 déc. ».
+// ---------------------------------------------------------------------------------------------------
+
+/// DÉBORDEMENT DE frais × 4. Au moment de l'`OpMul`, `frais` n'est borné que par la valeur de l'entrée
+/// (la règle `spent <= capacity` vient APRÈS dans le script) : avec une pièce de plus de
+/// i64::MAX / 4 ≈ 2,3 × 10^18 sompi (MAX_SOMPI ≈ 2,9 × 10^18), frais × 4 déborde. Le moteur échoue
+/// (`checked_mul`, NumberTooBig) : refus. Juste sous le débordement, refus par la comparaison. Dans les
+/// deux cas, la règle mathématique (4 × frais > sortie 0) refusait aussi : le débordement ne change
+/// aucun verdict.
+#[test]
+fn v011_debordement_de_frais_x4() {
+    let v11 = v011_impose();
+    let (m, x) = (vault_spk(&v11.coffre), p2pk(10));
+    let max = kaspa_consensus_core::constants::MAX_SOMPI;
+    let pivot = (i64::MAX / 4) as u64; // plus grands frais dont le quadruple tient dans un i64
+    let essai = |frais: u64| {
+        // 1 sompi au destinataire, le reste moins `frais` au coffre.
+        let e = monter(&[sg(&v11.coffre, max, "pay", 2).dans(x_id())], &[o(1, &x), la(max - 1 - frais, &m, x_id(), 0)], R);
+        crate::masse::unites_sous_la_limite_du_reseau(&e.0, e.1)
+    };
+    let deborde = essai(pivot + 1).expect_err("frais × 4 au-delà de i64::MAX : refusé");
+    assert!(deborde.contains("NumberTooBig") || deborde.contains("Product exceeds"), "refus par débordement de l'OpMul : {deborde}");
+    let juste = essai(pivot).expect_err("frais × 4 = i64::MAX − 3 > sortie 0 : refusé");
+    assert!(juste.contains("VerifyError") || juste.contains("verification failed") || juste.contains("Verify"), "refus par la comparaison, pas par débordement : {juste}");
+    assert!(!juste.contains("NumberTooBig"), "{juste}");
+    eprintln!("débordement : « {deborde} » ; juste sous le débordement : « {juste} »");
+    // Témoin : sur cette même pièce géante, un paiement honnête passe (pas de débordement ailleurs).
+    assert!(acceptee(&monter(&[sg(&v11.coffre, max, "pay", 2).dans(x_id())], &[o(C - fmax(C), &x), la(max - C, &m, x_id(), 0)], R)));
+}
+
+/// Paiement d'essai sur un coffre donné (artifact), sans banc : `vers` au bénéficiaire `dest`, `reste`
+/// au coffre dans la lignée x, la sortie 0 marquée d'une lignée neuve si `marquee`.
+fn pay_sur(a: &SilAbiArtifact, piece: u64, vers: u64, reste: u64, dest: &ScriptPublicKey, marquee: bool, seq: u64) -> Essai {
+    let s0 = if marquee { genese(0, vers, dest, 0) } else { o(vers, dest) };
+    monter(&[sg(a, piece, "pay", 2).dans(x_id())], &[s0, la(reste, &vault_spk(a), x_id(), 0)], seq)
+}
+
+/// Le paiement `pay_sur`, mais avec des champs de la transaction que les autres essais laissent à
+/// zéro : temps de verrouillage 1 (déjà échu), charge utile d'un octet, et gaz 1 sur une voie
+/// d'utilisateur (KIP-21 ; permis pour une transaction de version 1). Signé APRÈS ces changements.
+fn pay_varie(a: &SilAbiArtifact, piece: u64, vers: u64, reste: u64, champ: u8) -> Essai {
+    let (x, m) = (p2pk(10), vault_spk(a));
+    let input = TransactionInput::new_with_compute_budget(op_essai(0), vec![], R, 20);
+    let entree = UtxoEntry::new(piece, m.clone(), 1_000, false, Some(x_id()));
+    let outputs = vec![o(vers, &x), la(reste, &m, x_id(), 0)]
+        .into_iter()
+        .map(|(v, spk, lien)| TransactionOutput { value: v, script_public_key: spk, covenant: lien.map(|(id, e)| CovenantBinding { authorizing_input: e, covenant_id: id }) })
+        .collect();
+    let (lock_time, voie, gaz, charge) = match champ {
+        0 => (1u64, kaspa_consensus_core::subnets::SUBNETWORK_ID_NATIVE, 0u64, vec![]),
+        1 => (0, kaspa_consensus_core::subnets::SUBNETWORK_ID_NATIVE, 0, vec![1u8]),
+        _ => (0, kaspa_consensus_core::subnets::SubnetworkId::from_bytes([1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 1, vec![]),
+    };
+    let mut tx = Transaction::new(1, vec![input], outputs, lock_time, voie, gaz, charge);
+    let s = sign(&tx, std::slice::from_ref(&entree), 0, &k(2));
+    tx.inputs[0].signature_script = vault_sigscript(a, "pay", &[s.into()]).unwrap();
+    tx.finalize();
+    (tx, vec![entree])
+}
+
+/// Oracle rapide, indépendant de `ecarts_v011` : ce que doit faire un coffre v0.11 à destinataire
+/// imposé (clé 10), sur 20 transactions choisies aux bords des deux règles et des règles héritées.
+/// Renvoie le nom du premier écart.
+fn premier_ecart(a: &SilAbiArtifact) -> Option<String> {
+    let (m, x, autre, rt) = (vault_spk(a), p2pk(10), p2pk(12), p2pk(11));
+    let max = kaspa_consensus_core::constants::MAX_SOMPI;
+    let pay = |piece: u64, vers: u64, depense: u64, seq: u64| pay_sur(a, piece, vers, piece - depense, &x, false, seq);
+    let cas: Vec<(&str, Essai, bool)> = vec![
+        ("paiement de l'outil", pay(V, C - crate::FEE, C, R), true),
+        ("frais = quart, dépense C", pay(V, C - fmax(C), C, R), true),
+        ("frais = quart + 1, dépense C", pay(V, C - fmax(C) - 1, C, R), false),
+        ("frais = quart, dépense 2 000 000", pay(V, 1_600_000, 2_000_000, R), true),
+        ("frais = quart + 1, dépense 2 000 000", pay(V, 1_599_999, 2_000_000, R), false),
+        ("frais = quart, dépense 5", pay(V, 4, 5, R), true),
+        ("frais = quart + 1, dépense 5", pay(V, 3, 5, R), false),
+        ("frais nuls", pay(V, C, C, R), true),
+        ("miette", pay(V, 1, C, R), false),
+        ("sortie 0 nulle, frais 1", pay(V, 0, 1, R), false),
+        ("pièce marquée", pay_sur(a, V, C - crate::FEE, V - C, &x, true, R), false),
+        ("autre bénéficiaire", pay_sur(a, V, C - crate::FEE, V - C, &autre, false, R), false),
+        ("un cran avant le rythme", pay(V, C - crate::FEE, C, R - 1), false),
+        ("petite dépense à son âge exact", pay(V, 1_600_000, 2_000_000, 2_000_000 * R / C), true),
+        ("petite dépense un cran trop tôt", pay(V, 1_600_000, 2_000_000, 2_000_000 * R / C - 1), false),
+        ("au-delà de la capacité", pay(V, C - fmax(C) + 1, C + 1, R), false),
+        ("pièce géante, paiement honnête", pay(max, C - fmax(C), C, R), true),
+        ("pièce géante, 1 sompi et frais énormes", pay(max, 1, max - 1, R), false),
+        ("gel par le propriétaire", monter(&[sg(a, V, "ownerControl", 1).dans(x_id())], &[o(V - FR, &rt)], 0), true),
+        ("regonflage sans clé", monter(&[sc(a, V, "absorb").dans(x_id()), tiers(10, 2 * C)], &[la(V + C, &m, x_id(), 0), o(C - FR, &x)], 0), true),
+        // Revue du 4 déc. : le balayage montrait des mutants dangereux que rien ne tuait.
+        // (a) Dépense de plus de la moitié de la pièce (reste au coffre plus petit que le paiement) :
+        //     aucun essai ne le faisait, et `v_e mod v_1` passait pour `v_e − v_1`.
+        ("petite pièce, frais = quart", pay(C + 1, C - fmax(C), C, R), true),
+        ("petite pièce, frais = quart + 1", pay(C + 1, C - fmax(C) - 1, C, R), false),
+        ("petite pièce, miette", pay(C + 1, 1, C, R), false),
+        // (b) Champs que le dépensier choisit librement et que les essais laissaient à zéro : un
+        //     indice de sortie lu dans le temps de verrouillage, la charge utile ou le gaz passait.
+        ("miette, temps de verrouillage 1", pay_varie(a, V, 1, V - C, 0), false),
+        ("miette, charge utile d'un octet", pay_varie(a, V, 1, V - C, 1), false),
+        ("miette, gaz 1 (voie d'utilisateur)", pay_varie(a, V, 1, V - C, 2), false),
+        ("frais = quart + 1, temps de verrouillage 1", pay_varie(a, V, C - fmax(C) - 1, V - C, 0), false),
+        ("frais = quart + 1, charge utile d'un octet", pay_varie(a, V, C - fmax(C) - 1, V - C, 1), false),
+        ("frais = quart + 1, gaz 1", pay_varie(a, V, C - fmax(C) - 1, V - C, 2), false),
+        ("frais = quart, temps de verrouillage 1", pay_varie(a, V, C - fmax(C), V - C, 0), true),
+        ("frais = quart, charge utile d'un octet", pay_varie(a, V, C - fmax(C), V - C, 1), true),
+        ("frais = quart, gaz 1", pay_varie(a, V, C - fmax(C), V - C, 2), true),
+    ];
+    cas.into_iter().find(|(_, e, ok)| acceptee(e) != *ok).map(|(n, _, ok)| format!("{n} : {}", if ok { "refusé à tort" } else { "accepté à tort" }))
+}
+
+/// BALAYAGE EXHAUSTIF DES MUTANTS D'UN OCTET DU BLOC v0.11 (revue du 4 déc.), indépendant de
+/// `v011_mutants_du_bytecode` : chacun des 22 octets du bloc compilé remplacé par chacune des 255
+/// autres valeurs (5 610 mutants). Un mutant est « tué » s'il s'écarte de l'oracle rapide
+/// (`premier_ecart`) ; les survivants passent ensuite l'oracle complet (`ecarts_v011` : tout le banc,
+/// attaques comprises). Ceux qui survivent aux deux sont listés et doivent être exactement les mutants
+/// justifiés ci-dessous, tous équivalents. Avant la revue du 4 déc., 13 autres survivaient, dont des
+/// mutants dangereux : l'oracle ne faisait varier ni la part de la pièce dépensée, ni le temps de
+/// verrouillage, la charge utile ou le gaz (`premier_ecart`, cas (a) et (b)). Environ 10 s.
+#[test]
+fn v011_balayage_des_mutants_du_bloc() {
+    let base = v011_impose().coffre;
+    assert!(premier_ecart(&base).is_none(), "témoin : le bloc intact passe l'oracle rapide : {:?}", premier_ecart(&base));
+    let debut = {
+        let bc = &base.contracts.values().next().unwrap().compiled.bytecode;
+        let d: Vec<usize> = (0..bc.len() - 22).filter(|i| bc[*i..*i + 22] == BLOC_V011).collect();
+        assert_eq!(d.len(), 1);
+        d[0]
+    };
+    let mut survivants = vec![];
+    let mut tues = 0usize;
+    for pos in 0..22 {
+        for octet in 0u8..=255 {
+            if octet == BLOC_V011[pos] {
+                continue;
+            }
+            let mut a = base.clone();
+            a.contracts.values_mut().next().unwrap().compiled.bytecode[debut + pos] = octet;
+            if premier_ecart(&a).is_some() {
+                tues += 1;
+                continue;
+            }
+            let e = ecarts_v011(&banc_mute(&[(pos, octet)]));
+            if e.is_empty() {
+                survivants.push((pos, octet));
+            } else {
+                tues += 1;
+            }
+        }
+    }
+    eprintln!("{tues} mutants tués sur {} ; survivants : {:02x?}", 22 * 255, survivants);
+    // Survivants attendus, chacun justifié dans spec/coeur-v0.11-bytecode.md (§4 bis). Tous sont
+    // ÉQUIVALENTS sous les règles déjà vérifiées par le contrat ou imposées par le consensus :
+    //  - 0 ↔ OpTxInputIndex (octets 0, 5, 11, 15) : l'entrée active est l'entrée 0 (une seule entrée) ;
+    //  - 1 → OpTxInputCount (octet 2), 2 → OpTxOutputCount (octet 17) : une entrée, deux sorties ;
+    //  - 1 → OpTxVersion (octet 2) : la sortie 1 porte une lignée, ce que le consensus interdit en
+    //    version 0 (CovenantBindingInV0) ; au-delà de 1, version inconnue : la version vaut 1 ;
+    //  - OpVerify → OpDiv / OpMod (octets 14, 20) : diviser `frais` par le booléen échoue s'il est
+    //    nul et laisse `frais` (ou 0) à la place de `frais`, que plus rien ne lit ;
+    //  - OpDrop → OpToAltStack, OpNip, OpCat, OpEqual, OpBlake2bWithKey (octet 21) : retirent un
+    //    élément, ou remplacent `libre` et `frais` par un seul ; plus rien ne lit `libre` ni `frais`
+    //    ensuite et l'`OpDrop` final de `pay` retire ce qui reste à leur place.
+    for s in &survivants {
+        eprintln!("  survivant : octet {} du bloc, {:02x} → {:02x}", s.0, BLOC_V011[s.0], s.1);
+    }
+    let attendus: Vec<(usize, u8)> = SURVIVANTS_ATTENDUS.to_vec();
+    assert_eq!(survivants, attendus, "survivants inattendus : à justifier ou à tuer");
+}
+/// DISPONIBILITÉ DE L'OUTIL (revue du 4 déc.). Pour un coffre à destinataire imposé, l'outil paie
+/// `frais_de_paiement` = min(FEE, montant / 4). Sur TOUT paiement standard (masse KIP-9 ≤ 500 000 g),
+/// depuis une pièce de 3 TKAS ou une pièce de 1 000 TKAS (où le plus petit paiement standard est le
+/// plus petit possible) :
+///   - les frais couvrent le minimum de relais du testnet (100 sompi/g) ET restent sous le quart ;
+///   - la transaction est acceptée par le script et passe la garde de diffusion.
+/// Mesure aussi le prix au gramme (masse tarifée, blocs pleins) que le CONTRAT permet d'offrir et
+/// celui que l'OUTIL offre (ses frais sont plafonnés à FEE), selon le montant.
+#[test]
+fn v011_outil_relais_et_quart() {
+    let c = Coeur { destinataire: Some(dest_x()), ..coeur_avec(2, C as i64) };
+    let f_outil = |a: u64| crate::coffre::frais_de_paiement(&c, a);
+    for piece in [V, 100_000_000_000u64] {
+        let construire = |a: u64| {
+            let tx = build_pay(&c, (op_essai(0), piece), x_id(), p2pk(10), a, f_outil(a), &k(2), None).unwrap();
+            (tx, UtxoEntry::new(piece, vault_spk(&c.artifact_lignee().unwrap()), 1_000, false, Some(x_id())))
+        };
+        let standard = |a: u64| {
+            let (tx, e) = construire(a);
+            crate::masse::masses(&tx, std::slice::from_ref(&e)).unwrap().standard()
+        };
+        let a_max = C - crate::FEE; // plus gros paiement de l'outil (frais = FEE dès 6 000 000)
+        let a_min = plus_petit(a_max, standard).unwrap();
+        let (tx, _) = construire(a_min);
+        let relais = crate::masse::frais_relais(&tx);
+        eprintln!(
+            "pièce {piece} : plus petit paiement standard {a_min} (frais de l'outil {}), minimum de relais {relais}, 4 × relais = {} ; trou : {} ; prix de relais qui ouvrirait un trou : > {} sompi/g",
+            f_outil(a_min),
+            4 * relais,
+            if 4 * relais > a_min { "OUI" } else { "aucun" },
+            a_min / 4 / (relais / crate::masse::SOMPI_PAR_GRAMME)
+        );
+        assert!(4 * relais <= a_min, "trou entre le plus petit paiement standard et 4 × le minimum de relais");
+        // Tous les montants : grille géométrique de a_min à a_max, plus les bords autour de 4 × FEE.
+        let mut a = a_min;
+        let mut montants = vec![a_min, a_min + 1, 4 * crate::FEE - 1, 4 * crate::FEE, 4 * crate::FEE + 1, a_max - 1, a_max];
+        while a < a_max {
+            montants.push(a);
+            a += a / 50 + 1;
+        }
+        for a in montants {
+            let (tx, e) = construire(a);
+            let f = f_outil(a);
+            assert!(crate::coeur::frais_permis_v011(a, f), "frais {f} au-delà du quart de {a}");
+            assert!(f >= crate::masse::frais_relais(&tx), "montant {a} : frais {f} sous le minimum de relais {}", crate::masse::frais_relais(&tx));
+            assert!(script_entree(&tx, std::slice::from_ref(&e), 0).is_some(), "montant {a} : refusé par le script");
+            assert!(crate::garde_diffusion(&tx).is_ok());
+        }
+        if piece == V {
+            eprintln!("  montant (sompi) | frais outil | masse tarifée (g) | prix max. contrat | prix outil (sompi/g)");
+            for a in [a_min, 4_000_000, 6_000_000, 10_000_000, 20_000_000, 40_000_000, a_max] {
+                let (tx, e) = construire(a);
+                let t = masse_tarifee(&tx, &e);
+                // Le contrat permet frais ≤ a / 4 ET a + frais ≤ C (capacité).
+                eprintln!("  {a:>15} | {:>11} | {t:>17} | {:>16} | {:>6}", f_outil(a), (a / RF).min(C - a) / t, f_outil(a) / t);
+            }
+        }
+    }
+}
+
+/// Survivants du balayage (octet du bloc, nouvelle valeur), justifiés dans le test.
+const SURVIVANTS_ATTENDUS: [(usize, u8); 16] = [
+    (0, 0x00),
+    (2, 0xb2),
+    (2, 0xb3),
+    (5, 0xb9),
+    (11, 0xb9),
+    (14, 0x96),
+    (14, 0x97),
+    (15, 0xb9),
+    (17, 0xb4),
+    (20, 0x96),
+    (20, 0x97),
+    (21, 0x6b),
+    (21, 0x77),
+    (21, 0x7e),
+    (21, 0x87),
+    (21, 0xa7),
+];
