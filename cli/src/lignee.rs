@@ -1107,6 +1107,21 @@ mod tests {
         assert!(presente_le_vrai(&trop) && script_entree(&trop, std::slice::from_ref(&piece), 0).is_none(), "1 sompi au-delà du maximum : refusé par la règle");
         let tot = build_pay_sans_controle(&c, (op(1), V), lignee, p2pk(10), C - FEE, FEE, &k(2), Some(c.attente(C as i64) - 1)).unwrap();
         assert!(presente_le_vrai(&tot) && script_entree(&tot, std::slice::from_ref(&piece), 0).is_none(), "attente annoncée trop courte : refusé par la règle");
+        // Campagne de paiements autorisés : petit montant, frais réduits, attente annoncée exacte.
+        // Le vrai moteur accepte, le verrou relatif n'est échu qu'à l'âge exigé, la masse est
+        // standard (pièce de 3 KAS comme de 400 KAS) et les frais couvrent la masse de calcul.
+        for (n, valeur) in [(1u64, V), (9_999, V), (7, 40_000_000_000)] {
+            let m_p = crate::campagne_permis::montant(n);
+            let f_p = crate::campagne_permis::FRAIS;
+            let piece_p = UtxoEntry::new(valeur, m.clone(), 1_000, false, Some(lignee));
+            let (montant_p, seq_p) = crate::campagne_permis::parametres(&c, n, valeur, R).expect("paiement autorisé possible");
+            assert_eq!(montant_p, m_p);
+            let tx = build_pay_sans_controle(&c, (op(1), valeur), lignee, p2pk(10), montant_p, f_p, &k(2), Some(seq_p)).unwrap();
+            assert!(presente_le_vrai(&tx) && script_entree(&tx, std::slice::from_ref(&piece_p), 0).is_some(), "paiement autorisé n° {n} : accepté par le script");
+            assert!(!acceptee_a(&tx, std::slice::from_ref(&piece_p), 1_000 + seq_p - 1) && acceptee_a(&tx, std::slice::from_ref(&piece_p), 1_000 + seq_p), "verrou relatif exact");
+            let mq = crate::masse::masses(&tx, std::slice::from_ref(&piece_p)).unwrap();
+            assert!(mq.standard() && mq.compute.max(mq.transient) * 100 <= f_p && crate::garde_diffusion(&tx).is_ok(), "masse {} / {} / {}", mq.compute, mq.transient, mq.storage);
+        }
         // Régression : l'ancienne démonstration gonflait la capacité, donc présentait un AUTRE script.
         let gonfle = Coeur { capacite: i64::MAX / (c.periode + 1), ..c.clone() };
         assert!(!presente_le_vrai(&build_pay(&gonfle, (op(1), V), lignee, p2pk(10), C, FEE, &k(2), tard).unwrap()), "capacité gonflée = autre script");

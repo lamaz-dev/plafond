@@ -226,6 +226,10 @@ pub async fn lancer(owner: &Keypair, agent: &Keypair, total: u64, pause_ms: u64,
     Ok((refusees, autres))
 }
 
+pub fn horodatage_utc() -> String {
+    chrono_utc()
+}
+
 fn chrono_utc() -> String {
     let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let (j, r) = (s / 86_400, s % 86_400);

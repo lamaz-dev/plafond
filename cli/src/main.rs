@@ -46,6 +46,7 @@ mod noeud;
 mod agents;
 mod attaques;
 mod campagne;
+mod campagne_permis;
 mod cle;
 mod connexion;
 mod demo;
@@ -1516,6 +1517,23 @@ async fn main() -> Res<()> {
             let premier: u64 = args.get(5).map(|a| a.parse()).transpose()?.unwrap_or(1);
             let (r, a) = campagne::lancer(&owner, &agent, total, pause, &dossier, premier).await?;
             println!("Lot terminé : {r} tentatives refusées par le contrat, {a} autres issues (non comptées).");
+        }
+        "campagne-permis-ouvrir" => {
+            // `campagne-permis-ouvrir <depot_sompi>` : ouvre le coffre de la campagne de paiements
+            // autorisés (0,5 TKAS au plus par paiement, 100 TKAS par heure ; fichier d'état : ETAT).
+            let depot: u64 = args.get(2).ok_or("dépôt en sompi manquant")?.parse()?;
+            let r = Regles { depot, ..Regles::calculer(10_000_000_000, 36_000, 50_000_000)? };
+            *REGLES_COURANTES.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
+            coffre092::creer(&owner, &agent, None).await?;
+        }
+        "campagne-permis" => {
+            // `campagne-permis <nombre> [dossier] [premier_numero]` : paiements autorisés publics, dans
+            // le budget, inscrits sur la chaîne (testnet-10 uniquement ; voir campagne_permis.rs).
+            let total: u64 = args.get(2).ok_or("nombre de paiements manquant")?.parse()?;
+            let dossier = args.get(3).cloned().unwrap_or_else(|| "testnet/campagne-permis".into());
+            let premier: u64 = args.get(4).map(|a| a.parse()).transpose()?.unwrap_or(1);
+            let (ok, a) = campagne_permis::lancer(&owner, &agent, &address(&service), total, &dossier, premier).await?;
+            println!("Lot terminé : {ok} paiements autorisés inscrits sur la chaîne, {a} autres issues (non comptées).");
         }
         "payer" => {
             let amount: i64 = args.get(2).ok_or("montant en sompi manquant")?.parse()?;
