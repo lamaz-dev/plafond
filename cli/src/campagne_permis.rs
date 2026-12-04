@@ -105,7 +105,12 @@ pub async fn lancer(owner: &Keypair, agent: &Keypair, vendeur_cle: &Keypair, tot
         let tx = crate::lignee::build_pay_sans_controle(&coeur, (p.outpoint, p.valeur), lignee, dest.clone(), m, FRAIS, agent, Some(sequence))?;
         let rpc = garde_diffusion(&tx)?;
         let txid = tx.id().to_string();
-        let r = c.submit_transaction(rpc.clone(), false).await.map(|id| id.to_string()).map_err(|e| e.to_string());
+        let mut r = c.submit_transaction(rpc.clone(), false).await.map(|id| id.to_string()).map_err(|e| e.to_string());
+        // Pièce déjà dépensée par un de NOS paiements resté en file (frais trop bas) : remplacement
+        // (RBF) par ce paiement, mêmes règles, frais plus élevés par unité de masse.
+        if matches!(&r, Err(e) if e.contains("already spent by transaction") && e.contains("in the mempool")) {
+            r = c.submit_transaction_replacement(rpc.clone()).await.map(|x| x.transaction_id.to_string()).map_err(|e| e.to_string());
+        }
         // Accepté par le nœud : compté seulement une fois la nouvelle pièce du coffre relue confirmée.
         let issue = match &r {
             Ok(_) => match inscription(&c, &art, lignee, &txid).await? {
