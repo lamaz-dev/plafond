@@ -1532,7 +1532,7 @@ async fn main() -> Res<()> {
             let total: u64 = args.get(2).ok_or("nombre de paiements manquant")?.parse()?;
             let dossier = args.get(3).cloned().unwrap_or_else(|| "testnet/campagne-permis".into());
             let premier: u64 = args.get(4).map(|a| a.parse()).transpose()?.unwrap_or(1);
-            let (ok, a) = campagne_permis::lancer(&owner, &agent, &address(&service), total, &dossier, premier).await?;
+            let (ok, a) = campagne_permis::lancer(&owner, &agent, &service, total, &dossier, premier).await?;
             println!("Lot terminé : {ok} paiements autorisés inscrits sur la chaîne, {a} autres issues (non comptées).");
         }
         "payer" => {

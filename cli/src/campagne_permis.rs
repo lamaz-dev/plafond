@@ -18,13 +18,17 @@ use std::io::Write as _;
 
 pub const ETIQUETTE: &str = "paiement autorisé automatisé par Plafond";
 
-/// Frais par paiement : au-dessus du minimum du testnet (100 sompi par unité de masse transitoire,
-/// au plus 3 644 pour ce paiement), comptés dans le budget comme le contrat l'exige.
-pub const FRAIS: u64 = 500_000;
+/// Frais par paiement (0,01 KAS), comptés dans le budget comme le contrat l'exige : largement
+/// au-dessus du minimum de relais, pour être inscrit vite même quand le testnet est chargé.
+pub const FRAIS: u64 = 1_000_000;
 
-/// Montant de base : au-dessus du plancher de masse de stockage (KIP-9, ≈ 0,02 KAS), bien sous le
-/// maximum par paiement. Le numéro ajoute 0 à 9 999 sompi : chaque transaction est différente.
-pub const MONTANT_BASE: u64 = 2_100_000;
+/// Montant de base (0,25 KAS) : bien sous le maximum par paiement, et assez gros pour que la masse de
+/// stockage (KIP-9) reste faible (un paiement de 0,02 KAS pèse près de 500 000 g et attend en file).
+/// Le numéro ajoute 0 à 9 999 sompi : chaque transaction est différente.
+pub const MONTANT_BASE: u64 = 25_000_000;
+
+/// Sous ce solde, le coffre est rechargé avec ce que le vendeur de test a reçu (via l'adresse de dépôt).
+pub const SEUIL_RECHARGE: u64 = 4_000_000_000;
 
 pub fn montant(n: u64) -> u64 {
     MONTANT_BASE + n % 10_000
@@ -61,7 +65,8 @@ struct Ligne<'a> {
 /// Lance `total` paiements autorisés (au plus) depuis le coffre décrit par le fichier d'état (ETAT).
 /// Journal : `dossier/journal.jsonl` ; transactions complètes : `dossier/transactions-<debut>.jsonl`.
 /// Renvoie (paiements inscrits sur la chaîne, autres issues).
-pub async fn lancer(owner: &Keypair, agent: &Keypair, vendeur: &Address, total: u64, dossier: &str, premier: u64) -> Res<(u64, u64)> {
+pub async fn lancer(owner: &Keypair, agent: &Keypair, vendeur_cle: &Keypair, total: u64, dossier: &str, premier: u64) -> Res<(u64, u64)> {
+    let vendeur = &address(vendeur_cle);
     let etat = coffre::charger().ok_or("aucun coffre : ouvrir d'abord le coffre de la campagne")?;
     let coeur = coffre::coeur_de(&xonly(owner), &xonly(agent));
     let lignee = coffre::lignee_de(Some(&etat)).ok_or("la campagne exige un coffre à lignée (v0.9.2)")?;
@@ -82,7 +87,18 @@ pub async fn lancer(owner: &Keypair, agent: &Keypair, vendeur: &Address, total: 
     while i < total {
         let n = premier + i;
         // La pièce du coffre, confirmée et dans la lignée ; puis attendre l'âge que le paiement exige.
-        let (p, age) = piece_prete(&c, &coeur, &art, lignee, n).await?;
+        let (mut p, mut age) = piece_prete(&c, &coeur, &art, lignee, n).await?;
+        // Les montants payés reviennent au coffre : le vendeur de test les renvoie à l'adresse de dépôt.
+        if p.valeur < SEUIL_RECHARGE {
+            match recycler(&c, owner, agent, vendeur_cle).await {
+                Ok(0) => {}
+                Ok(v) => {
+                    println!("recharge : {} TKAS renvoyés au coffre par le vendeur de test", v as f64 / 1e8);
+                    (p, age) = piece_prete(&c, &coeur, &art, lignee, n).await?;
+                }
+                Err(e) => eprintln!("recharge impossible pour l'instant : {e}"),
+            }
+        }
         let Some((m, sequence)) = parametres(&coeur, n, p.valeur, age) else {
             return Err(format!("coffre trop vide pour un paiement de {} TKAS (pièce : {} TKAS)", (montant(n) + FRAIS) as f64 / 1e8, p.valeur as f64 / 1e8).into());
         };
@@ -171,7 +187,8 @@ async fn piece_prete(c: &KaspaRpcClient, coeur: &crate::coeur::Coeur, art: &SilA
 
 /// Vrai quand la pièce créée par `txid` (sortie 1, le reste du coffre, dans la lignée) est confirmée.
 async fn inscription(c: &KaspaRpcClient, art: &SilAbiArtifact, lignee: Hash, txid: &str) -> Res<bool> {
-    for _ in 0..120 {
+    // Jusqu'à 10 minutes : un paiement accepté peut attendre en file quand le testnet est chargé.
+    for _ in 0..1200 {
         let ps = coffre::du_coffre(coffre::pieces(c, art).await?, Some(lignee)).0;
         if ps.iter().any(|p| p.outpoint.transaction_id.to_string() == txid && p.creation.is_some()) {
             return Ok(true);
@@ -179,6 +196,39 @@ async fn inscription(c: &KaspaRpcClient, art: &SilAbiArtifact, lignee: Hash, txi
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
     Ok(false)
+}
+
+/// Renvoie au coffre ce que le vendeur de test a reçu : une transaction ordinaire vers l'adresse de
+/// dépôt (sas) du coffre, puis le versement sans clé dans le coffre. Renvoie le montant renvoyé.
+async fn recycler(c: &KaspaRpcClient, owner: &Keypair, agent: &Keypair, vendeur: &Keypair) -> Res<u64> {
+    let f = crate::coffre092::fiche(&xonly(owner), &agent_pk(agent))?;
+    crate::coffre092::verifier_fiche(&f)?;
+    let dest = pay_to_address_script(&Address::try_from(f.adresse_depot.as_str())?);
+    let mut utxos: Vec<_> = c.get_utxos_by_addresses(vec![address(vendeur)]).await?.into_iter().filter(|u| u.utxo_entry.block_daa_score != u64::MAX).collect();
+    utxos.sort_by_key(|u| std::cmp::Reverse(u.utxo_entry.amount));
+    utxos.truncate(40);
+    let total: u64 = utxos.iter().map(|u| u.utxo_entry.amount).sum();
+    let frais = 1_000_000 + 30_000 * utxos.len() as u64;
+    if total < 1_000_000_000 + frais {
+        return Ok(0);
+    }
+    let entries: Vec<UtxoEntry> = utxos.iter().map(|u| u.utxo_entry.clone().into()).collect();
+    let inputs = utxos.iter().map(|u| TransactionInput::new_with_compute_budget(u.outpoint.clone().into(), vec![], 0, CB_P2PK)).collect();
+    let mut tx = Transaction::new(1, inputs, vec![TransactionOutput::new(total - frais, dest)], 0, Default::default(), 0, vec![]);
+    for i in 0..tx.inputs.len() {
+        let s = sign(&tx, &entries, i, vendeur);
+        tx.inputs[i].signature_script = ScriptBuilder::new().add_data(&s)?.drain();
+    }
+    tx.finalize();
+    c.submit_transaction(garde_diffusion(&tx)?, false).await?;
+    // Le dépôt doit être confirmé avant d'être versé.
+    for _ in 0..60 {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        if !crate::coffre092::verser_depots(&xonly(owner), &agent_pk(agent)).await?.is_empty() {
+            return Ok(total - frais);
+        }
+    }
+    Err("dépôt du vendeur de test envoyé mais pas encore versé dans le coffre".into())
 }
 
 fn chrono_utc() -> String {

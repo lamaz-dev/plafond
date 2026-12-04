@@ -10,10 +10,11 @@ labelled `"etiquette": "paiement autorisé automatisé par Plafond"`. This is a 
 network, not an audit.
 
 **What one payment is.** A real transaction, signed with the vault's agent key, that respects every
-rule of the contract: a small amount (0.021 test KAS plus 0 to 9,999 sompi, so that every transaction
-differs), network fees of 0.005 test KAS counted inside the budget, far below the maximum per payment
-(0.5), sent only once the vault coin has aged exactly the wait that this amount requires, to the test
-vendor address. The rest stays in the vault, in its KIP-20 lineage.
+rule of the contract: 0.25 test KAS plus 0 to 9,999 sompi (so that every transaction differs), network
+fees of 0.01 test KAS counted inside the budget, below the maximum per payment (0.5), sent only once the vault coin has aged exactly the wait that this amount requires, to the test
+vendor address. The rest stays in the vault, in its KIP-20 lineage. When the vault runs low, the test
+vendor sends what it received back to the vault's deposit address, and the deposit is poured into the
+vault without any key (the same path any payer uses): only network fees are spent.
 
 **What is counted.** A payment is counted (`"issue": "inscrit-sur-la-chaine"`) only once the node has
 accepted it **and** the vault's new coin created by that transaction is read back confirmed. Anything
@@ -25,7 +26,7 @@ the log can be looked up on any testnet-10 node (or explorer, when one indexes t
 signed transactions are kept in `transactions-*.jsonl.gz`.
 
 **Pace.** The vault allows at most 0.5 test KAS per payment and 100 per hour: the campaign cannot go
-faster than that budget, which is the point. In practice one payment every few seconds.
+faster than that budget, which is the point. In practice one payment every 10 seconds or so.
 
 **Where.** Workflow `.github/workflows/campagne-permis.yml`; tool `cli/src/campagne_permis.rs`; log on
 branch `testnet-journal`, folder `testnet/campagne-permis/`.
@@ -40,10 +41,12 @@ journal porte `"etiquette": "paiement autorisé automatisé par Plafond"`. Démo
 test, pas un audit.
 
 **Un paiement.** Une vraie transaction, signée par la clé de l'agent, qui respecte toutes les règles du
-contrat : petit montant (0,021 KAS de test plus 0 à 9 999 sompi, pour que chaque transaction diffère),
-frais de 0,005 comptés dans le budget, bien sous le maximum par paiement (0,5), envoyée seulement quand
+contrat : 0,25 KAS de test plus 0 à 9 999 sompi (pour que chaque transaction diffère), frais de 0,01
+comptés dans le budget, sous le maximum par paiement (0,5), envoyée seulement quand
 la pièce du coffre a l'âge exact que ce montant exige, vers l'adresse de test du vendeur. Le reste reste
-au coffre, dans sa lignée KIP-20.
+au coffre, dans sa lignée KIP-20. Quand le coffre baisse, le vendeur de test renvoie ce qu'il a reçu à
+l'adresse de dépôt du coffre, et le dépôt est versé dans le coffre sans aucune clé (le chemin de tout
+payeur) : seuls les frais du réseau sont dépensés.
 
 **Ce qui est compté.** Un paiement n'est compté (`"issue": "inscrit-sur-la-chaine"`) que lorsque le
 nœud l'a accepté **et** que la nouvelle pièce du coffre créée par cette transaction est relue confirmée.
@@ -55,5 +58,5 @@ du journal se retrouve sur n'importe quel nœud testnet-10. Les transactions sig
 `transactions-*.jsonl.gz`.
 
 **Rythme.** Le coffre permet au plus 0,5 KAS de test par paiement et 100 par heure : la campagne ne peut
-pas aller plus vite que ce budget, c'est ce qu'elle montre. En pratique, un paiement toutes les quelques
-secondes.
+pas aller plus vite que ce budget, c'est ce qu'elle montre. En pratique, un paiement toutes les dix
+secondes environ.

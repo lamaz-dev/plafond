@@ -1120,7 +1120,7 @@ mod tests {
             assert!(presente_le_vrai(&tx) && script_entree(&tx, std::slice::from_ref(&piece_p), 0).is_some(), "paiement autorisé n° {n} : accepté par le script");
             assert!(!acceptee_a(&tx, std::slice::from_ref(&piece_p), 1_000 + seq_p - 1) && acceptee_a(&tx, std::slice::from_ref(&piece_p), 1_000 + seq_p), "verrou relatif exact");
             let mq = crate::masse::masses(&tx, std::slice::from_ref(&piece_p)).unwrap();
-            assert!(mq.standard() && mq.compute.max(mq.transient) * 100 <= f_p && crate::garde_diffusion(&tx).is_ok(), "masse {} / {} / {}", mq.compute, mq.transient, mq.storage);
+            assert!(mq.standard() && mq.storage <= 100_000 && mq.compute.max(mq.transient) * 100 <= f_p && crate::garde_diffusion(&tx).is_ok(), "masse {} / {} / {}", mq.compute, mq.transient, mq.storage);
         }
         // Régression : l'ancienne démonstration gonflait la capacité, donc présentait un AUTRE script.
         let gonfle = Coeur { capacite: i64::MAX / (c.periode + 1), ..c.clone() };
