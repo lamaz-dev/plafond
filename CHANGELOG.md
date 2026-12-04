@@ -3,6 +3,13 @@
 All releases are pre-releases: **testnet-10 only, not audited yet.** Binaries, checksums and
 per-release notes: [Releases](https://github.com/lamaz-dev/plafond/releases).
 
+## v0.9.6 — 2026-12-04
+Tool and console only; contracts unchanged since v0.9.2.
+- Fix: the forced over-cap payment ("Test the agent", public agent) now presents the vault's real script, so the network runs the contract's rules. Before, it rebuilt the script with an inflated capacity and nodes refused it as a foreign script, without running the cap rule; those refusals did not demonstrate the rule.
+- Console: "Test the agent" counts a refusal as the contract's only if the node ran the vault's script and a rule failed (cap or required age).
+- Overspend campaign on testnet-10: automated attempts by Plafond itself against its own vault, with a public log of every signed transaction and the node's answer ([method](spec/campagne-tentatives.md)).
+- Docs: the attestation is described in the future tense; the bug bounty is planned, subject to funding.
+
 ## v0.9.5 — 2026-12-01
 Console, gateway and tool only; contracts unchanged since v0.9.2.
 - Console for beginners: plain wording (budgets, money set aside, discovery mode), amounts in currency first, demo card and transfer tabs removed from "Add money".

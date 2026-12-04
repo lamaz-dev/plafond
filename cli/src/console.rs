@@ -1809,8 +1809,10 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                                 handle.block_on(crate::coffre::payer(&xonly(&owner), &k, trop, vers.clone(), true, 0))
                             });
                             let (refus_ok, refus_txt) = match &refus {
-                                // refus du contrat : le script du coffre a répondu « faux »
-                                Err(e) if e.to_string().starts_with("REFUSÉ") && e.to_string().contains("script") => (Some(true), e.to_string()),
+                                // Refus du contrat seulement si le nœud a EXÉCUTÉ le script du coffre et qu'une de
+                                // ses règles a échoué (plafond, ou âge exigé). « failed to verify the signature
+                                // script » seul ne suffit pas : c'était aussi la réponse à un script étranger.
+                                Err(e) if refus_du_contrat_console(&e.to_string()) => (Some(true), e.to_string()),
                                 Err(e) => (None, e.to_string()),
                                 Ok(tx) => (Some(false), explorer(tx)),
                             };
@@ -2176,4 +2178,22 @@ mod tests;
 /// Données du tableau de bord, une fois (commande `tableau`, utile en CI et pour le support).
 pub async fn tableau_json(owner: &Keypair, agent: &Keypair) -> Res<Value> {
     tableau(owner, agent, None).await
+}
+
+/// « Tester l'agent » : la réponse du nœud est-elle un refus par le contrat du coffre (le script a été
+/// exécuté et la règle du plafond, ou l'âge exigé, a échoué) ? Même critère que la campagne publique.
+pub fn refus_du_contrat_console(e: &str) -> bool {
+    crate::campagne::refus_du_contrat(crate::campagne::Genre::AuDelaDuMaximum, e) || crate::campagne::refus_du_contrat(crate::campagne::Genre::TropTot, e)
+}
+
+#[cfg(test)]
+mod tests_refus_console {
+    #[test]
+    fn seul_un_refus_du_script_du_coffre_compte() {
+        let ok = "REFUSÉ par le réseau : RPC Server (remote error) -> Rejected transaction ab: failed to verify the signature script: script ran, but verification failed";
+        let tot = "RPC Server (remote error) -> Rejected transaction ab: failed to verify the signature script: Unsatisfied lock time";
+        let etranger = "REFUSÉ par le réseau : Rejected transaction ab: failed to verify the signature script: wrong script hash";
+        assert!(super::refus_du_contrat_console(ok) && super::refus_du_contrat_console(tot));
+        assert!(!super::refus_du_contrat_console(etranger) && !super::refus_du_contrat_console("WebSocket is not connected"));
+    }
 }

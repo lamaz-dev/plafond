@@ -42,7 +42,7 @@ Les budgets, coffres et modes de paiement sont les moyens ; la perte maximale, i
 
 1. **Téléchargez** le fichier de votre système depuis la [dernière version](https://github.com/lamaz-dev/plafond/releases) et décompressez-le.
 2. **Lancez** `Plafond.bat` (Windows) ou `./plafond` (Linux, macOS) : la console s'ouvre dans votre navigateur, avec un compte d'essai et deux adresses.
-3. **Obtenez des pièces de test gratuites** sur le [faucet testnet-10](https://faucet-tn10.kaspanet.io/) pour l'adresse de trésorerie, puis *Créer un mandat* et *Tester l'agent* (en cours de correction : le paiement forcé au-delà du plafond présentait un script qui n'était pas celui du coffre ; correctif en relecture).
+3. **Obtenez des pièces de test gratuites** sur le [faucet testnet-10](https://faucet-tn10.kaspanet.io/) pour l'adresse de trésorerie, puis *Créer un mandat* et *Tester l'agent* : un paiement au-delà du plafond est envoyé au réseau avec le vrai script du coffre et doit être refusé par le contrat, puis un petit paiement passe (corrigé en v0.9.6 ; les versions précédentes présentaient un autre script, voir la [correction](spec/campagne-tentatives.md#français)).
 
 Vous préférez la ligne de commande ou compiler vous-même ? Voir [Compiler et tester](#compiler-et-tester) et [DEMO.fr.md](DEMO.fr.md).
 
