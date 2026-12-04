@@ -45,9 +45,11 @@ jobs:
         run: |
           n=$(cat testnet/campagne/journal.jsonl 2>/dev/null | wc -l)
           echo "n=$n" >> "$GITHUB_OUTPUT"
+          # Compared here as numbers: in a workflow expression, two strings compare as text ("5000" > "30000").
+          if [ "$n" -lt "$OBJECTIF" ]; then echo "continuer=true" >> "$GITHUB_OUTPUT"; else echo "continuer=false" >> "$GITHUB_OUTPUT"; fi
           echo "attempts already logged: $n (target $OBJECTIF)"
       - uses: actions/cache@v4
-        if: steps.compte.outputs.n < env.OBJECTIF
+        if: steps.compte.outputs.continuer == 'true'
         with:
           path: |
             ~/.cargo/registry
@@ -55,10 +57,10 @@ jobs:
             cli/target
           key: cli-${{ hashFiles('cli/Cargo.toml', 'cli/Cargo.lock') }}
       - name: Build the tool
-        if: steps.compte.outputs.n < env.OBJECTIF
+        if: steps.compte.outputs.continuer == 'true'
         run: cd cli && cargo build --release --locked
       - name: Run one batch
-        if: steps.compte.outputs.n < env.OBJECTIF
+        if: steps.compte.outputs.continuer == 'true'
         env:
           VAULT_PHRASE: ${{ secrets.VAULT_PHRASE }}
           NOEUD_WRPC_2: wss://electron-10.kaspa.blue/kaspa/testnet-10/wrpc/borsh
@@ -78,7 +80,7 @@ jobs:
           $V etat
           $V campagne "$lot" 1000 testnet/campagne $(( n + 1 )) 2>&1 | tee /tmp/campagne.log
       - name: Save the log (branch testnet-journal)
-        if: always() && steps.compte.outputs.n < env.OBJECTIF
+        if: always() && steps.compte.outputs.continuer == 'true'
         run: |
           [ -d /tmp/journal ] || exit 0
           cd testnet/campagne && for f in transactions-*.jsonl; do [ -f "$f" ] && gzip -9 -f "$f"; done; cd -
