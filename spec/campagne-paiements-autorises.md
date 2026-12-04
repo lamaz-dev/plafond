@@ -11,7 +11,7 @@ network, not an audit.
 
 **What one payment is.** A real transaction, signed with the vault's agent key, that respects every
 rule of the contract: 0.25 test KAS plus 0 to 9,999 sompi (so that every transaction differs), network
-fees of 0.01 test KAS counted inside the budget, below the maximum per payment (0.5), sent only once the vault coin has aged exactly the wait that this amount requires, to the test
+fees of 0.015 test KAS counted inside the budget, below the maximum per payment (0.5), sent only once the vault coin has aged exactly the wait that this amount requires, to the test
 vendor address. The rest stays in the vault, in its KIP-20 lineage. When the vault runs low, the test
 vendor sends what it received back to the vault's deposit address, and the deposit is poured into the
 vault without any key (the same path any payer uses): only network fees are spent.
@@ -41,7 +41,7 @@ journal porte `"etiquette": "paiement autorisé automatisé par Plafond"`. Démo
 test, pas un audit.
 
 **Un paiement.** Une vraie transaction, signée par la clé de l'agent, qui respecte toutes les règles du
-contrat : 0,25 KAS de test plus 0 à 9 999 sompi (pour que chaque transaction diffère), frais de 0,01
+contrat : 0,25 KAS de test plus 0 à 9 999 sompi (pour que chaque transaction diffère), frais de 0,015
 comptés dans le budget, sous le maximum par paiement (0,5), envoyée seulement quand
 la pièce du coffre a l'âge exact que ce montant exige, vers l'adresse de test du vendeur. Le reste reste
 au coffre, dans sa lignée KIP-20. Quand le coffre baisse, le vendeur de test renvoie ce qu'il a reçu à

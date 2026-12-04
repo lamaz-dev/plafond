@@ -18,9 +18,9 @@ use std::io::Write as _;
 
 pub const ETIQUETTE: &str = "paiement autorisé automatisé par Plafond";
 
-/// Frais par paiement (0,01 KAS), comptés dans le budget comme le contrat l'exige : largement
+/// Frais par paiement (0,015 KAS, comme l'agent de démonstration), comptés dans le budget comme le contrat l'exige : largement
 /// au-dessus du minimum de relais, pour être inscrit vite même quand le testnet est chargé.
-pub const FRAIS: u64 = 1_000_000;
+pub const FRAIS: u64 = 1_500_000;
 
 /// Montant de base (0,25 KAS) : bien sous le maximum par paiement, et assez gros pour que la masse de
 /// stockage (KIP-9) reste faible (un paiement de 0,02 KAS pèse près de 500 000 g et attend en file).
@@ -118,6 +118,7 @@ pub async fn lancer(owner: &Keypair, agent: &Keypair, vendeur_cle: &Keypair, tot
                 false => "accepte-non-inscrit-non-compte",
             },
             Err(e) if e.contains("script ran, but verification failed") || e.contains("Unsatisfied lock time") => "ALERTE-REFUSEE",
+            Err(e) if e.contains("is not greater than the fee rate of the replaced transaction") => "remplacement-refuse-non-compte",
             Err(_) => "autre-issue-non-comptee",
         };
         let ligne = Ligne {
@@ -149,11 +150,11 @@ pub async fn lancer(owner: &Keypair, agent: &Keypair, vendeur_cle: &Keypair, tot
                 echecs_de_suite = 0;
                 i += 1;
             }
-            "accepte-non-inscrit-non-compte" => {
+            "accepte-non-inscrit-non-compte" | "remplacement-refuse-non-compte" => {
                 // Le paiement attend en file (réseau de test lent) : on n'en signe pas d'autre sur la
                 // même pièce. Le lot s'arrête ; le suivant reprendra une fois la pièce inscrite.
                 autres += 1;
-                eprintln!("paiement n° {n} accepté mais pas inscrit après 10 minutes : arrêt du lot");
+                eprintln!("paiement n° {n} : un paiement précédent attend encore en file ({issue}) : arrêt du lot");
                 break;
             }
             "ALERTE-REFUSEE" => {
