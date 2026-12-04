@@ -33,7 +33,7 @@ url = "2.5"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 kaspa-bip32 = "2.1.0"
 hmac = "0.12"
-sha1 = "0.10"
+sha1 = "0.11"
 
 # Windows : liste d'accès restreinte à l'utilisateur courant pour les fichiers sensibles (src/prive.rs).
 [target.'cfg(windows)'.dependencies]
