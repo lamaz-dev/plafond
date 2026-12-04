@@ -2205,3 +2205,5 @@ Coffre FERMÉ : sa lignée est éteinte, son adresse de dépôt ne verse plus ri
 Connecté au testnet-10 : wss://quark-10.kaspa.red/kaspa/testnet-10/wrpc/borsh ; un paiement en cours traîne d'un passage précédent : [{"requete": "payer:203969c8eb54dcf9e166422364e009138202f25464a0dad468607f19e41db367b7ac:5000000", "txid": "25c8d0a20f05ef6e056f31578442676fe7fb9457b3aa91c6723401655f5d0011", "entree": "cb4d494a4f4bb2a44ec2291a38d7548eddb5d8ca78cd50e0652e7c ; dépôt non envoyé au sas : 502 {"erreur": "réseau de test injoignable (aucun nœud n'a répondu en 20 s) : vérifiez votre connexion, ou indiquez un nœud avec NOEUD_WRPC"}
 
 - 2026-12-04 17:16 UTC · endurance n°61 · paiement OK (frais ?, masse ?) · coffre 7.4835 KAS
+
+- 2026-12-04 19:26 UTC · endurance n°62 · paiement OK (frais ?, masse ?) · coffre 7.4185 KAS
