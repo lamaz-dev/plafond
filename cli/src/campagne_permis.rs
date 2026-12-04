@@ -149,6 +149,13 @@ pub async fn lancer(owner: &Keypair, agent: &Keypair, vendeur_cle: &Keypair, tot
                 echecs_de_suite = 0;
                 i += 1;
             }
+            "accepte-non-inscrit-non-compte" => {
+                // Le paiement attend en file (réseau de test lent) : on n'en signe pas d'autre sur la
+                // même pièce. Le lot s'arrête ; le suivant reprendra une fois la pièce inscrite.
+                autres += 1;
+                eprintln!("paiement n° {n} accepté mais pas inscrit après 10 minutes : arrêt du lot");
+                break;
+            }
             "ALERTE-REFUSEE" => {
                 return Err(format!("ALERTE : paiement autorisé n° {n} REFUSÉ par le script du coffre : {}", ligne.reponse_du_noeud).into());
             }
