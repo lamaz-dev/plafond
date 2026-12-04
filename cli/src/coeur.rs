@@ -37,10 +37,15 @@ pub const SOURCE_V092: &str = include_str!("../../contracts/archive/coeur-v0.9.2
 /// l'outil ne le crée plus (limite F2 fermée et limite D1 réduite en v0.11).
 pub const SOURCE_V010: &str = include_str!("../../contracts/archive/coeur-v0.10.sil");
 /// Cœur v0.11 (contracts/coeur.sil) : v0.10 plus, à destinataire imposé, des frais de paiement bornés
-/// (`FRAIS_MAX_PAIEMENT`) et une pièce ordinaire (sans lignée) pour le destinataire. Mêmes paramètres.
+/// en proportion (`RAPPORT_FRAIS`) et une pièce ordinaire (sans lignée) pour le destinataire. Mêmes paramètres.
 pub const SOURCE_V011: &str = include_str!("../../contracts/coeur.sil");
-/// Frais maximaux d'un paiement d'un coffre v0.11 à destinataire imposé (sompi), écrits dans le script.
-pub const FRAIS_MAX_PAIEMENT: u64 = 3_000_000;
+/// Coffre v0.11 à destinataire imposé : frais × RAPPORT_FRAIS ≤ ce que reçoit le destinataire (écrit
+/// dans le script). Au moins 80 % de chaque dépense arrive au destinataire.
+pub const RAPPORT_FRAIS: u64 = 4;
+/// Le paiement `montant`, avec ces `frais`, est-il permis par la règle des frais de la v0.11 ?
+pub fn frais_permis_v011(montant: u64, frais: u64) -> bool {
+    (frais as u128) * (RAPPORT_FRAIS as u128) <= montant as u128
+}
 /// Cœur v0.9, archivé à l'identique : v0.8 plus la lignée KIP-20 (le nombre de pièces du coffre ne
 /// peut plus augmenter), sans retrait partiel. Jamais déployé.
 pub const SOURCE_V09: &str = include_str!("../../contracts/archive/coeur-v0.9.sil");

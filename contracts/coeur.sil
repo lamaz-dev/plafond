@@ -4,12 +4,15 @@ pragma silverscript ^0.1.0;
 // retrait partiel et DESTINATAIRE IMPOSÉ (facultatif).
 //
 // v0.11 (3 déc. 2026), deux règles de plus dans `pay`, seulement quand un destinataire est imposé :
-//  1. Frais bornés : la dépense (`spent`) moins ce que reçoit le destinataire ne dépasse pas
-//     FRAIS_MAX_PAIEMENT (3 000 000 sompi, soit 0,03 KAS). Sans elle (limite D1 de spec/red-team/coeur-v0.10-2026-12-03.md), une clé
-//     d'agent volée pouvait verser 1 sompi au destinataire et laisser le reste de la dépense aux
-//     mineurs : rien ne partait ailleurs que vers le destinataire ou en frais, mais le destinataire
-//     ne recevait rien. Désormais, tout ce que l'agent dépense, sauf au plus FRAIS_MAX_PAIEMENT,
-//     arrive au destinataire.
+//  1. Frais bornés, en proportion : les frais d'un paiement (la dépense `spent` moins ce que reçoit le
+//     destinataire) ne dépassent pas le QUART de ce que reçoit le destinataire (frais × 4 ≤ sortie 0).
+//     Sans elle (limite D1 de spec/red-team/coeur-v0.10-2026-12-03.md), une clé d'agent volée pouvait
+//     verser 1 sompi au destinataire et laisser le reste de la dépense aux mineurs. Désormais, au
+//     moins 80 % de chaque dépense, et donc de toute suite de dépenses, arrive au destinataire.
+//     (Révision du 4 déc. 2026, avant tout déploiement : la première rédaction bornait les frais à
+//     3 000 000 sompi par paiement ; la relecture, spec/red-team/coeur-v0.11-2026-12-03.md, a montré
+//     qu'en cumul jusqu'à 60 % d'une dépense pouvait partir en frais, et qu'une congestion modérée
+//     bloquait l'agent. La proportion borne la part en cumul et suit les frais du réseau.)
 //  2. Pièce ordinaire : la sortie du destinataire ne déclare AUCUNE lignée, pas même une lignée neuve
 //     (limite F2) : le destinataire reçoit une pièce que tout portefeuille sait lire.
 // Coffre libre (empreinte nulle) : `pay` reste celui de la v0.9.2, à l'identique. `ownerControl` et
@@ -129,12 +132,12 @@ contract Coeur(
         byte[32] libre = byte[32](0x0000000000000000000000000000000000000000000000000000000000000000);
         if (destinataireSpkHash != libre) {
             require(blake2b(tx.outputs[0].scriptPubKey) == destinataireSpkHash);
-            // v0.11, frais bornés : ce que l'agent dépense va au destinataire, à FRAIS_MAX_PAIEMENT
-            // près (3 000 000 sompi = 0,03 KAS ; l'outil paie 1 500 000). Les sorties ne dépassent
-            // jamais les entrées (réseau), donc frais ≥ 0. Si les frais du réseau dépassaient ce
-            // seuil, l'agent ne pourrait plus payer ; le propriétaire garde la main (ownerControl).
+            // v0.11, frais bornés en proportion : frais × 4 ≤ ce que reçoit le destinataire, donc au
+            // moins 80 % de la dépense lui arrive. Les sorties ne dépassent jamais les entrées
+            // (réseau), donc frais ≥ 0. frais ≤ spent ≤ capacity ≤ i64::MAX / period (garde
+            // ci-dessus) ; si frais × 4 débordait, le moteur échouerait : refus, jamais d'acceptation.
             int frais = tx.inputs[this.activeInputIndex].value - tx.outputs[1].value - tx.outputs[0].value;
-            require(frais <= 3000000);
+            require(frais * 4 <= tx.outputs[0].value);
             // v0.11, pièce ordinaire : le destinataire ne reçoit aucune lignée, pas même neuve.
             require(OpOutputCovenantId(0) == libre);
         }

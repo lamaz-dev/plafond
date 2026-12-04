@@ -189,9 +189,9 @@ pub fn build_pay(
     if c.destinataire.is_some_and(|d| crate::sequestre::spk_hash(&beneficiaire) != d) {
         return Err("ce coffre ne peut payer que son destinataire imposé : autre bénéficiaire refusé".into());
     }
-    // Cœur v0.11 : à destinataire imposé, le réseau refuse des frais au-delà de FRAIS_MAX_PAIEMENT.
-    if c.destinataire.is_some() && frais > crate::coeur::FRAIS_MAX_PAIEMENT {
-        return Err(format!("frais {frais} au-delà de {} sompi : refusés par un coffre à destinataire imposé (cœur v0.11)", crate::coeur::FRAIS_MAX_PAIEMENT).into());
+    // Cœur v0.11 : à destinataire imposé, le réseau refuse des frais au-delà du quart du paiement.
+    if c.destinataire.is_some() && !crate::coeur::frais_permis_v011(montant, frais) {
+        return Err(format!("frais {frais} au-delà du quart du paiement {montant} : refusés par un coffre à destinataire imposé (cœur v0.11) ; payez au moins {} sompi", frais.saturating_mul(crate::coeur::RAPPORT_FRAIS)).into());
     }
     build_pay_sans_controle(c, piece, lignee, beneficiaire, montant, frais, agent, sequence)
 }
@@ -1714,11 +1714,11 @@ mod tests {
             coffre_entier(coeur_avec(2, C as i64), pieces, age0, gestes)?;
         }
 
-        /// LE MÊME COFFRE ENTIER, EN CŒUR v0.10 À DESTINATAIRE IMPOSÉ (le bénéficiaire de l'agent,
+        /// LE MÊME COFFRE ENTIER, EN CŒUR v0.11 À DESTINATAIRE IMPOSÉ (le bénéficiaire de l'agent,
         /// clé 10). Mêmes gestes, mêmes bornes, mêmes comptes ; en plus, avant chaque paiement
         /// permis, le même paiement vers un autre bénéficiaire doit être refusé.
         #[test]
-        fn coffre_entier_v010_sous_la_borne(pieces in 1usize..=4, age0 in prop_oneof![Just(0u64), 0u64..2 * R], gestes in proptest::collection::vec(geste(), 1..60)) {
+        fn coffre_entier_v011_sous_la_borne(pieces in 1usize..=4, age0 in prop_oneof![Just(0u64), 0u64..2 * R], gestes in proptest::collection::vec(geste(), 1..60)) {
             coffre_entier(Coeur { destinataire: Some(dest_x()), ..coeur_avec(2, C as i64) }, pieces, age0, gestes)?;
         }
     }
@@ -1768,10 +1768,12 @@ mod tests {
                             continue;
                         }
                         let e = sg(&coffre, valeur, "pay", 2).dans(lx);
+                        // Cœur v0.11 à destinataire imposé : frais au plus le quart du paiement.
+                        let f = if c.destinataire.is_some() { FR.min(spent / 5) } else { FR };
                         if c.destinataire.is_some() {
-                            prop_assert!(!w.diffuser(&[(e.clone(), p.op)], &[o(spent - FR, &p2pk(12)), l(valeur - spent, &m)], c.attente(spent as i64)), "destinataire imposé : paiement permis en montant et en temps accepté vers un autre bénéficiaire");
+                            prop_assert!(!w.diffuser(&[(e.clone(), p.op)], &[o(spent - f, &p2pk(12)), l(valeur - spent, &m)], c.attente(spent as i64)), "destinataire imposé : paiement permis en montant et en temps accepté vers un autre bénéficiaire");
                         }
-                        prop_assert!(w.diffuser(&[(e, p.op)], &[o(spent - FR, &x), l(valeur - spent, &m)], c.attente(spent as i64)), "paiement permis refusé : {spent} à l'âge {age}");
+                        prop_assert!(w.diffuser(&[(e, p.op)], &[o(spent - f, &x), l(valeur - spent, &m)], c.attente(spent as i64)), "paiement permis refusé : {spent} à l'âge {age}");
                         sorti += spent;
                         paiements.push((w.now, p.emplacement.unwrap(), spent));
                         faits[0] += 1;
@@ -1893,7 +1895,8 @@ mod tests {
                         }
                         let e = sg(&coffre, valeur, "pay", 2).dans(y);
                         // Permis : c'est l'argent du tiers, dans SA lignée ; il n'entre pas dans les comptes du coffre.
-                        prop_assert!(w.diffuser(&[(e, p.op)], &[o(spent - FR, &x), la(valeur - spent, &m, y, 0)], c.attente(spent as i64)));
+                        let f = if c.destinataire.is_some() { FR.min(spent / 5) } else { FR };
+                        prop_assert!(w.diffuser(&[(e, p.op)], &[o(spent - f, &x), la(valeur - spent, &m, y, 0)], c.attente(spent as i64)));
                         faits[5] += 1;
                     }
                     Geste::Retirer(i) => {

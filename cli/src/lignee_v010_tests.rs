@@ -402,9 +402,20 @@ fn v011_transactions_de_l_outil() {
     let mp = crate::masse::masses(&pay, std::slice::from_ref(&piece)).unwrap();
     assert!(mp.standard() && mp.compute * 100 <= FEE && crate::masse::frais_relais(&pay) <= FEE && crate::garde_diffusion(&pay).is_ok(), "masse du paiement v0.10 : {} / {} / {}", mp.compute, mp.transient, mp.storage);
     // Le plus petit paiement possible reste celui de `masse.rs`.
-    let petit = crate::masse::min_payment(V, FEE).unwrap();
-    let masse_de = |montant: u64| crate::masse::masses(&build_pay(&c, (op(1), V), lignee, x.clone(), montant, FEE, &k(2), None).unwrap(), std::slice::from_ref(&piece)).unwrap();
-    assert!(masse_de(petit).standard() && !masse_de(petit - 1).standard(), "plus petit paiement v0.10 : {petit}");
+    // v0.11 : l'outil paie au plus le quart du montant en frais (`frais_de_paiement`).
+    let frais_de = |montant: u64| crate::coffre::frais_de_paiement(&c, montant);
+    let masse_de = |montant: u64| {
+        let tx = build_pay(&c, (op(1), V), lignee, x.clone(), montant, frais_de(montant), &k(2), None).unwrap();
+        assert!(crate::masse::frais_relais(&tx) <= frais_de(montant), "frais de relais couverts pour {montant}");
+        crate::masse::masses(&tx, std::slice::from_ref(&piece)).unwrap()
+    };
+    let (mut lo, mut hi) = (1_200_000u64, C / 2);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if masse_de(mid).standard() { hi = mid } else { lo = mid + 1 }
+    }
+    let petit = lo;
+    assert!(masse_de(petit).standard() && !masse_de(petit - 1).standard() && (1_990_000..2_010_000).contains(&petit), "plus petit paiement v0.11 : {petit}");
 
     // L'OUTIL REFUSE CE QUE LE RÉSEAU REFUSERAIT : un autre bénéficiaire (comme un montant au-delà
     // de la capacité). Sans contrôle local, la transaction se construit et c'est le réseau qui refuse.

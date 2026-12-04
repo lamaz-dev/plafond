@@ -838,7 +838,8 @@ pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptP
     let etat = charger();
     let lignee = lignee_de(etat.as_ref());
     let art = art_de(&coeur, etat.as_ref())?;
-    let spent = montant + FEE;
+    let frais = frais_de_paiement(&coeur, montant);
+    let spent = montant + frais;
     // Cœur v0.11 : le réseau refuserait tout autre bénéficiaire ; on le dit avant d'essayer.
     if let Some(d) = coeur.destinataire {
         if crate::sequestre::spk_hash(&dest) != d && !forcer {
@@ -894,8 +895,8 @@ pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptP
     let permissif = Coeur { capacite: i64::MAX / (coeur.periode.max(1) + 1), ..coeur.clone() };
     // Coffre à lignée : le VRAI script du coffre, sans contrôle local (voir `build_pay_sans_controle`).
     let tx = match (forcer, lignee) {
-        (true, Some(x)) => crate::lignee::build_pay_sans_controle(&coeur, (piece.outpoint, piece.valeur), x, dest, montant, FEE, agent, sequence)?,
-        _ => tx_payer(if forcer { &permissif } else { &coeur }, &art, lignee, &piece, dest, montant, FEE, agent, sequence)?,
+        (true, Some(x)) => crate::lignee::build_pay_sans_controle(&coeur, (piece.outpoint, piece.valeur), x, dest, montant, frais, agent, sequence)?,
+        _ => tx_payer(if forcer { &permissif } else { &coeur }, &art, lignee, &piece, dest, montant, frais, agent, sequence)?,
     };
     let entree = UtxoEntry::new(piece.valeur, vault_spk(&art), piece.creation.unwrap_or(0), false, lignee);
     if let Some(m) = masse::masses(&tx, std::slice::from_ref(&entree)) {
@@ -955,6 +956,14 @@ async fn reprendre(c: &KaspaRpcClient, rec: &EnCours, sort: Sort) -> Res<String>
         )
         .into()),
     }
+}
+
+/// Frais d'un paiement de l'agent. D'ordinaire `FEE` ; pour un coffre à destinataire imposé (cœur
+/// v0.11), au plus le quart du montant, que le contrat exige (un petit paiement paie donc moins de
+/// frais : le minimum de relais d'un paiement, ~300 000 sompi, reste sous le quart du plus petit
+/// paiement standard, ~2 000 000 sompi).
+pub fn frais_de_paiement(coeur: &Coeur, montant: u64) -> u64 {
+    if coeur.destinataire.is_some() { FEE.min(montant / crate::coeur::RAPPORT_FRAIS) } else { FEE }
 }
 
 /// Transaction de paiement de l'agent, selon la version du coffre : avec lignée (v0.9.2, le reste
