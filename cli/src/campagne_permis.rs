@@ -227,7 +227,8 @@ async fn recycler(c: &KaspaRpcClient, owner: &Keypair, agent: &Keypair, vendeur:
     utxos.sort_by_key(|u| std::cmp::Reverse(u.utxo_entry.amount));
     utxos.truncate(40);
     let total: u64 = utxos.iter().map(|u| u.utxo_entry.amount).sum();
-    let frais = 1_000_000 + 30_000 * utxos.len() as u64;
+    // Minimum relay fee is 100 sompi per gram of compute mass (about 1,650 g per signed input).
+    let frais = 2_000_000 + 200_000 * utxos.len() as u64;
     if total < 1_000_000_000 + frais {
         return Ok(0);
     }
