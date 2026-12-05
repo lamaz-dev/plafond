@@ -2219,3 +2219,5 @@ Connecté au testnet-10 : wss://quark-10.kaspa.red/kaspa/testnet-10/wrpc/borsh ;
 - 2026-12-05 01:38 UTC · endurance n°67 · paiement OK (frais 0.0150 KAS, masse 2841) · coffre 7.9700 KAS
 
 - 2026-12-05 03:12 UTC · endurance n°68 · paiement OK (frais 0.0150 KAS, masse 2841) · coupure : même transaction, un seul paiement · coffre 7.8500 KAS
+
+- 2026-12-05 04:17 UTC · endurance n°69 · paiement OK (frais 0.0150 KAS, masse 2841) · coffre 7.7850 KAS
