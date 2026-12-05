@@ -214,9 +214,15 @@ async fn inscription(c: &KaspaRpcClient, art: &SilAbiArtifact, lignee: Hash, txi
 /// Renvoie au coffre ce que le vendeur de test a reçu : une transaction ordinaire vers l'adresse de
 /// dépôt (sas) du coffre, puis le versement sans clé dans le coffre. Renvoie le montant renvoyé.
 async fn recycler(c: &KaspaRpcClient, owner: &Keypair, agent: &Keypair, vendeur: &Keypair) -> Res<u64> {
-    let f = crate::coffre092::fiche(&xonly(owner), &agent_pk(agent))?;
-    crate::coffre092::verifier_fiche(&f)?;
-    let dest = pay_to_address_script(&Address::try_from(f.adresse_depot.as_str())?);
+    // Normal path: back through the vault's deposit address. If that address was never published
+    // (the creation was confirmed too late for it), the test vendor returns the amounts to the
+    // owner, who adds them back to the vault (owner recharge, same lineage).
+    let fiche = crate::coffre092::fiche(&xonly(owner), &agent_pk(agent)).and_then(|f| crate::coffre092::verifier_fiche(&f).map(|_| f));
+    let par_proprietaire = fiche.is_err();
+    let dest = match &fiche {
+        Ok(f) => pay_to_address_script(&Address::try_from(f.adresse_depot.as_str())?),
+        Err(_) => pay_to_address_script(&address(owner)),
+    };
     let mut utxos: Vec<_> = c.get_utxos_by_addresses(vec![address(vendeur)]).await?.into_iter().filter(|u| u.utxo_entry.block_daa_score != u64::MAX).collect();
     utxos.sort_by_key(|u| std::cmp::Reverse(u.utxo_entry.amount));
     utxos.truncate(40);
@@ -233,7 +239,19 @@ async fn recycler(c: &KaspaRpcClient, owner: &Keypair, agent: &Keypair, vendeur:
         tx.inputs[i].signature_script = ScriptBuilder::new().add_data(&s)?.drain();
     }
     tx.finalize();
-    c.submit_transaction(garde_diffusion(&tx)?, false).await?;
+    let txid = c.submit_transaction(garde_diffusion(&tx)?, false).await?.to_string();
+    if par_proprietaire {
+        let owner_adr = address(owner);
+        for _ in 0..300 {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            let vu = c.get_utxos_by_addresses(vec![owner_adr.clone()]).await?.into_iter().any(|u| u.outpoint.transaction_id.to_string() == txid && u.utxo_entry.block_daa_score != u64::MAX);
+            if vu {
+                crate::coffre092::ajouter(owner, agent, total - frais).await?;
+                return Ok(total - frais);
+            }
+        }
+        return Err("retour du vendeur de test au propriétaire envoyé mais pas encore confirmé".into());
+    }
     // Le dépôt doit être confirmé avant d'être versé.
     for _ in 0..60 {
         tokio::time::sleep(Duration::from_secs(2)).await;
