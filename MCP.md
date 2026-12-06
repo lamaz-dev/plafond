@@ -4,11 +4,11 @@ An MCP (Model Context Protocol) server that lets an AI agent check and pay from 
 It runs **on your machine, next to the agent**, over stdio. It reuses the agent tooling
 (`agent-payer`): no key and no funds ever go through Plafond.
 
-**Where the limit is enforced:** by the Kaspa network (covenant vault core v0.9.2). The cap holds even
-if this server, the agent or the agent's key is compromised. The server's own checks come first and can
-only add restrictions.
+**Where the limit is enforced:** by the Kaspa network (covenant vault core v0.9.2). As long as the vault's rules hold,
+the cap holds even if this server, the agent or the agent's key is compromised. The server's own checks
+come first and can only add restrictions. The owner key and the return address must be protected separately.
 
-Testnet-10 only.
+Testnet-10 only. Open prototype, not audited; provided as is (ISC licence). Do not use with real funds or real keys.
 
 ## Install
 
@@ -49,7 +49,7 @@ allows any payee; not recommended.
 
 1 KAS = 100,000,000 sompi.
 
-## What the server guarantees before the network
+## What the server checks before the network
 
 - **No double payment.** A retry with the same `idempotency_key` returns the first result
   (`already_paid`, same `txid`) and pays nothing. The same key with another payee or amount is refused
@@ -63,7 +63,7 @@ allows any payee; not recommended.
 - **No untrusted text in results.** Results contain only fields written by the server: no message from
   a node, a vendor or an error is passed through to the model.
 - **No secrets in results or logs.** The agent key is read only to derive its public key; the server's
-  journal (`agent/mcp-journal.jsonl`) holds keys, amounts, codes and transaction ids only.
+  journal (`agent/mcp-journal.jsonl`) holds idempotency keys, amounts, codes and transaction ids only.
 - **Transaction id in every successful result**, with an explorer link.
 
 Refusal codes: `invalid_idempotency_key`, `invalid_asset`, `invalid_address`, `network_not_allowed`,
