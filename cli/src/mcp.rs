@@ -419,7 +419,12 @@ impl Executeur for Outil {
             .stdin(std::process::Stdio::null())
             .output()
             .map_err(|_| refus("payment_failed", "the tool cannot start itself"))?;
-        lire_sortie_payer(r.status.code(), &String::from_utf8_lossy(&r.stdout), &String::from_utf8_lossy(&r.stderr))
+        let erreurs = String::from_utf8_lossy(&r.stderr);
+        // For the operator only (the server's stderr, never returned to the agent): the tool's final error line.
+        if let Some(fin) = erreurs.lines().rev().find(|l| l.starts_with("Error: ")) {
+            eprintln!("Plafond MCP : agent-payer : {}", fin.chars().take(240).collect::<String>());
+        }
+        lire_sortie_payer(r.status.code(), &String::from_utf8_lossy(&r.stdout), &erreurs)
     }
 
     fn capacite(&self) -> Option<u64> {
