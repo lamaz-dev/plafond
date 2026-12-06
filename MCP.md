@@ -75,3 +75,17 @@ Refusal codes: `invalid_idempotency_key`, `invalid_asset`, `invalid_address`, `n
 
 `cargo test --release --locked mcp::` (protocol, idempotency, validation, untrusted text and secrets,
 transaction id). The network limit itself is covered by the contract tests and the live public agent.
+
+## Python kit
+
+`sdk/python/plafond_agent` drives this server from any Python agent (standard library only):
+
+```python
+from plafond_agent import Vault
+with Vault("/absolute/path/to/agent") as vault:
+    print(vault.status()["payable_now_sompi"])
+    receipt = vault.pay("kaspatest:qq...", 10_000_000, idempotency_key="order-42")
+```
+
+Refusals raise `PlafondError` with the server's `code`. Example: `sdk/python/exemples/agent_plafond.py`.
+Tests: `python3 -m unittest sdk/python/tests/test_plafond_agent.py`.
