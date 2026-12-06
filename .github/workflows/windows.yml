@@ -39,7 +39,7 @@ jobs:
       - name: Program for manual testnet checks (kept 7 days)
         working-directory: cli
         run: cargo build --release --locked
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: vault-cli-windows
           path: cli/target/release/vault-cli.exe
