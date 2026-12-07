@@ -499,7 +499,10 @@ pub async fn pieces(c: &KaspaRpcClient, art: &SilAbiArtifact) -> Res<Vec<Piece>>
 
 /// Pièces du propriétaire choisies pour couvrir `montant` + frais.
 pub async fn financer(c: &KaspaRpcClient, owner: &Keypair, montant: u64) -> Res<(Vec<UtxoEntry>, Vec<TransactionInput>, u64)> {
-    let utxos = c.get_utxos_by_addresses(vec![address(owner)]).await?;
+    let mut utxos = c.get_utxos_by_addresses(vec![address(owner)]).await?;
+    // Largest coins first: a wallet full of small change (campaign payments coming back) must not
+    // hide its large coins behind the 20-input limit.
+    utxos.sort_by(|a, b| b.utxo_entry.amount.cmp(&a.utxo_entry.amount));
     let (mut entries, mut inputs, mut total) = (vec![], vec![], 0u64);
     for u in utxos.into_iter().filter(|u| u.utxo_entry.block_daa_score != u64::MAX).take(20) {
         total += u.utxo_entry.amount;
