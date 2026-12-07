@@ -252,7 +252,7 @@ mod tests {
 
     #[test]
     fn chaque_tentative_viole_une_seule_regle() {
-        let c = crate::coeur::Coeur { owner: vec![2; 32], agent: vec![3; 32], capacite: 50_000_000, periode: 864, retour: Some(vec![4; 32]) };
+        let c = crate::coeur::Coeur { owner: vec![2; 32], agent: vec![3; 32], capacite: 50_000_000, periode: 864, retour: Some(vec![4; 32]), destinataire: None };
         let (bon, autre) = (ScriptPublicKey::from_vec(0, vec![1; 34]), ScriptPublicKey::from_vec(0, vec![2; 34]));
         let cap = c.capacite as u64;
         let (valeur, age) = (10 * cap, 3 * c.periode as u64);

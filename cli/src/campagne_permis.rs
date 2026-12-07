@@ -68,7 +68,7 @@ struct Ligne<'a> {
 pub async fn lancer(owner: &Keypair, agent: &Keypair, vendeur_cle: &Keypair, total: u64, dossier: &str, premier: u64) -> Res<(u64, u64)> {
     let vendeur = &address(vendeur_cle);
     let etat = coffre::charger().ok_or("aucun coffre : ouvrir d'abord le coffre de la campagne")?;
-    let coeur = coffre::coeur_de(&xonly(owner), &xonly(agent));
+    let coeur = coffre::coeur_de(&xonly(owner), &xonly(agent))?;
     let lignee = coffre::lignee_de(Some(&etat)).ok_or("la campagne exige un coffre à lignée (v0.9.2)")?;
     let art = coffre::art_de(&coeur, Some(&etat))?;
     let adresse_coffre = extract_script_pub_key_address(&vault_spk(&art), Prefix::Testnet).map_err(|_| "adresse")?.to_string();
@@ -275,7 +275,7 @@ mod tests {
     fn coeur() -> Coeur {
         // Réglages du coffre de la campagne : 0,5 TKAS par paiement, 100 TKAS par heure.
         let r = crate::Regles::calculer(10_000_000_000, 36_000, 50_000_000).unwrap();
-        Coeur { owner: vec![1; 32], agent: vec![2; 32], capacite: r.capacite, periode: r.recharge_daa, retour: Some(vec![3; 32]) }
+        Coeur { owner: vec![1; 32], agent: vec![2; 32], capacite: r.capacite, periode: r.recharge_daa, retour: Some(vec![3; 32]), destinataire: None }
     }
 
     #[test]
