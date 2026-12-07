@@ -3,6 +3,13 @@
 All releases are pre-releases: **testnet-10 only, not audited yet.** Binaries, checksums and
 per-release notes: [Releases](https://github.com/lamaz-dev/plafond/releases).
 
+## v0.11.0 — 2026-12-DD
+Optional fixed payee. A vault created with a fixed payee uses core v0.11; a vault without one is still created with core v0.9.2. Vaults already created keep their own script (there is no update path).
+- Core v0.11 (`contracts/coeur.sil`, 682 bytes): one optional parameter set at creation, `destinataireSpkHash`. When it is set, `pay` only accepts a payment to that one script: the network bounds how much the agent spends **and** to whom, so a stolen agent key can only pay that payee, at the vault's rate. Payment fees are then at most a quarter of what the payee receives (fees × 4 ≤ payee output), and the payee's coin is an ordinary coin with no covenant id. When the parameter is all zeros, `pay` behaves as in v0.9.2. `ownerControl` and `absorb` are unchanged, so the loss bound is unchanged.
+- Tool: `deployer --destinataire <address>` creates a fixed-payee vault; `payer` pays that payee, and `payer --vers <other>` is refused by the tool before anything is sent. The tool never falls back to a free vault and never announces a payee the script does not enforce.
+- Review: bytecode read opcode by opcode against v0.9.2 ([v0.10](spec/coeur-v0.10-bytecode.md), [v0.11](spec/coeur-v0.11-bytecode.md)), red-team notes ([v0.10](spec/red-team/coeur-v0.10-2026-12-03.md), [v0.11](spec/red-team/coeur-v0.11-2026-12-03.md)), differential fuzzing, rule sabotage and byte mutants. Core v0.9.2 and v0.10 are archived byte for byte in `contracts/archive/`.
+- Tried on public testnet-10 on 7 Dec. 2026: TRIAL_LINE
+
 ## v0.9.7 — 2026-12-07
 Agent tooling only; contracts unchanged since v0.9.2 (same fingerprints as v0.9.6).
 - MCP server for AI agents: `vault-cli agent-mcp` (stdio) gives an agent two tools, `plafond_status` and `plafond_pay`. It runs on the user's machine next to the agent; no key and no funds go through Plafond. Before anything reaches the network it applies a payee allow list (refuse by default), an optional server cap, testnet-only addresses, and one payment at most per idempotency key; results carry only fields written by the server, never node or vendor text, and no secret. Tried on public testnet-10 on 6 Dec. 2026 (payments `73b481c3…` and `72439411…`). See [MCP.md](MCP.md).

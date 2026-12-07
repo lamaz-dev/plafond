@@ -4,7 +4,7 @@ An MCP (Model Context Protocol) server that lets an AI agent check and pay from 
 It runs **on your machine, next to the agent**, over stdio. It reuses the agent tooling
 (`agent-payer`): no key and no funds ever go through Plafond.
 
-**Where the limit is enforced:** by the Kaspa network (covenant vault core v0.9.2). As long as the vault's rules hold,
+**Where the limit is enforced:** by the Kaspa network (covenant vault core v0.9.2, or v0.11 for a vault with a fixed payee). As long as the vault's rules hold,
 the cap holds even if this server, the agent or the agent's key is compromised. The server's own checks
 come first and can only add restrictions. The owner key and the return address must be protected separately.
 
