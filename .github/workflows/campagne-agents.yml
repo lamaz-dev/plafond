@@ -59,7 +59,7 @@ jobs:
           CAMPAGNE_FORCEES: ${{ github.event.inputs.forcees || '300' }}
         run: |
           set -o pipefail
-          python3 tests/campagne_agents.py "$PWD/cli/target/release/vault-cli" 2>&1 | tee /tmp/campagne-agents.log
+          python3 -u tests/campagne_agents.py "$PWD/cli/target/release/vault-cli" 2>&1 | tee /tmp/campagne-agents.log
       - name: Save the log (branch testnet-journal)
         if: always()
         run: |
@@ -74,8 +74,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git add -A testnet/campagne-agents/
-          git reset -q -- $(git diff --cached --name-only | grep 'agent\.key$') 2>/dev/null || true
-          git commit -m "Agents campaign: run of $(date -u '+%Y-%m-%d %H:%M UTC')" || exit 0
+          # An empty `git reset --` would unstage everything: only reset when a key is staged.
+          git diff --cached --name-only | grep 'agent\.key$' | xargs -r git reset -q --
+          if git diff --cached --name-only | grep -q 'agent\.key$'; then echo "clé d'agent dans le journal : arrêt"; exit 1; fi
+          if git diff --cached --quiet; then echo "nothing new to save"; exit 0; fi
+          git commit -q -m "Agents campaign: run of $(date -u '+%Y-%m-%d %H:%M UTC')"
           for essai in 1 2 3; do
             git push origin HEAD:testnet-journal && exit 0
             git fetch origin testnet-journal && git rebase FETCH_HEAD || { git rebase --abort; exit 1; }
