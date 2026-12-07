@@ -1,0 +1,8 @@
+{"cle":"c-fe303fa908794a36a02b6001262a6d08","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"en_cours","txid":null,"code":null,"instant":1796672914}
+{"cle":"c-fe303fa908794a36a02b6001262a6d08","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"fait","txid":"583afe4d83f7f19e56aa742dcb510cf34cd7e853900195aaaa852b3e72c9ea37","code":null,"instant":1796672937}
+{"cle":"c-892eca77319d4253905115589ff3b88f","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"en_cours","txid":null,"code":null,"instant":1796672939}
+{"cle":"c-892eca77319d4253905115589ff3b88f","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"echec","txid":null,"code":"not_yet_available","instant":1796672940}
+{"cle":"c-963219b3b9ce487fb59c2a5ad7d68f88","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"en_cours","txid":null,"code":null,"instant":1796673108}
+{"cle":"c-963219b3b9ce487fb59c2a5ad7d68f88","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"fait","txid":"d039134aa5e6f24c6e533bc7a86452fdf69b485a82d35d467311270ba276f17b","code":null,"instant":1796673109}
+{"cle":"c-76b88b8e2e39441992a429dfb90cdd58","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"en_cours","txid":null,"code":null,"instant":1796673133}
+{"cle":"c-76b88b8e2e39441992a429dfb90cdd58","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"echec","txid":null,"code":"payment_failed","instant":1796673197}
