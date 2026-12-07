@@ -184,6 +184,21 @@ Comment l'outil conserve ce qu'il doit garder (comportement de l'outil, pas une 
   Effacer un fichier le réécrit puis le supprime. Sur SSD ou système de fichiers à copie sur écriture,
   l'ancien contenu peut subsister physiquement.
 
+## Verifying a release / Vérifier une version
+
+- Build provenance: each published package carries a GitHub build attestation (Sigstore), showing it
+  was built by `.github/workflows/release.yml` in this repository from the tagged commit. Check it with:
+  `gh attestation verify plafond-v0.11.0-linux-x86_64.tar.gz --repo lamaz-dev/plafond`
+  Provenance : chaque paquet publié porte une attestation de construction GitHub (Sigstore), qui montre
+  qu'il a été construit par ce workflow, dans ce dépôt, depuis le commit de la version (commande ci-dessus).
+- Checksums: `sha256sum -c SHA256SUMS.txt` next to the downloaded files.
+  Empreintes : `sha256sum -c SHA256SUMS.txt` à côté des fichiers téléchargés.
+- Signed commits and tags: from 7 Dec. 2026, commits and release tags are signed with an SSH signing
+  key registered on the lamaz-dev account (shown as "Verified" on GitHub). Earlier history is unchanged.
+  Commits et étiquettes signés : depuis le 7 déc. 2026, les commits et les étiquettes de version sont
+  signés par une clé de signature SSH enregistrée sur le compte lamaz-dev (« Verified » sur GitHub).
+  L'historique antérieur n'est pas modifié.
+
 ## Advisories / Avis de sécurité
 
 - [2026-11-20, AgentBudget v0.4: refill time could be "set aside"](spec/advisories/2026-11-20-v0.4-temps-mis-de-cote.md)
