@@ -3,7 +3,7 @@
 All releases are pre-releases: **testnet-10 only, not audited yet.** Binaries, checksums and
 per-release notes: [Releases](https://github.com/lamaz-dev/plafond/releases).
 
-## v0.9.7 — 2026-12-XX
+## v0.9.7 — 2026-12-07
 Agent tooling only; contracts unchanged since v0.9.2 (same fingerprints as v0.9.6).
 - MCP server for AI agents: `plafond agent-mcp` (stdio) gives an agent two tools, `plafond_status` and `plafond_pay`. It runs on the user's machine next to the agent; no key and no funds go through Plafond. Before anything reaches the network it applies a payee allow list (refuse by default), an optional server cap, testnet-only addresses, and one payment at most per idempotency key; results carry only fields written by the server, never node or vendor text, and no secret. Tried on public testnet-10 on 6 Dec. 2026 (payments `73b481c3…` and `72439411…`). See [MCP.md](MCP.md).
 - Python kit: `sdk/python/plafond_agent` lets any Python agent check and pay from its vault through the local MCP server (standard library only); example in `sdk/python/exemples/agent_plafond.py`.
