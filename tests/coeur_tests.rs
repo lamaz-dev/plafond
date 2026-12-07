@@ -414,10 +414,12 @@ fn destinataire_impose() {
 fn taille_du_coeur() {
     let a = art();
     let n = bytecode(&a).len();
-    eprintln!("Cœur v0.10 : {n} octets ; attente pour 0,5 KAS = {} DAA", attente(50_000_000 + FEE));
+    eprintln!("Cœur v0.11 : {n} octets ; attente pour 0,5 KAS = {} DAA", attente(50_000_000 + FEE));
     // v0.9 : 376 octets. Le retrait partiel et la règle « pièce de retour sans lignée » en ajoutent
     // 174 (dont 33 pour l'identifiant nul et 33 pour l'empreinte de l'adresse de retour, répétée).
     // v0.10 : 660 octets (+110) : le paramètre `destinataireSpkHash` (33), l'empreinte nulle de la
     // branche « libre » (33) et la comparaison au bénéficiaire.
-    assert!(n < 680, "le cœur doit rester minimal ({n} octets)");
+    // v0.11 : 682 octets (+22) : frais × 4 ≤ paiement au bénéficiaire, et sa pièce sans identifiant
+    // de lignée, seulement quand un destinataire est imposé.
+    assert!(n < 700, "le cœur doit rester minimal ({n} octets)");
 }
