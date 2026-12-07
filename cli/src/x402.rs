@@ -299,7 +299,11 @@ fn cached_spk(params: &crate::coeur::Publics) -> Result<kaspa_consensus_core::tx
 }
 
 fn serve(handle: Handle, pay_to: Address) {
-    let server = tiny_http::Server::http(("127.0.0.1", PORT)).expect("port du vendeur");
+    serve_sur(handle, pay_to, PORT)
+}
+
+fn serve_sur(handle: Handle, pay_to: Address, port: u16) {
+    let server = tiny_http::Server::http(("127.0.0.1", port)).expect("port du vendeur");
     let rpc = handle.block_on(connect()).expect("connexion du vendeur");
     servir_vendeur(&server, &pay_to, |url, offer, sig| handle.block_on(verify_and_settle(&rpc, url, offer, &pay_to, sig)));
 }
@@ -459,7 +463,7 @@ fn frais_achat(coeur: &crate::coeur::Coeur, amount: u64) -> u64 {
 fn tx_achat(coeur: &crate::coeur::Coeur, art: &SilAbiArtifact, lignee: Option<kaspa_consensus_core::Hash>, piece: &coffre::Piece, dest: kaspa_consensus_core::tx::ScriptPublicKey, amount: u64, now: u64, agent: &Keypair) -> Res<Transaction> {
     let frais = frais_achat(coeur, amount);
     coffre::tx_payer(coeur, art, lignee, piece, dest.clone(), amount, frais, agent, None).or_else(|_| {
-        coffre::tx_payer(&crate::coeur::Coeur { capacite: i64::MAX / coeur.periode, ..coeur.clone() }, art, lignee, piece, dest, amount, frais, agent, Some(now.saturating_sub(piece.creation.unwrap_or(now)).min(u32::MAX as u64)))
+        coffre::tx_payer(&crate::coeur::Coeur { capacite: i64::MAX / (coeur.periode + 1), ..coeur.clone() }, art, lignee, piece, dest, amount, frais, agent, Some(now.saturating_sub(piece.creation.unwrap_or(now)).min(u32::MAX as u64)))
     })
 }
 
@@ -488,6 +492,15 @@ fn agent_buy(handle: &Handle, owner_pk: &[u8], agent: &Keypair, url: &str, mode:
     handle.block_on(liberer(&rpc))?;
     let vue = vue?;
     let spent = amount as u64 + frais_achat(&vue.coeur, amount as u64);
+    // Cœur v0.11 : le réseau refuserait tout autre bénéficiaire que le destinataire imposé ; l'agent
+    // le dit avant de signer quoi que ce soit (même règle que `payer`).
+    if let Some(d) = vue.coeur.destinataire {
+        if mode == Mode::Normal && crate::sequestre::spk_hash(&pay_to_address_script(&pay_to)) != d {
+            let adr = vue.etat.as_ref().and_then(|e| e.destinataire.clone()).unwrap_or_default();
+            println!("[AGENT] je refuse moi-même : ce coffre ne peut payer que son destinataire imposé ({adr})");
+            return Ok(Achat::refus(amount, format!("refusé localement : ce coffre ne peut payer que son destinataire imposé ({adr})")));
+        }
+    }
     // Chaos réseau : un paiement déjà remis pour cette même requête, resté sans issue constatée
     // (vendeur muet, refus après remise, réorganisation). Jamais de second paiement sur une autre
     // pièce tant que le premier peut encore être inscrit.
@@ -614,18 +627,41 @@ pub async fn demo(owner: &Keypair, agent: &Keypair) -> Res<()> {
     println!("Vendeur de démo sur http://127.0.0.1:{PORT}, paiements reçus sur {pay_to}");
     let h = handle.clone();
     std::thread::spawn(move || serve(h, pay_to));
+    // Coffre à vendeur fixé (cœur v0.11) : un second vendeur, à une autre adresse, pour le scénario A.
+    let fixe = coffre::coeur_de(&xonly(owner), &xonly(agent)).map(|c| c.destinataire.is_some()).unwrap_or(false);
+    if fixe {
+        let autre = blake2b_simd::Params::new().hash_length(32).personal(b"vault-payee-2").hash(&owner.secret_bytes());
+        let autre = address(&Keypair::from_seckey_slice(secp256k1::SECP256K1, autre.as_bytes())?);
+        println!("Second vendeur sur http://127.0.0.1:{}, paiements attendus sur {autre} (pas le vendeur fixé)", PORT + 1);
+        let h2 = handle.clone();
+        std::thread::spawn(move || serve_sur(h2, autre, PORT + 1));
+    }
     tokio::time::sleep(Duration::from_secs(3)).await;
 
     let (o, a) = (xonly(owner), *agent);
     tokio::task::spawn_blocking(move || -> Result<(), String> {
         let h = Handle::current();
         let base = format!("http://127.0.0.1:{PORT}");
+        if fixe {
+            let autre = format!("http://127.0.0.1:{}", PORT + 1);
+            println!("\n=== Scénario A : un autre vendeur (coffre à vendeur fixé), l'agent refuse avant de signer ===");
+            agent_buy(&h, &o, &a, &format!("{autre}/meteo-kaspa"), Mode::Normal, None).map_err(|e| e.to_string())?;
+            // Forcé au-delà de l'outil, le même paiement est refusé par le réseau : essai `payer --vers
+            // <autre> --sans-verif` du 7 déc. 2026 (32564b9b…). L'outil refuse même de construire cette
+            // transaction depuis le routeur x402.
+        }
         println!("\n=== Scénario 1 : achat normal, payé directement depuis le coffre ===");
-        agent_buy(&h, &o, &a, &format!("{base}/meteo-kaspa"), Mode::Normal, None).map_err(|e| e.to_string())?;
+        if let Err(e) = agent_buy(&h, &o, &a, &format!("{base}/meteo-kaspa"), Mode::Normal, None) {
+            println!("[DÉMO] scénario 1 interrompu : {e}");
+        }
         println!("\n=== Scénario 2 : prix au-dessus du plafond, le vendeur refuse avant toute diffusion ===");
-        agent_buy(&h, &o, &a, &format!("{base}/rapport-premium"), Mode::IgnoreLocalChecks, None).map_err(|e| e.to_string())?;
+        if let Err(e) = agent_buy(&h, &o, &a, &format!("{base}/rapport-premium"), Mode::IgnoreLocalChecks, None) {
+            println!("[DÉMO] scénario 2 interrompu : {e}");
+        }
         println!("\n=== Scénario 3 : l'agent présente un faux coffre, le vendeur le démasque ===");
-        agent_buy(&h, &o, &a, &format!("{base}/meteo-kaspa"), Mode::FakeVault, None).map_err(|e| e.to_string())?;
+        if let Err(e) = agent_buy(&h, &o, &a, &format!("{base}/meteo-kaspa"), Mode::FakeVault, None) {
+            println!("[DÉMO] scénario 3 interrompu : {e}");
+        }
         Ok(())
     })
     .await??;
@@ -1121,6 +1157,21 @@ mod vendeur_attaque_hors_ligne {
             assert!(frais >= crate::masse::frais_relais(&tx), "frais {frais} sous le minimum de relais");
             assert_eq!(tx.inputs[0].sequence, c.attente((prix + frais) as i64), "construit par la voie normale, pas par celle de l'agent tricheur");
         }
+    }
+    /// Démo testnet du 7 déc. 2026 (passage 2) : l'agent tricheur (prix au-delà de la capacité) ne
+    /// construisait rien sur un coffre à lignée : sa capacité fictive, i64::MAX / période, échouait à
+    /// la garde C × (R + 1) ≤ 2^63 − 1. Il doit construire la transaction, que le vendeur refuse ensuite.
+    #[test]
+    fn agent_tricheur_construit_un_achat_hors_plafond_sur_un_coffre_v011() {
+        let dest = pay_to_address_script(&vendeur());
+        let c = crate::coeur::Coeur { destinataire: Some(crate::sequestre::spk_hash(&dest)), ..coeur_retour() };
+        let art = c.artifact_lignee().unwrap();
+        let x = kaspa_consensus_core::Hash::from_bytes([0xA1; 32]);
+        let piece = crate::coffre::Piece { outpoint: TransactionOutpoint::new(TransactionId::from_bytes([5; 32]), 1), valeur: PIECE, creation: Some(0), lignee: Some(x) };
+        let prix = OFFERS[1].price;
+        assert!(prix as i64 > c.capacite);
+        let tx = super::tx_achat(&c, &art, Some(x), &piece, dest, prix, 10 * crate::JOUR_DAA as u64, &k(2)).expect("transaction de l'agent tricheur construite");
+        assert_eq!(tx.outputs[0].value, prix);
     }
 }
 
