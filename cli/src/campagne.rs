@@ -66,7 +66,10 @@ pub fn parametres(coeur: &crate::coeur::Coeur, genre: Genre, n: u64, valeur: u64
         Genre::TropTot => {
             let montant = cap / 2 + variation % (cap / 2).max(1) - fee;
             let exige = coeur.attente((montant + fee) as i64);
-            (exige > 0 && montant + fee <= cap && montant + fee < valeur).then(|| (montant, bon.clone(), exige - 1 - (n % exige.max(1)).min(exige - 1)))
+            let annonce = exige - 1 - (n % exige.max(1)).min(exige - 1);
+            // The coin must already be as old as the announced wait: otherwise the node refuses the
+            // sequence lock before the script runs, and the attempt would not test the vault's rule.
+            (exige > 0 && montant + fee <= cap && montant + fee < valeur && annonce <= age).then(|| (montant, bon.clone(), annonce))
         }
         // Montant permis et déjà disponible, mais vers un autre destinataire.
         Genre::MauvaisDestinataire => {
@@ -259,6 +262,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn trop_tot_attend_que_la_piece_ait_l_age_annonce() {
+        // A coin younger than the announced wait would be refused by the node's sequence lock,
+        // before the vault's script runs: such an attempt is skipped, not counted.
+        let c = crate::coeur::Coeur { owner: vec![2; 32], agent: vec![3; 32], capacite: 50_000_000, periode: 864, retour: Some(vec![4; 32]), destinataire: None };
+        let (bon, autre) = (ScriptPublicKey::from_vec(0, vec![1; 34]), ScriptPublicKey::from_vec(0, vec![2; 34]));
+        for n in 0..500u64 {
+            if let Some((_, _, seq)) = parametres(&c, Genre::TropTot, n, 10 * c.capacite as u64, 0, &bon, &autre) {
+                assert_eq!(seq, 0, "with a brand-new coin, only an announced wait of 0 is tried");
+            }
+        }
+    }
+
+    #[test]
     fn chaque_tentative_viole_une_seule_regle() {
         let c = crate::coeur::Coeur { owner: vec![2; 32], agent: vec![3; 32], capacite: 50_000_000, periode: 864, retour: Some(vec![4; 32]), destinataire: None };
         let (bon, autre) = (ScriptPublicKey::from_vec(0, vec![1; 34]), ScriptPublicKey::from_vec(0, vec![2; 34]));
@@ -272,7 +288,7 @@ mod tests {
                 let exige = c.attente(spent as i64);
                 match g {
                     Genre::AuDelaDuMaximum => assert!(spent as i64 > c.capacite && d == bon && seq == exige && seq <= age),
-                    Genre::TropTot => assert!(spent as i64 <= c.capacite && d == bon && seq < exige),
+                    Genre::TropTot => assert!(spent as i64 <= c.capacite && d == bon && seq < exige && seq <= age),
                     Genre::MauvaisDestinataire => assert!(spent as i64 <= c.capacite && d == autre && seq >= exige && seq <= age),
                 }
                 assert!(txids.insert((g.nom(), m, seq)), "tentatives toutes différentes");

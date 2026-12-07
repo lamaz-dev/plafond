@@ -1560,7 +1560,16 @@ async fn main() -> Res<()> {
             let d = std::path::Path::new(args.get(2).ok_or("dossier de l'agent manquant")?);
             fs::create_dir_all(d)?;
             let nom = d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let meta = serde_json::json!({ "nom": nom, "proprietaire": hex::encode(xonly(&owner)), "publique": hex::encode(xonly(&agent)), "regles": null, "reseau": "testnet-10" });
+            // Rules read from the vault itself, so the MCP server knows its per-payment cap and
+            // answers `over_vault_cap` before trying (null when no vault is deployed yet).
+            let regles = match coffre::charger() {
+                Some(_) => {
+                    let c = coffre::coeur_de(&xonly(&owner), &agent_pk(&agent))?;
+                    serde_json::json!({ "capacite": c.capacite, "recharge_daa": c.periode, "plafond": c.capacite, "depot": 0, "periode_daa": c.periode })
+                }
+                None => serde_json::Value::Null,
+            };
+            let meta = serde_json::json!({ "nom": nom, "proprietaire": hex::encode(xonly(&owner)), "publique": hex::encode(xonly(&agent)), "regles": regles, "reseau": "testnet-10" });
             fs::write(d.join("agent.json"), serde_json::to_string_pretty(&meta)?)?;
             let chemin = d.join("agent.key");
             let _ = fs::remove_file(&chemin);
