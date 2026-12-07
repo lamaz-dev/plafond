@@ -41,8 +41,10 @@ impl Genre {
 /// Genres essayés à tour de rôle. Sans destinataire imposé, pas de tentative « mauvais destinataire ».
 pub fn genres(coeur: &crate::coeur::Coeur) -> Vec<Genre> {
     let mut g = vec![Genre::AuDelaDuMaximum, Genre::TropTot];
-    // Destinataire imposé : cœur v0.10, pas encore publié ; ce genre reste prêt.
-    let _ = coeur;
+    // Destinataire imposé (cœur v0.11) : tentatives vers un autre destinataire.
+    if coeur.destinataire.is_some() {
+        g.push(Genre::MauvaisDestinataire);
+    }
     g
 }
 
@@ -71,7 +73,9 @@ pub fn parametres(coeur: &crate::coeur::Coeur, genre: Genre, n: u64, valeur: u64
             let permis = coeur.immediate(valeur, age).saturating_sub(fee);
             let montant = (permis / 2).max(1) + variation % (permis / 2).max(1);
             let exige = coeur.attente((montant + fee) as i64);
-            (montant + fee <= permis + fee && exige <= age && montant + fee < valeur).then(|| (montant, autre.clone(), exige))
+            // Au moins 4 × les frais : la règle des frais du cœur v0.11 (frais × 4 ≤ paiement) reste
+            // respectée, seule celle du destinataire est violée.
+            (montant >= 4 * fee && montant + fee <= permis + fee && exige <= age && montant + fee < valeur).then(|| (montant, autre.clone(), exige))
         }
     }
 }
@@ -115,10 +119,14 @@ pub fn refus_du_contrat(genre: Genre, e: &str) -> bool {
 pub async fn lancer(owner: &Keypair, agent: &Keypair, total: u64, pause_ms: u64, dossier: &str, premier: u64) -> Res<(u64, u64)> {
     let etat = coffre::charger().ok_or("aucun coffre : créer d'abord le coffre de la campagne")?;
     let coeur = coffre::coeur_de(&xonly(owner), &xonly(agent))?;
-    let lignee = coffre::lignee_de(Some(&etat)).ok_or("la campagne exige un coffre à lignée (v0.9.2 ou v0.10)")?;
+    let lignee = coffre::lignee_de(Some(&etat)).ok_or("la campagne exige un coffre à lignée (v0.9.2 ou v0.11)")?;
     let art = coffre::art_de(&coeur, Some(&etat))?;
     let adresse_coffre = extract_script_pub_key_address(&vault_spk(&art), Prefix::Testnet).map_err(|_| "adresse")?.to_string();
-    let bon = pay_to_address_script(&address(owner));
+    // Le bon destinataire : celui imposé par le coffre (cœur v0.11), sinon l'adresse du propriétaire.
+    let bon = match etat.destinataire.as_deref() {
+        Some(a) => pay_to_address_script(&adresse_reseau_de_test(a, "destinataire imposé du coffre")?),
+        None => pay_to_address_script(&address(owner)),
+    };
     let genres = genres(&coeur);
     let urls: Vec<String> = ["NOEUD_WRPC", "NOEUD_WRPC_2"].iter().filter_map(|v| std::env::var(v).ok()).map(|u| u.trim().to_string()).filter(|u| !u.is_empty()).collect();
     let mut clients: Vec<KaspaRpcClient> = vec![];
@@ -268,6 +276,16 @@ mod tests {
                     Genre::MauvaisDestinataire => assert!(spent as i64 <= c.capacite && d == autre && seq >= exige && seq <= age),
                 }
                 assert!(txids.insert((g.nom(), m, seq)), "tentatives toutes différentes");
+            }
+        }
+        // Cœur v0.11 : la tentative « mauvais destinataire » s'ajoute, et paie au moins 4 × les frais
+        // (seule la règle du destinataire est violée, pas celle des frais).
+        assert_eq!(genres(&c), vec![Genre::AuDelaDuMaximum, Genre::TropTot]);
+        let f = crate::coeur::Coeur { destinataire: Some([9; 32]), ..c.clone() };
+        assert_eq!(genres(&f), vec![Genre::AuDelaDuMaximum, Genre::TropTot, Genre::MauvaisDestinataire]);
+        for n in 0..3000u64 {
+            if let Some((m, d, _)) = parametres(&f, Genre::MauvaisDestinataire, n, valeur, age, &bon, &autre) {
+                assert!(m >= 4 * crate::FEE && d == autre);
             }
         }
         assert_eq!(chrono_utc().len(), 20);

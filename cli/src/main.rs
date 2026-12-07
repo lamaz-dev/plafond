@@ -284,6 +284,17 @@ pub fn charger_proprietaire() -> Res<Keypair> {
     keypair_from_env("OWNER_SK")
 }
 
+/// Variable de la clé d'agent : `AGENT_SK` par défaut ; `PLAFOND_AGENT_VAR=AGENT_SK_<n>` choisit un
+/// autre agent du même propriétaire (campagne à plusieurs agents). Jamais une autre variable : la clé
+/// du propriétaire ne doit pas pouvoir servir de clé d'agent.
+pub fn agent_var() -> Res<String> {
+    match env::var("PLAFOND_AGENT_VAR") {
+        Err(_) => Ok("AGENT_SK".into()),
+        Ok(v) if v == "AGENT_SK" || (v.len() <= 16 && v.strip_prefix("AGENT_SK_").is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))) => Ok(v),
+        Ok(_) => Err("PLAFOND_AGENT_VAR : AGENT_SK ou AGENT_SK_<numéro> attendu".into()),
+    }
+}
+
 pub fn xonly(k: &Keypair) -> Vec<u8> {
     k.x_only_public_key().0.serialize().to_vec()
 }
@@ -1425,7 +1436,7 @@ async fn main() -> Res<()> {
 
     // Démo sans aucune clé fournie : clés jetables du réseau de test, créées sur place.
     let jetable = cmd == "demo" && ["PROPRIETAIRE_CLE", "VAULT_PHRASE", "OWNER_SK"].iter().all(|v| env::var(v).is_err());
-    let (owner, agent) = if jetable { demo::cles_jetables()? } else { (charger_proprietaire()?, keypair_from_env("AGENT_SK")?) };
+    let (owner, agent) = if jetable { demo::cles_jetables()? } else { (charger_proprietaire()?, keypair_from_env(&agent_var()?)?) };
     let service = payee(&owner);
 
     match cmd {
@@ -1540,6 +1551,29 @@ async fn main() -> Res<()> {
                     deployer(&owner, &agent).await?;
                 }
             }
+        }
+        "agent-dossier" => {
+            // `agent-dossier <dossier>` (campagne à plusieurs agents, testnet) : écrit agent.json et
+            // agent.key pour que `agent-mcp` paie depuis le coffre de cet agent (état : ETAT, à mettre
+            // dans le même dossier sous le nom etat-coffre.json). La clé est réécrite à chaque passage
+            // depuis la phrase secrète ; elle n'est jamais publiée (le journal ne garde que l'état).
+            let d = std::path::Path::new(args.get(2).ok_or("dossier de l'agent manquant")?);
+            fs::create_dir_all(d)?;
+            let nom = d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let meta = serde_json::json!({ "nom": nom, "proprietaire": hex::encode(xonly(&owner)), "publique": hex::encode(xonly(&agent)), "regles": null, "reseau": "testnet-10" });
+            fs::write(d.join("agent.json"), serde_json::to_string_pretty(&meta)?)?;
+            let chemin = d.join("agent.key");
+            let _ = fs::remove_file(&chemin);
+            let mut o = fs::OpenOptions::new();
+            o.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                o.mode(0o600);
+            }
+            use std::io::Write as _;
+            o.open(&chemin)?.write_all(hex::encode(agent.secret_bytes()).as_bytes())?;
+            println!("Dossier de l'agent {nom} prêt : {}", d.display());
         }
         "campagne" => {
             // `campagne <nombre> [pause_ms] [dossier] [premier_numero]` : tentatives de dépassement

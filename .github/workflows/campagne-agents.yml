@@ -1,0 +1,84 @@
+name: campagne agents MCP testnet-10
+
+# Public campaign: 10 AI-agent stand-ins pay through the MCP server, each from its own core v0.11
+# vault with a fixed payee (tests/campagne_agents.py), then attempts forced past the tool are sent
+# to the network on the same vaults (vault-cli campagne). Automated by Plafond, test coins only.
+# Log: branch `testnet-journal`, under testnet/campagne-agents/ (journal.jsonl for the MCP requests,
+# agent-NN/reseau/ for the network attempts). Agent keys are never written to the log.
+on:
+  schedule:
+    - cron: "20 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      duree:
+        description: "Seconds of MCP traffic in this run"
+        default: "18000"
+      forcees:
+        description: "Network attempts per agent at the end of the run"
+        default: "300"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: campagne-agents
+  cancel-in-progress: false
+
+env:
+  CAMPAGNE_FIN: "2026-12-14T14:00:00Z"
+  CAMPAGNE_AGENTS: "10"
+
+jobs:
+  run:
+    if: github.actor == github.repository_owner && github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Fetch the campaign log and vault states (branch testnet-journal)
+        run: |
+          git fetch --depth=1 origin testnet-journal
+          git worktree add /tmp/journal FETCH_HEAD
+          mkdir -p testnet/campagne-agents
+          cp -r /tmp/journal/testnet/campagne-agents/. testnet/campagne-agents/ 2>/dev/null || true
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            cli/target
+          key: cli-${{ hashFiles('cli/Cargo.toml', 'cli/Cargo.lock') }}
+      - name: Build the tool
+        run: cd cli && cargo build --release --locked
+      - name: Run the agents
+        env:
+          VAULT_PHRASE: ${{ secrets.VAULT_PHRASE }}
+          CAMPAGNE_DUREE_S: ${{ github.event.inputs.duree || '18000' }}
+          CAMPAGNE_FORCEES: ${{ github.event.inputs.forcees || '300' }}
+        run: |
+          set -o pipefail
+          python3 tests/campagne_agents.py "$PWD/cli/target/release/vault-cli" 2>&1 | tee /tmp/campagne-agents.log
+      - name: Save the log (branch testnet-journal)
+        if: always()
+        run: |
+          [ -d /tmp/journal ] || exit 0
+          # Never published: agent keys and transient files.
+          find testnet/campagne-agents -name 'agent.key' -delete
+          cd testnet/campagne-agents && for f in agent-*/reseau/transactions-*.jsonl; do [ -f "$f" ] && gzip -9 -f "$f"; done; cd -
+          mkdir -p /tmp/journal/testnet/campagne-agents
+          rsync -a --exclude 'agent.key' testnet/campagne-agents/ /tmp/journal/testnet/campagne-agents/
+          cd /tmp/journal
+          if git ls-files -z testnet/campagne-agents | tr '\0' '\n' | grep -q 'agent\.key$'; then echo "clé d'agent dans le journal : arrêt"; exit 1; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A testnet/campagne-agents/
+          git reset -q -- $(git diff --cached --name-only | grep 'agent\.key$') 2>/dev/null || true
+          git commit -m "Agents campaign: run of $(date -u '+%Y-%m-%d %H:%M UTC')" || exit 0
+          for essai in 1 2 3; do
+            git push origin HEAD:testnet-journal && exit 0
+            git fetch origin testnet-journal && git rebase FETCH_HEAD || { git rebase --abort; exit 1; }
+            sleep 5
+          done
+          exit 1
