@@ -80,6 +80,14 @@ jobs:
             $V campagne-permis-ouvrir 40000000000
             sleep 60
           fi
+          # Refill the vault from the owner's test wallet when it can no longer pay (keyless top-up
+          # path of the core: the coin comes back to the vault, larger; nothing else changes).
+          solde=$($V etat | sed -n 's/^Coffre .*: \([0-9.]*\) TKAS en .*/\1/p' | head -1)
+          if [ -n "$solde" ] && awk "BEGIN{exit !($solde < 1)}"; then
+            echo "vault at $solde TKAS: refill of 400 TKAS"
+            $V ajouter 40000000000
+            sleep 60
+          fi
           $V etat
           $V campagne-permis "$lot" testnet/campagne-permis $(( n + 1 )) 2>&1 | tee /tmp/campagne-permis.log
       - name: Save the log (branch testnet-journal)
