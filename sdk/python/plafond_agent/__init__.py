@@ -1,12 +1,12 @@
 """Pay from a Plafond vault in any Python agent (Kaspa testnet-10).
 
     from plafond_agent import Vault
-    vault = Vault("/path/to/agent")            # folder made by `plafond agent-installer`
+    vault = Vault("/path/to/agent")            # folder made by `vault-cli agent-installer`
     print(vault.status())                       # balance, payable now, cap, wait time
     receipt = vault.pay("kaspatest:qq...", 10_000_000, idempotency_key="order-42")
     print(receipt.txid)
 
-The kit drives the local MCP server (`plafond agent-mcp`, see MCP.md) over stdio, so it inherits every
+The kit drives the local MCP server (`vault-cli agent-mcp`, see MCP.md) over stdio, so it inherits every
 guard of that server: payee allow list, no double payment for one idempotency key, no secret in
 results. The limits themselves (cap per payment, spending rate) are enforced by the Kaspa network:
 even a compromised agent, kit or key cannot exceed them. Standard library only.
@@ -53,7 +53,7 @@ class Receipt:
 class Vault:
     """One local MCP server process, started on first use and reused. Thread-safe (calls are serialised)."""
 
-    def __init__(self, agent_dir: str, command: str = "plafond", timeout: float = 900.0):
+    def __init__(self, agent_dir: str, command: str = "vault-cli", timeout: float = 900.0):
         self.agent_dir = os.path.abspath(agent_dir)
         self.command = command
         self.timeout = timeout

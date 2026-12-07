@@ -169,7 +169,7 @@ The CLI prints its messages in French.
 - [contracts/ardoise.sil](contracts/ardoise.sil): the tab (prototype): repeated micropayments to one vendor, signed off-chain by the agent and settled in a single transaction; contract and tests done; tool commands `ardoise-ouvrir`, `ardoise-bon`, `ardoise-clore`, `ardoise-rembourser` (testnet).
 - [spec/moteur-de-risque.md](spec/moteur-de-risque.md): the risk engine (in French): maximum loss now, over 24 h, per agent and per vendor, and what the network does not cover.
 - [spec/pre-audit.md](spec/pre-audit.md): scope, transaction layouts, consensus assumptions, open questions.
-- [MCP.md](MCP.md): MCP server for AI agents (`plafond agent-mcp`) and the Python kit (`sdk/python/plafond_agent`): an agent checks and pays from its vault; the limits stay enforced by the network.
+- [MCP.md](MCP.md): MCP server for AI agents (`vault-cli agent-mcp`) and the Python kit (`sdk/python/plafond_agent`): an agent checks and pays from its vault; the limits stay enforced by the network.
 - [BUG-BOUNTY.md](BUG-BOUNTY.md): rules for the planned bounty.
 
 ## Related work

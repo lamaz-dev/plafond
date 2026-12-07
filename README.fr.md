@@ -172,7 +172,7 @@ L'outil affiche ses messages en français.
 - [contracts/ardoise.sil](contracts/ardoise.sil) : l'ardoise (prototype) : micropaiements répétés à un même vendeur, signés hors chaîne par l'agent et réglés en une seule transaction ; contrat et tests faits ; commandes `ardoise-ouvrir`, `ardoise-bon`, `ardoise-clore`, `ardoise-rembourser` (testnet).
 - [spec/moteur-de-risque.md](spec/moteur-de-risque.md) : le moteur de risque : perte maximale maintenant, sur 24 h, par agent et par vendeur, et ce que le réseau ne couvre pas.
 - [spec/pre-audit.md](spec/pre-audit.md) : périmètre, formes de transaction, hypothèses de consensus, questions ouvertes.
-- [MCP.md](MCP.md) : serveur MCP pour agents IA (`plafond agent-mcp`) et kit Python (`sdk/python/plafond_agent`) : un agent consulte son coffre et paie ; les limites restent imposées par le réseau (en anglais).
+- [MCP.md](MCP.md) : serveur MCP pour agents IA (`vault-cli agent-mcp`) et kit Python (`sdk/python/plafond_agent`) : un agent consulte son coffre et paie ; les limites restent imposées par le réseau (en anglais).
 - [BUG-BOUNTY.md](BUG-BOUNTY.md) : règles de la prime aux bugs prévue.
 
 ## Travaux voisins

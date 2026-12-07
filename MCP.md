@@ -12,8 +12,11 @@ Testnet-10 only. Open prototype, not audited; provided as is (ISC licence). Do n
 
 ## Install
 
+The commands below use `vault-cli` (`vault-cli.exe` on Windows), the program inside the release package
+(the `plafond` launcher only opens the console). Give its absolute path, or add its folder to `PATH`.
+
 1. Install the agent with the connection kit from your console (one time):
-   `plafond agent-installer kit-connexion-<id>.json` (folder `agent/`, or set `AGENT_DOSSIER`).
+   `vault-cli agent-installer kit-connexion-<id>.json` (folder `agent/`, or set `AGENT_DOSSIER`).
 2. Write the payee allow list in `agent/mcp-politique.json` (without this file, **no payee is allowed**):
 
 ```json
@@ -32,7 +35,7 @@ allows any payee; not recommended.
 {
   "mcpServers": {
     "plafond": {
-      "command": "plafond",
+      "command": "/absolute/path/to/vault-cli",
       "args": ["agent-mcp"],
       "env": { "AGENT_DOSSIER": "/absolute/path/to/agent" }
     }
@@ -82,7 +85,7 @@ transaction id). The network limit itself is covered by the contract tests and t
 
 ```python
 from plafond_agent import Vault
-with Vault("/absolute/path/to/agent") as vault:
+with Vault("/absolute/path/to/agent", command="/absolute/path/to/vault-cli") as vault:
     print(vault.status()["payable_now_sompi"])
     receipt = vault.pay("kaspatest:qq...", 10_000_000, idempotency_key="order-42")
 ```
