@@ -44,6 +44,7 @@ def tentatives(lignes_):
 def main():
     racine = sys.argv[1] if len(sys.argv) > 1 else "testnet"
     forcees = tentatives(lignes(os.path.join(racine, "campagne", "journal.jsonl")))
+    forcees["coeur"] = "v0.9.2"  # the campaign vault opened on 3 Dec. 2026
 
     permis = {"inscrits_sur_la_chaine": 0, "derniere": None}
     for j in lignes(os.path.join(racine, "campagne-permis", "journal.jsonl")):
@@ -66,6 +67,7 @@ def main():
     agents["agents"] = len(noms - {None})
     reseau = [l for f in sorted(glob.glob(os.path.join(racine, "campagne-agents", "agent-*", "reseau", "journal.jsonl"))) for l in lignes(f)]
     agents["tentatives_forcees"] = tentatives(reseau)
+    agents["tentatives_forcees"]["coeur"] = "v0.11"  # the agents' fixed-payee vaults
 
     print(json.dumps({
         "calcule_le": maintenant(),
