@@ -1,0 +1,45 @@
+name: stats of the public testnet logs
+
+# Recounts the public logs (branch testnet-journal) into testnet/stats.json, for the Proofs page
+# counter. No secret, no key, no network access to Kaspa: it only reads files already public.
+on:
+  schedule:
+    - cron: "50 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stats
+  cancel-in-progress: true
+
+jobs:
+  stats:
+    if: github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Recount and save (branch testnet-journal)
+        run: |
+          set -eu
+          git fetch --depth=1 origin testnet-journal
+          git worktree add /tmp/journal FETCH_HEAD
+          python3 tests/stats_journaux.py /tmp/journal/testnet > /tmp/stats.json
+          cat /tmp/stats.json
+          cd /tmp/journal
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          for essai in 1 2 3; do
+            cp /tmp/stats.json testnet/stats.json
+            git add testnet/stats.json
+            git diff --cached --quiet && exit 0
+            git commit -q -m "Stats of the public logs: $(date -u '+%Y-%m-%d %H:%M UTC')"
+            git push origin HEAD:testnet-journal && exit 0
+            git fetch --depth=1 origin testnet-journal && git reset -q --hard FETCH_HEAD
+            python3 "$GITHUB_WORKSPACE/tests/stats_journaux.py" testnet > /tmp/stats.json
+            sleep 5
+          done
+          exit 1
