@@ -156,7 +156,9 @@ def agent(i, payee, retour, fin):
                     time.sleep(15)
                     k -= 1
                     continue
-                if action == "too_fast" and pret:
+                # too_fast only when the vault clearly cannot pay yet: between the status read and the
+                # payment the coin keeps ageing, so a vault close to PAIEMENT may legitimately pay.
+                if action == "too_fast" and libre >= PAIEMENT // 2:
                     continue
             cle = f"c-{uuid.uuid4().hex}"
             a, montant = payee, PAIEMENT
