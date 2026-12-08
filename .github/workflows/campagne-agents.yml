@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CAMPAGNE_FIN: "2026-12-14T14:00:00Z"
+  CAMPAGNE_FIN: ""   # no end date
   CAMPAGNE_AGENTS: "10"
 
 jobs:

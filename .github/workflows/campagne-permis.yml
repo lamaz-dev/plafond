@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  OBJECTIF: "15000"
+  OBJECTIF: "1000000000"   # no end: runs every 2 h
 
 jobs:
   run:
