@@ -64,6 +64,9 @@ jobs:
         run: cd cli && cargo build --release --locked
       - name: Run one batch
         if: steps.compte.outputs.continuer == 'true'
+        # A node that stops answering must not hold the batch for hours: stop it, save the log,
+        # and let the next scheduled run resume (runs every 2 h).
+        timeout-minutes: 100
         env:
           VAULT_PHRASE: ${{ secrets.VAULT_PHRASE }}
           ETAT: testnet/campagne-permis/etat-coffre.json
