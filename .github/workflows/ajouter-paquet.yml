@@ -1,0 +1,59 @@
+name: add a package to an existing release
+
+# A platform whose build found no runner when the release was published (e.g. macOS) is built
+# later by re-running its job in the release run; this workflow then adds that run's package to
+# the existing release and rewrites SHA256SUMS.txt. The package comes from the release run itself,
+# which must be the release workflow at the tagged commit.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Release workflow run that built the package"
+        required: true
+      tag:
+        description: "Release tag (e.g. v0.11.0)"
+        required: true
+      artefact:
+        description: "Artifact name (e.g. paquet-macos-arm64)"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  ajouter:
+    if: github.actor == github.repository_owner && github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ github.event.inputs.artefact }}
+          run-id: ${{ github.event.inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: nouveau
+      - name: Check the run is the release workflow at the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.inputs.run_id }}
+          TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -eu
+          wf=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .path)
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .head_sha)
+          tagsha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          echo "run $RUN: $wf at $sha ; tag $TAG at $tagsha"
+          [ "$wf" = ".github/workflows/release.yml" ] && [ "$sha" = "$tagsha" ]
+          ls -l nouveau
+          for f in nouveau/*; do case "$(basename "$f")" in plafond-"$TAG"-*) ;; *) echo "unexpected file: $f"; exit 1;; esac; done
+      - name: Upload it and rewrite SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -eu
+          mkdir paquets
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir paquets --pattern 'plafond-*.tar.gz' --pattern 'plafond-*.zip'
+          cp nouveau/* paquets/
+          (cd paquets && sha256sum plafond-*.tar.gz plafond-*.zip | tee ../SHA256SUMS.txt)
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" nouveau/* SHA256SUMS.txt --clobber
