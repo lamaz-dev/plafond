@@ -1,5 +1,5 @@
 {
- "calcule_le": "2026-12-09T21:49:23Z",
+ "calcule_le": "2026-12-09T22:52:46Z",
  "reseau": "testnet-10",
  "source": "branch testnet-journal of github.com/lamaz-dev/plafond",
  "tentatives_forcees": {
@@ -11,8 +11,8 @@
   "coeur": "v0.9.2"
  },
  "paiements_autorises": {
-  "inscrits_sur_la_chaine": 12064,
-  "derniere": "2026-12-09T21:09:25Z"
+  "inscrits_sur_la_chaine": 12347,
+  "derniere": "2026-12-09T22:44:00Z"
  },
  "campagne_agents": {
   "agents": 10,
