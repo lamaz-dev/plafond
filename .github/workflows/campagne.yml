@@ -4,7 +4,8 @@ name: campagne de tentatives testnet-10
 # Kaspa testnet-10. Each attempt is a real transaction signed by the agent key that presents the
 # vault's real script and breaks exactly one contract rule; only refusals where the node ran the
 # vault script and the targeted rule failed are counted. Log: branch `testnet-journal`, under
-# testnet/campagne/ (journal.jsonl + full signed transactions, gzipped per batch).
+# testnet/campagne/ (journal.jsonl, older parts in journal-*.jsonl.gz, and full signed
+# transactions, gzipped per batch).
 # Method and how to check: spec/campagne-tentatives.md.
 on:
   schedule:
@@ -43,7 +44,14 @@ jobs:
       - name: Count attempts so far
         id: compte
         run: |
-          n=$(cat testnet/campagne/journal.jsonl 2>/dev/null | wc -l)
+          cd testnet/campagne
+          # GitHub refuses files over 100 MB: once the live log passes 40 MB, archive it gzipped
+          # (journal-<date>.jsonl.gz, kept in order) and start an empty one. Counts read both.
+          if [ -f journal.jsonl ] && [ "$(stat -c%s journal.jsonl)" -gt 40000000 ]; then
+            gzip -9 -c journal.jsonl > "journal-$(date -u +%Y%m%d%H%M).jsonl.gz" && : > journal.jsonl
+          fi
+          n=$( { zcat journal-*.jsonl.gz 2>/dev/null; cat journal.jsonl 2>/dev/null; } | wc -l)
+          cd - > /dev/null
           echo "n=$n" >> "$GITHUB_OUTPUT"
           # Compared here as numbers: in a workflow expression, two strings compare as text ("5000" > "30000").
           if [ "$n" -lt "$OBJECTIF" ]; then echo "continuer=true" >> "$GITHUB_OUTPUT"; else echo "continuer=false" >> "$GITHUB_OUTPUT"; fi

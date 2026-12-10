@@ -6,6 +6,7 @@ Usage: stats_journaux.py <path to the testnet/ folder>   (prints the JSON)
 """
 import datetime
 import glob
+import gzip
 import json
 import os
 import sys
@@ -20,6 +21,17 @@ def lignes(chemin):
                     yield json.loads(l)
     except FileNotFoundError:
         return
+
+
+def journal(dossier):
+    """A campaign log: its archived parts (journal-*.jsonl.gz, oldest first), then the live journal.jsonl."""
+    for part in sorted(glob.glob(os.path.join(dossier, "journal-*.jsonl.gz"))):
+        with gzip.open(part, "rt") as f:
+            for l in f:
+                l = l.strip()
+                if l:
+                    yield json.loads(l)
+    yield from lignes(os.path.join(dossier, "journal.jsonl"))
 
 
 def maintenant():
@@ -43,18 +55,18 @@ def tentatives(lignes_):
 
 def main():
     racine = sys.argv[1] if len(sys.argv) > 1 else "testnet"
-    forcees = tentatives(lignes(os.path.join(racine, "campagne", "journal.jsonl")))
+    forcees = tentatives(journal(os.path.join(racine, "campagne")))
     forcees["coeur"] = "v0.9.2"  # the campaign vault opened on 3 Dec. 2026
 
     permis = {"inscrits_sur_la_chaine": 0, "derniere": None}
-    for j in lignes(os.path.join(racine, "campagne-permis", "journal.jsonl")):
+    for j in journal(os.path.join(racine, "campagne-permis")):
         if j.get("issue") == "inscrit-sur-la-chaine":
             permis["inscrits_sur_la_chaine"] += 1
             permis["derniere"] = j.get("horodatage")
 
     agents = {"agents": 0, "demandes_mcp": 0, "paiements": 0, "refus_attendus": 0, "autres": 0, "derniere": None}
     noms = set()
-    for j in lignes(os.path.join(racine, "campagne-agents", "journal.jsonl")):
+    for j in journal(os.path.join(racine, "campagne-agents")):
         noms.add(j.get("agent"))
         agents["demandes_mcp"] += 1
         if j.get("action") == "pay" and j.get("obtenu") == "paid":
