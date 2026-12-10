@@ -65,8 +65,8 @@ jobs:
       - name: Run one batch
         if: steps.compte.outputs.continuer == 'true'
         # A node that stops answering must not hold the batch for hours: stop it, save the log,
-        # and let the next scheduled run resume (runs every 2 h).
-        timeout-minutes: 100
+        # and let the next scheduled run resume (runs every 2 h). Backstop only: the batch stops itself at 95 min.
+        timeout-minutes: 105
         env:
           VAULT_PHRASE: ${{ secrets.VAULT_PHRASE }}
           ETAT: testnet/campagne-permis/etat-coffre.json
@@ -86,13 +86,22 @@ jobs:
           # Refill the vault from the owner's test wallet when it can no longer pay (keyless top-up
           # path of the core: the coin comes back to the vault, larger; nothing else changes).
           solde=$($V etat | sed -n 's/^Coffre .*: \([0-9.]*\) TKAS en .*/\1/p' | head -1)
-          if [ -n "$solde" ] && awk "BEGIN{exit !($solde < 1)}"; then
+          # Refill early (below 50 TKAS): a batch of a few hundred payments can drain more than the
+          # test vendor sends back before the next payment.
+          if [ -n "$solde" ] && awk "BEGIN{exit !($solde < 50)}"; then
             echo "vault at $solde TKAS: refill of 400 TKAS"
             $V ajouter 40000000000
             sleep 60
           fi
           $V etat
-          $V campagne-permis "$lot" testnet/campagne-permis $(( n + 1 )) 2>&1 | tee /tmp/campagne-permis.log
+          # A batch is longer than the time between runs: stop it cleanly after 95 minutes (the next
+          # run resumes from the log), so a normal stop is not reported as a failed run.
+          set +e
+          timeout 95m $V campagne-permis "$lot" testnet/campagne-permis $(( n + 1 )) 2>&1 | tee /tmp/campagne-permis.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [ "$rc" = 124 ]; then echo "batch stopped after 95 minutes; the next run resumes"; exit 0; fi
+          exit "$rc"
       - name: Save the log (branch testnet-journal)
         if: always() && steps.compte.outputs.continuer == 'true'
         run: |
