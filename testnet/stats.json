@@ -1,5 +1,5 @@
 {
- "calcule_le": "2026-12-10T13:16:55Z",
+ "calcule_le": "2026-12-10T15:27:04Z",
  "reseau": "testnet-10",
  "source": "branch testnet-journal of github.com/lamaz-dev/plafond",
  "tentatives_forcees": {
@@ -11,16 +11,16 @@
   "coeur": "v0.9.2"
  },
  "paiements_autorises": {
-  "inscrits_sur_la_chaine": 14070,
-  "derniere": "2026-12-10T08:08:41Z"
+  "inscrits_sur_la_chaine": 14575,
+  "derniere": "2026-12-10T13:55:58Z"
  },
  "campagne_agents": {
   "agents": 10,
-  "demandes_mcp": 12859,
-  "paiements": 5886,
-  "refus_attendus": 5604,
-  "autres": 1369,
-  "derniere": "2026-12-10T08:40:26Z",
+  "demandes_mcp": 13133,
+  "paiements": 5953,
+  "refus_attendus": 5712,
+  "autres": 1468,
+  "derniere": "2026-12-10T14:45:38Z",
   "tentatives_forcees": {
    "total": 2778,
    "refusees_par_les_regles": 2708,
