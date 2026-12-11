@@ -30,6 +30,14 @@ pub const MONTANT_BASE: u64 = 25_000_000;
 /// Sous ce solde, le coffre est rechargé avec ce que le vendeur de test a reçu (via l'adresse de dépôt).
 pub const SEUIL_RECHARGE: u64 = 4_000_000_000;
 
+/// Smallest amount the test vendor sends back at once. Payments arrive as 0.25 TKAS coins and at most
+/// 40 of them are spent per return (compute mass), so the minimum must stay well under 40 x 0.25 TKAS.
+pub const RETOUR_MINIMUM: u64 = 500_000_000;
+
+/// Under this vault balance the batch stops cleanly: the vault's change output would become so small
+/// that the network refuses the payment for its storage mass (KIP-9).
+pub const SOLDE_PLANCHER: u64 = 200_000_000;
+
 pub fn montant(n: u64) -> u64 {
     MONTANT_BASE + n % 10_000
 }
@@ -98,6 +106,10 @@ pub async fn lancer(owner: &Keypair, agent: &Keypair, vendeur_cle: &Keypair, tot
                 }
                 Err(e) => eprintln!("recharge impossible pour l'instant : {e}"),
             }
+        }
+        if p.valeur < SOLDE_PLANCHER {
+            println!("coffre à {} TKAS, sous le plancher de {} TKAS : arrêt propre du lot", p.valeur as f64 / 1e8, SOLDE_PLANCHER as f64 / 1e8);
+            break;
         }
         let Some((m, sequence)) = parametres(&coeur, n, p.valeur, age) else {
             return Err(format!("coffre trop vide pour un paiement de {} TKAS (pièce : {} TKAS)", (montant(n) + FRAIS) as f64 / 1e8, p.valeur as f64 / 1e8).into());
@@ -229,7 +241,7 @@ async fn recycler(c: &KaspaRpcClient, owner: &Keypair, agent: &Keypair, vendeur:
     let total: u64 = utxos.iter().map(|u| u.utxo_entry.amount).sum();
     // Minimum relay fee is 100 sompi per gram of compute mass (about 1,650 g per signed input).
     let frais = 2_000_000 + 200_000 * utxos.len() as u64;
-    if total < 1_000_000_000 + frais {
+    if total < RETOUR_MINIMUM + frais {
         return Ok(0);
     }
     let entries: Vec<UtxoEntry> = utxos.iter().map(|u| u.utxo_entry.clone().into()).collect();
@@ -305,5 +317,13 @@ mod tests {
     fn pas_de_paiement_si_la_piece_ne_suffit_pas() {
         let c = coeur();
         assert!(parametres(&c, 5, montant(5) + FRAIS, 10_000).is_none());
+    }
+
+    #[test]
+    fn le_vendeur_peut_renvoyer_avec_quarante_paiements() {
+        // 40 payment coins (the most spent per return) must reach the return minimum plus its fees.
+        let frais_max = 2_000_000 + 200_000 * 40;
+        assert!(40 * MONTANT_BASE >= RETOUR_MINIMUM + frais_max);
+        assert!(SOLDE_PLANCHER < SEUIL_RECHARGE && SOLDE_PLANCHER > MONTANT_BASE + 10_000 + FRAIS);
     }
 }
