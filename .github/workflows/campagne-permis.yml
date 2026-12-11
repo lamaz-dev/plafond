@@ -86,12 +86,12 @@ jobs:
           # Refill the vault from the owner's test wallet when it can no longer pay (keyless top-up
           # path of the core: the coin comes back to the vault, larger; nothing else changes).
           solde=$($V etat | sed -n 's/^Coffre .*: \([0-9.]*\) TKAS en .*/\1/p' | head -1)
-          # Refill early (below 50 TKAS): a batch of a few hundred payments can drain more than the
-          # test vendor sends back before the next payment.
-          if [ -n "$solde" ] && awk "BEGIN{exit !($solde < 50)}"; then
+          # Last resort only (below 5 TKAS): during the batch, the test vendor already sends the
+          # payments back to the vault once it falls under 40 TKAS. An owner refill that fails
+          # (owner wallet too low) must not stop the batch: the recycling can still feed it.
+          if [ -n "$solde" ] && awk "BEGIN{exit !($solde < 5)}"; then
             echo "vault at $solde TKAS: refill of 400 TKAS"
-            $V ajouter 40000000000
-            sleep 60
+            if $V ajouter 40000000000; then sleep 60; else echo "owner refill skipped (owner wallet too low); the batch relies on the vendor's returns"; fi
           fi
           $V etat
           # A batch is longer than the time between runs: stop it cleanly after 95 minutes (the next
