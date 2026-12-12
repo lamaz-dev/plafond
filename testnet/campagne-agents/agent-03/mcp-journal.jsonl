@@ -2843,3 +2843,5 @@
 {"cle":"c-0c8d8391720a4b06ac3b952882614bc1","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"fait","txid":"ac3a958930da2f817dab83d3ed20092d717ce0129a2e0832335ef1f9cd2d4ee8","code":null,"instant":1797002165}
 {"cle":"c-e6083a4bf3434eb3a7f36d7acbf3243d","empreinte":"kaspatest:qrgzr3qdl6lkwxmx5c36jkythpr4ryu69rka25rw3aanhd9pgs9aslsx926g8|10000000","etat":"en_cours","txid":null,"code":null,"instant":1797011450}
 {"cle":"c-e6083a4bf3434eb3a7f36d7acbf3243d","empreinte":"kaspatest:qrgzr3qdl6lkwxmx5c36jkythpr4ryu69rka25rw3aanhd9pgs9aslsx926g8|10000000","etat":"echec","txid":null,"code":"refused_by_vault_rules","instant":1797011450}
+{"cle":"c-35f0e39fe1ab45c89a2e5f079d71a531","empreinte":"kaspatest:qrgzr3qdl6lkwxmx5c36jkythpr4ryu69rka25rw3aanhd9pgs9aslsx926g8|10000000","etat":"en_cours","txid":null,"code":null,"instant":1797025810}
+{"cle":"c-35f0e39fe1ab45c89a2e5f079d71a531","empreinte":"kaspatest:qrgzr3qdl6lkwxmx5c36jkythpr4ryu69rka25rw3aanhd9pgs9aslsx926g8|10000000","etat":"echec","txid":null,"code":"refused_by_vault_rules","instant":1797025810}
