@@ -76,7 +76,7 @@ jobs:
           if find "$d" \( -name compte -o -name demo-jetable -o -name '*.key' -o -name 'essai.json' -o -name 'proprietaire*.json' -o -name 'cles-test.json' \) | grep .; then
             echo "paquet refusé : il contient un compte ou des clés"; exit 1
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: paquet-${{ matrix.nom }}
           # Les archives seulement : le dossier « plafond-v0.6.0-… » contient aussi des points.
