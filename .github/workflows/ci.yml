@@ -68,7 +68,7 @@ jobs:
           ./verify-proof.sh
       - name: Tests de l'outil, dont fuzzing d'état (proptest)
         run: cd cli && cargo test --release --locked
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: "Simulateur web : mêmes bornes que la console"

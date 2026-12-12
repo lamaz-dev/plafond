@@ -39,7 +39,7 @@ jobs:
             ~/.cargo/git
             cli/target
           key: cli-${{ hashFiles('cli/Cargo.toml', 'cli/Cargo.lock') }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Compiler l'outil
