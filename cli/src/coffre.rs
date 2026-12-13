@@ -542,9 +542,10 @@ pub async fn envoyer(c: &KaspaRpcClient, de: &Keypair, vers: &ScriptPublicKey, m
 /// campagne : `financer` ne prend que ses 20 plus grosses pièces. Prend au plus `max` pièces (les
 /// plus grosses d'abord), puis en retire tant que la transaction n'est pas diffusable (masse).
 /// Frais : le double du minimum de relais, au moins `FEE`. Rend (txid, montant regroupé, pièces).
-pub async fn regrouper(c: &KaspaRpcClient, de: &Keypair, max: usize) -> Res<(String, u64, usize)> {
+/// `deja` : pièces déjà dépensées par un tour précédent (encore dans le mempool), ignorées puis complétées.
+pub async fn regrouper(c: &KaspaRpcClient, de: &Keypair, max: usize, deja: &mut std::collections::HashSet<(String, u32)>) -> Res<(String, u64, usize)> {
     let mut utxos = c.get_utxos_by_addresses(vec![address(de)]).await?;
-    utxos.retain(|u| u.utxo_entry.block_daa_score != u64::MAX);
+    utxos.retain(|u| u.utxo_entry.block_daa_score != u64::MAX && !deja.contains(&(u.outpoint.transaction_id.to_string(), u.outpoint.index)));
     utxos.sort_by(|a, b| b.utxo_entry.amount.cmp(&a.utxo_entry.amount));
     let spk = pay_to_address_script(&address(de));
     let mut n = utxos.len().min(max);
@@ -567,6 +568,7 @@ pub async fn regrouper(c: &KaspaRpcClient, de: &Keypair, max: usize) -> Res<(Str
         }
         tx.finalize();
         let txid = c.submit_transaction(garde_diffusion(&tx)?, false).await?.to_string();
+        deja.extend(choisies.iter().map(|u| (u.outpoint.transaction_id.to_string(), u.outpoint.index)));
         return Ok((txid, net, n));
     }
     Err(crate::langue::tr("rien à regrouper : moins de deux pièces confirmées", "nothing to merge: fewer than two confirmed coins").into())

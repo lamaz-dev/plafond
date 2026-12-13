@@ -1818,8 +1818,9 @@ async fn main() -> Res<()> {
             // transaction par tour, au plus 80 pièces chacune, sur `tours` tours (1 par défaut, 10 au plus).
             let tours: usize = args.get(2).map(|t| t.parse()).transpose()?.unwrap_or(1).clamp(1, 10);
             let c = connect().await?;
+            let mut deja = std::collections::HashSet::new();
             for t in 1..=tours {
-                let (txid, net, n) = coffre::regrouper(&c, &owner, 80).await?;
+                let (txid, net, n) = coffre::regrouper(&c, &owner, 80, &mut deja).await?;
                 println!("{}", crate::langue::trf(
                     format!("Regroupement {t}/{tours} : {n} pièces → {} TKAS, transaction {}", net as f64 / 1e8, explorer(&txid)),
                     format!("Merge {t}/{tours}: {n} coins → {} TKAS, transaction {}", net as f64 / 1e8, explorer(&txid)),
