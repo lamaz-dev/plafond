@@ -1,3 +1,9 @@
-# Retry: exact-size refill relay against the public kaspa-x402 demo vendor, existing vault (13 Dec 2026)
+# Real trial: merge owner coins, deploy a vault, exact-size refill relay against the public kaspa-x402 demo vendor, recover (13 Dec 2026)
 etat
+regrouper 3
+pause 60
+deployer
+pause 60
 essai-relais
+recuperer
+etat
