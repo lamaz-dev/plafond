@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Scripts and checks read the tool's French messages: keep them in French here.
+  PLAFOND_LANGUE: fr
+
 jobs:
   outil-windows:
     name: Outil sous Windows (suite de tests Rust)

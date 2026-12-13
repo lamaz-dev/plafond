@@ -15,6 +15,8 @@ on:
         required: true
 
 env:
+  # Scripts and checks read the tool's French messages: keep them in French here.
+  PLAFOND_LANGUE: fr
   VERSION: ${{ inputs.version || github.ref_name }}
 
 permissions:

@@ -122,7 +122,7 @@ pub fn sceller(kit: &Kit, code: &str) -> Res<Scelle> {
 
 pub fn ouvrir(s: &Scelle, code: &str) -> Res<Kit> {
     if s.format != FORMAT || s.kdf != "argon2id" || s.m_kio < 19 * 1024 || s.m_kio > 1024 * 1024 || s.t < 2 || s.t > 10 || s.p == 0 || s.p > 8 {
-        return Err("kit de connexion inconnu ou paramètres refusés".into());
+        return Err(crate::langue::tr("kit de connexion inconnu ou paramètres refusés", "unknown connection kit or parameters refused").into());
     }
     let cle = crate::cle::deriver(&normaliser(code), &hex::decode(&s.sel)?, s.m_kio, s.t, s.p)?;
     let nonce = hex::decode(&s.nonce)?;
@@ -131,13 +131,13 @@ pub fn ouvrir(s: &Scelle, code: &str) -> Res<Kit> {
     }
     let clair: Zeroizing<Vec<u8>> = XChaCha20Poly1305::new((&*cle).into())
         .decrypt(XNonce::from_slice(&nonce), Payload { msg: &hex::decode(&s.chiffre)?, aad: &aad(&s.agent_id, &s.publique) })
-        .map_err(|_| "code de connexion incorrect ou kit modifié")?
+        .map_err(|_| crate::langue::tr("code de connexion incorrect ou kit modifié", "wrong connection code or modified kit"))?
         .into();
     let kit: Kit = serde_json::from_slice(&clair)?;
     // cohérence : la clé contenue correspond bien à la clé publique annoncée
     let k = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &Zeroizing::new(hex::decode(&kit.cle_agent)?))?;
     if hex::encode(k.public_key().serialize()) != kit.publique || kit.publique != s.publique || kit.agent_id != s.agent_id {
-        return Err("kit incohérent : clé d'agent et clé publique ne correspondent pas".into());
+        return Err(crate::langue::tr("kit incohérent : clé d'agent et clé publique ne correspondent pas", "inconsistent kit: agent key and public key do not match").into());
     }
     Ok(kit)
 }
@@ -179,9 +179,15 @@ fn lire_registre(registre: &Path) -> Res<Vec<Value>> {
         return Ok(Vec::new());
     }
     std::fs::read_to_string(registre).ok().and_then(|t| serde_json::from_str(&t).ok()).ok_or_else(|| {
-        format!(
-            "registre des mandats illisible ({}) : vérifiez qu'aucun autre mandat du même propriétaire n'est installé sur cet ordinateur, puis supprimez ce fichier",
-            registre.display()
+        crate::langue::trf(
+            format!(
+                "registre des mandats illisible ({}) : vérifiez qu'aucun autre mandat du même propriétaire n'est installé sur cet ordinateur, puis supprimez ce fichier",
+                registre.display()
+            ),
+            format!(
+                "mandate register unreadable ({}): check that no other mandate of the same owner is installed on this computer, then delete this file",
+                registre.display()
+            ),
         )
         .into()
     })
@@ -206,9 +212,15 @@ fn verifier_un_mandat_par_machine(registre: &Path, proprietaire: &str, publique:
     for m in &lu {
         let autre = Path::new(m["dossier"].as_str().unwrap_or(""));
         if m["proprietaire"] == proprietaire && m["publique"] != publique && autre.join("agent.key").exists() && autre != dossier {
-            return Err(format!(
-                "un autre mandat du même propriétaire est déjà installé sur cet ordinateur ({}). Un agent = un mandat : pour lui donner plus de budget, agrandissez son mandat dans la console",
-                autre.display()
+            return Err(crate::langue::trf(
+                format!(
+                    "un autre mandat du même propriétaire est déjà installé sur cet ordinateur ({}). Un agent = un mandat : pour lui donner plus de budget, agrandissez son mandat dans la console",
+                    autre.display()
+                ),
+                format!(
+                    "another mandate of the same owner is already installed on this computer ({}). One agent = one mandate: to give it more budget, enlarge its mandate in the console",
+                    autre.display()
+                ),
             )
             .into());
         }
@@ -242,7 +254,7 @@ fn installer_avec(s: &Scelle, code: &str, dossier: &str, registre_actif: bool) -
     let kit = ouvrir(s, code)?;
     let d = Path::new(dossier);
     if d.join("agent.key").exists() {
-        return Err(format!("un agent est déjà installé dans {dossier} : choisissez un autre dossier").into());
+        return Err(crate::langue::trf(format!("un agent est déjà installé dans {dossier} : choisissez un autre dossier"), format!("an agent is already installed in {dossier}: choose another folder")).into());
     }
     let registre = registre_machine();
     let d_abs = d.canonicalize().unwrap_or(d.to_path_buf());
@@ -287,13 +299,20 @@ fn installer_depuis_fichier_avec(fichier_kit: &str, code: &str, dossier: &str, r
     let nom = installer_avec(&kit, code, dossier, registre_actif)?;
     let illisibles: Vec<String> = match verifier(dossier) {
         Ok(l) => l.into_iter().filter(|(_, ok)| !ok).map(|(n, _)| n).collect(),
-        Err(e) => return Err(format!("agent installé dans {dossier}, mais sa clé ne se relit pas ({e}) : le kit est conservé. Supprimez le dossier {dossier} puis réessayez").into()),
+        Err(e) => return Err(crate::langue::trf(format!("agent installé dans {dossier}, mais sa clé ne se relit pas ({e}) : le kit est conservé. Supprimez le dossier {dossier} puis réessayez"), format!("agent installed in {dossier}, but its key cannot be read back ({e}): the kit is kept. Delete the folder {dossier} and try again")).into()),
     };
     if !illisibles.is_empty() {
-        return Err(format!(
-            "agent installé dans {dossier}, mais {} secret(s) illisible(s) pour lui ({}) : le kit est conservé. Supprimez le dossier {dossier} puis réessayez, ou préparez un nouveau kit dans la console",
-            illisibles.len(),
-            illisibles.join(", ")
+        return Err(crate::langue::trf(
+            format!(
+                "agent installé dans {dossier}, mais {} secret(s) illisible(s) pour lui ({}) : le kit est conservé. Supprimez le dossier {dossier} puis réessayez, ou préparez un nouveau kit dans la console",
+                illisibles.len(),
+                illisibles.join(", ")
+            ),
+            format!(
+                "agent installed in {dossier}, but {} secret(s) unreadable for it ({}): the kit is kept. Delete the folder {dossier} and try again, or prepare a new kit in the console",
+                illisibles.len(),
+                illisibles.join(", ")
+            ),
         )
         .into());
     }

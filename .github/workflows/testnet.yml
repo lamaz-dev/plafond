@@ -17,6 +17,10 @@ concurrency:
   group: testnet
   cancel-in-progress: false
 
+env:
+  # Scripts and checks read the tool's French messages: keep them in French here.
+  PLAFOND_LANGUE: fr
+
 jobs:
   run:
     # Seul le propriétaire du dépôt peut déclencher une exécution qui a accès au secret.

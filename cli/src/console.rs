@@ -128,7 +128,14 @@ fn depot_conseille(budget: u64, minimum: u64, capital: u64, tresorerie: u64) -> 
 /// Message de refus quand la trésorerie ne couvre pas le capital bloqué à la création.
 fn refus_capital(depot: u64, tresorerie: u64, propose: Option<u64>) -> String {
     let j = |x: u64| format!("{:.2}", x as f64 / 1e8);
-    let base = format!("trésorerie insuffisante : ce mandat bloque {} jetons dans son coffre dès la création (le réseau ne garantit le plafond que sur l'argent déjà dans le coffre), votre trésorerie en a {}", j(depot), j(tresorerie));
+    if !crate::langue::fr() {
+        let base = format!("not enough in the treasury: this mandate locks {} coins in its vault at creation (the network only enforces the cap on money already in the vault), your treasury has {}", j(depot), j(tresorerie));
+        return match propose {
+            Some(p) => format!("{base}. Put {} at the start and top up later with \"Add\", or add funds to the treasury.", j(p)),
+            None => format!("{base}. Add funds to the treasury or choose a smaller budget."),
+        };
+    }
+    let base = format!("trésorerie insuffisante : ce mandat bloque {} jetons dans son coffre dès la création (le réseau ne fait respecter le plafond que sur l'argent déjà dans le coffre), votre trésorerie en a {}", j(depot), j(tresorerie));
     match propose {
         Some(p) => format!("{base}. Mettez {} au départ et rechargez ensuite avec « Ajouter », ou ajoutez des fonds à la trésorerie.", j(p)),
         None => format!("{base}. Ajoutez des fonds à la trésorerie ou choisissez un budget plus petit."),
@@ -712,8 +719,8 @@ pub fn lancer_essai(handle: Handle, dossier: String) -> Res<()> {
     let retour = portefeuille_retour_test(&dossier, &enveloppe)?;
     *RETOUR_TEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(retour.clone());
     *ESSAI.lock().unwrap_or_else(|e| e.into_inner()) = Some(dossier.clone());
-    println!("Mode essai (réseau de test) : pas de mot de passe. Trésorerie : {}", address(&owner));
-    println!("Adresse de retour de test : {retour}");
+    println!("{}", crate::langue::trf(format!("Mode essai (réseau de test) : pas de mot de passe. Trésorerie : {}", address(&owner)), format!("Trial mode (test network): no password. Treasury: {}", address(&owner))));
+    println!("{}", crate::langue::trf(format!("Adresse de retour de test : {retour}"), format!("Test return address: {retour}")));
     let session = std::sync::Arc::new(Session::nouvelle()?);
     let serveur = tiny_http::Server::http(format!("127.0.0.1:{PORT}")).map_err(|e| format!("écoute 127.0.0.1:{PORT} : {e}"))?;
     annoncer_lien("Plafond", &session)?;
@@ -777,7 +784,7 @@ fn ouvrir_navigateur(lien: &str) {
     #[cfg(all(unix, not(target_os = "macos")))]
     let r = std::process::Command::new("xdg-open").arg(lien).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
     if r.is_err() {
-        eprintln!("(navigateur non ouvert automatiquement : ouvrez le lien ci-dessus)");
+        eprintln!("{}", crate::langue::tr("(navigateur non ouvert automatiquement : ouvrez le lien ci-dessus)", "(browser not opened automatically: open the link above)"));
     }
 }
 
@@ -888,9 +895,9 @@ impl Session {
             }
             Err(TicketRefuse::DejaServi) => {
                 journal(json!({ "session": "lien déjà utilisé présenté de nouveau" }));
-                json_rep(410, json!({ "erreur": "ce lien a déjà servi ou a expiré (il ne s'ouvre qu'une fois, dans les deux minutes) : appuyez sur Entrée dans le terminal pour en obtenir un nouveau", "motif": "deja_servi" }))
+                json_rep(410, json!({ "erreur": crate::langue::tr("ce lien a déjà servi ou a expiré (il ne s'ouvre qu'une fois, dans les deux minutes) : appuyez sur Entrée dans le terminal pour en obtenir un nouveau", "this link has already been used or has expired (it opens only once, within two minutes): press Enter in the terminal to get a new one"), "motif": "deja_servi" }))
             }
-            Err(TicketRefuse::Inconnu) => json_rep(401, json!({ "erreur": "lien invalide : appuyez sur Entrée dans le terminal pour en obtenir un nouveau", "motif": "inconnu" })),
+            Err(TicketRefuse::Inconnu) => json_rep(401, json!({ "erreur": crate::langue::tr("lien invalide : appuyez sur Entrée dans le terminal pour en obtenir un nouveau", "invalid link: press Enter in the terminal to get a new one"), "motif": "inconnu" })),
         }
     }
 }
@@ -906,12 +913,12 @@ fn lien_de_session(port: u16, session: &Session) -> Res<String> {
 fn annoncer_lien(titre: &str, session: &std::sync::Arc<Session>) -> Res<()> {
     let lien = lien_de_session(PORT, session)?;
     if OUVRIR_NAVIGATEUR.load(std::sync::atomic::Ordering::Relaxed) {
-        println!("{titre} s'ouvre dans votre navigateur. Laissez cette fenêtre ouverte : elle fait tourner la console.");
-        println!("Si la page ne s'est pas ouverte, collez ce lien dans la barre d'adresse du navigateur : {lien}");
+        println!("{}", crate::langue::trf(format!("{titre} s'ouvre dans votre navigateur. Laissez cette fenêtre ouverte : elle fait tourner la console."), format!("{titre} is opening in your browser. Keep this window open: it runs the console.")));
+        println!("{}", crate::langue::trf(format!("Si la page ne s'est pas ouverte, collez ce lien dans la barre d'adresse du navigateur : {lien}"), format!("If the page did not open, paste this link into the browser's address bar: {lien}")));
     } else {
-        println!("{titre} : ouvrez {lien}");
+        println!("{}", crate::langue::trf(format!("{titre} : ouvrez {lien}"), format!("{titre}: open {lien}")));
     }
-    println!("(lien personnel : il ne s'ouvre qu'une fois, dans les deux minutes. Pour un nouveau lien, appuyez sur Entrée ici. Ctrl+C pour arrêter)");
+    println!("{}", crate::langue::tr("(lien personnel : il ne s'ouvre qu'une fois, dans les deux minutes. Pour un nouveau lien, appuyez sur Entrée ici. Ctrl+C pour arrêter)", "(personal link: it opens only once, within two minutes. For a new link, press Enter here. Ctrl+C to stop)"));
     if OUVRIR_NAVIGATEUR.load(std::sync::atomic::Ordering::Relaxed) {
         ouvrir_navigateur(&lien);
     }
@@ -922,8 +929,8 @@ fn annoncer_lien(titre: &str, session: &std::sync::Arc<Session>) -> Res<()> {
         while std::io::stdin().read_line(&mut ligne).is_ok_and(|n| n > 0) {
             ligne.clear();
             match lien_de_session(PORT, &s) {
-                Ok(l) => println!("Nouveau lien (une seule ouverture, deux minutes ; il ferme la session précédente) : {l}"),
-                Err(e) => eprintln!("nouveau lien impossible : {e}"),
+                Ok(l) => println!("{}", crate::langue::trf(format!("Nouveau lien (une seule ouverture, deux minutes ; il ferme la session précédente) : {l}"), format!("New link (opens once, two minutes; it closes the previous session): {l}"))),
+                Err(e) => eprintln!("{}", crate::langue::trf(format!("nouveau lien impossible : {e}"), format!("cannot create a new link: {e}"))),
             }
         }
     });
@@ -1012,13 +1019,13 @@ pub fn lancer_compte(handle: Handle, dossier: String) -> Res<()> {
     let serveur = tiny_http::Server::http(format!("127.0.0.1:{PORT}")).map_err(|e| format!("écoute 127.0.0.1:{PORT} : {e}"))?;
     annoncer_lien("Plafond", &session)?;
     let (owner, agent, enveloppe) = porte(&serveur, &session, &fichiers)?;
-    println!("Compte ouvert.");
+    println!("{}", crate::langue::tr("Compte ouvert.", "Account open."));
     match portefeuille_retour_test(&dossier, &enveloppe) {
         Ok(a) => {
-            println!("Adresse de retour de test (proposée pour les nouveaux mandats) : {a}");
+            println!("{}", crate::langue::trf(format!("Adresse de retour de test (proposée pour les nouveaux mandats) : {a}"), format!("Test return address (suggested for new mandates): {a}")));
             *RETOUR_TEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(a);
         }
-        Err(e) => eprintln!("portefeuille de retour de test indisponible : {e}"),
+        Err(e) => eprintln!("{}", crate::langue::trf(format!("portefeuille de retour de test indisponible : {e}"), format!("test return wallet unavailable: {e}"))),
     }
     servir(&serveur, &session, handle, owner, agent, Some(fichiers.cle), Some(enveloppe));
     Ok(())
@@ -1042,18 +1049,18 @@ pub fn porte(serveur: &tiny_http::Server, session: &Session, fichiers: &Fichiers
         let methode = req.method().as_str().to_string();
         let mut ouvert = None;
         let rep = if !entete("Host").is_some_and(|h| hotes.contains(&h)) {
-            json_rep(421, json!({ "erreur": "hôte non autorisé" }))
+            json_rep(421, json!({ "erreur": crate::langue::tr("hôte non autorisé", "host not allowed") }))
         } else if methode == "GET" && chemin == "/" {
             reponse(200, "text/html; charset=utf-8", PAGE.as_bytes().to_vec())
         } else if methode == "GET" && chemin == "/favicon.ico" {
             // Le navigateur la demande sans jeton : réponse vide plutôt qu'un 401 dans sa console.
             reponse(204, "image/x-icon", Vec::new())
         } else if methode == "POST" && chemin == "/api/session" {
-            if entete("Origin").is_none_or(|o| origines.contains(&o)) { session.repondre_echange(entete("X-Ticket")) } else { json_rep(403, json!({ "erreur": "origine refusée" })) }
+            if entete("Origin").is_none_or(|o| origines.contains(&o)) { session.repondre_echange(entete("X-Ticket")) } else { json_rep(403, json!({ "erreur": crate::langue::tr("origine refusée", "origin refused") })) }
         } else if !session.jeton_ok(entete("X-Jeton")) {
-            json_rep(401, json!({ "erreur": "session fermée : dans la fenêtre du terminal où Plafond tourne, appuyez sur Entrée, puis ouvrez le nouveau lien affiché" }))
+            json_rep(401, json!({ "erreur": crate::langue::tr("session fermée : dans la fenêtre du terminal où Plafond tourne, appuyez sur Entrée, puis ouvrez le nouveau lien affiché", "session closed: in the terminal window where Plafond is running, press Enter, then open the new link shown") }))
         } else if methode == "POST" && !entete("Origin").is_none_or(|o| origines.contains(&o)) {
-            json_rep(403, json!({ "erreur": "origine refusée" }))
+            json_rep(403, json!({ "erreur": crate::langue::tr("origine refusée", "origin refused") }))
         } else {
             let mut corps = String::from_utf8(corps_recu).unwrap_or_default();
             let v: Value = serde_json::from_str(&corps).unwrap_or(Value::Null);
@@ -1065,11 +1072,11 @@ pub fn porte(serveur: &tiny_http::Server, session: &Session, fichiers: &Fichiers
                     let mdp = zeroize::Zeroizing::new(v["mot_de_passe"].as_str().unwrap_or("").to_string());
                     let conf = zeroize::Zeroizing::new(v["confirmation"].as_str().unwrap_or("").to_string());
                     if existe {
-                        json_rep(409, json!({ "erreur": "un compte existe déjà sur cet ordinateur : connectez-vous" }))
+                        json_rep(409, json!({ "erreur": crate::langue::tr("un compte existe déjà sur cet ordinateur : connectez-vous", "an account already exists on this computer: sign in") }))
                     } else if mdp.chars().count() < 12 {
-                        json_rep(400, json!({ "erreur": "mot de passe trop court (12 caractères minimum)" }))
+                        json_rep(400, json!({ "erreur": crate::langue::tr("mot de passe trop court (12 caractères minimum)", "password too short (12 characters minimum)") }))
                     } else if *mdp != *conf {
-                        json_rep(400, json!({ "erreur": "les deux mots de passe diffèrent" }))
+                        json_rep(400, json!({ "erreur": crate::langue::tr("les deux mots de passe diffèrent", "the two passwords differ") }))
                     } else {
                         let cree = (|| -> Res<CompteOuvert> {
                             if let Some(d) = std::path::Path::new(&fichiers.cle).parent() {
@@ -1099,11 +1106,11 @@ pub fn porte(serveur: &tiny_http::Server, session: &Session, fichiers: &Fichiers
                     let mdp = zeroize::Zeroizing::new(v["mot_de_passe"].as_str().unwrap_or("").to_string());
                     let conf = zeroize::Zeroizing::new(v["confirmation"].as_str().unwrap_or("").to_string());
                     if garde.verrou.is_some_and(|t| Instant::now() < t) {
-                        json_rep(429, json!({ "erreur": "trop d'essais : réessayez dans une minute" }))
+                        json_rep(429, json!({ "erreur": crate::langue::tr("trop d'essais : réessayez dans une minute", "too many attempts: try again in a minute") }))
                     } else if mdp.chars().count() < 12 {
-                        json_rep(400, json!({ "erreur": "mot de passe trop court (12 caractères minimum)" }))
+                        json_rep(400, json!({ "erreur": crate::langue::tr("mot de passe trop court (12 caractères minimum)", "password too short (12 characters minimum)") }))
                     } else if *mdp != *conf {
-                        json_rep(400, json!({ "erreur": "les deux mots de passe diffèrent" }))
+                        json_rep(400, json!({ "erreur": crate::langue::tr("les deux mots de passe diffèrent", "the two passwords differ") }))
                     } else {
                         match cle::depuis_phrase(&phrase) {
                             Err(_) => garde.echec("phrase de récupération invalide"),
@@ -1134,7 +1141,7 @@ pub fn porte(serveur: &tiny_http::Server, session: &Session, fichiers: &Fichiers
                         }
                     }
                 }
-                ("POST", "/api/compte/ouvrir") if !existe => json_rep(404, json!({ "erreur": "aucun compte sur cet ordinateur : créez-en un" })),
+                ("POST", "/api/compte/ouvrir") if !existe => json_rep(404, json!({ "erreur": crate::langue::tr("aucun compte sur cet ordinateur : créez-en un", "no account on this computer: create one") })),
                 ("POST", "/api/compte/ouvrir") => match garde.ouvrir_avec(Some(fichiers.cle.as_str()), None, &v, true) {
                     Ok((owner, _)) => match cle_agent_compte(fichiers, &zeroize::Zeroizing::new(v["mot_de_passe"].as_str().unwrap_or("").to_string()), &owner) {
                         Ok((agent, enveloppe)) => {
@@ -1146,7 +1153,7 @@ pub fn porte(serveur: &tiny_http::Server, session: &Session, fichiers: &Fichiers
                     },
                     Err(r) => r,
                 },
-                _ => json_rep(423, json!({ "erreur": "compte verrouillé : connectez-vous", "verrouille": true })),
+                _ => json_rep(423, json!({ "erreur": crate::langue::tr("compte verrouillé : connectez-vous", "account locked: sign in"), "verrouille": true })),
             }
         };
         crate::entree::repondre(req, rep);
@@ -1249,10 +1256,10 @@ impl Garde {
     /// `attendu` : clé que le fichier doit contenir (None à la connexion, quand rien n'est encore chargé).
     fn ouvrir_avec(&mut self, chemin_cle: Option<&str>, attendu: Option<&Keypair>, v: &Value, exiger_code: bool) -> Result<(Keypair, Option<cle::Coffret>), Rep> {
         let Some(chemin) = chemin_cle else {
-            return Err(json_rep(409, json!({ "erreur": "mode test : clés dérivées d'une phrase de test, aucun fichier de clé" })));
+            return Err(json_rep(409, json!({ "erreur": crate::langue::tr("mode test : clés dérivées d'une phrase de test, aucun fichier de clé", "test mode: keys derived from a test phrase, no key file") })));
         };
         if self.verrou.is_some_and(|t| Instant::now() < t) {
-            return Err(json_rep(429, json!({ "erreur": "trop d'essais : réessayez dans une minute" })));
+            return Err(json_rep(429, json!({ "erreur": crate::langue::tr("trop d'essais : réessayez dans une minute", "too many attempts: try again in a minute") })));
         }
         let mdp = zeroize::Zeroizing::new(v["mot_de_passe"].as_str().unwrap_or("").to_string());
         let ouvert = cle::lire(chemin).and_then(|f| cle::ouvrir_tout(&f, &mdp)).ok().filter(|(k, _)| attendu.is_none_or(|o| k.x_only_public_key() == o.x_only_public_key()));
@@ -1279,7 +1286,7 @@ impl Garde {
                     None => {
                         self.echecs = 0; // le mot de passe, lui, était bon
                         self.echec_secret("code de double authentification incorrect ou expiré");
-                        return Err(json_rep(403, json!({ "erreur": "code de double authentification incorrect ou expiré", "code_requis": true })));
+                        return Err(json_rep(403, json!({ "erreur": crate::langue::tr("code de double authentification incorrect ou expiré", "two-factor code wrong or expired"), "code_requis": true })));
                     }
                 }
             }
@@ -1312,7 +1319,12 @@ impl Garde {
             self.echecs = 0;
         }
         journal(json!({ "action_sensible": "refusée", "motif": quoi }));
-        json_rep(403, json!({ "erreur": quoi }))
+        let erreur = match quoi {
+            "mot de passe incorrect" => crate::langue::tr(quoi, "wrong password"),
+            "phrase de récupération invalide" => crate::langue::tr(quoi, "invalid recovery phrase"),
+            _ => quoi.to_string(),
+        };
+        json_rep(403, json!({ "erreur": erreur }))
     }
 }
 
@@ -1372,18 +1384,18 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
         let jeton_ok = session.jeton_ok(entete("X-Jeton"));
         let origine_ok = entete("Origin").is_none_or(|o| origines.contains(&o));
         let rep = if !hote_ok {
-            json_rep(421, json!({ "erreur": "hôte non autorisé" }))
+            json_rep(421, json!({ "erreur": crate::langue::tr("hôte non autorisé", "host not allowed") }))
         } else if methode == "GET" && chemin == "/" {
             reponse(200, "text/html; charset=utf-8", PAGE.as_bytes().to_vec())
         } else if methode == "GET" && chemin == "/favicon.ico" {
             // Le navigateur la demande sans jeton : réponse vide plutôt qu'un 401 dans sa console.
             reponse(204, "image/x-icon", Vec::new())
         } else if methode == "POST" && chemin == "/api/session" {
-            if origine_ok { session.repondre_echange(entete("X-Ticket")) } else { json_rep(403, json!({ "erreur": "origine refusée" })) }
+            if origine_ok { session.repondre_echange(entete("X-Ticket")) } else { json_rep(403, json!({ "erreur": crate::langue::tr("origine refusée", "origin refused") })) }
         } else if !jeton_ok {
-            json_rep(401, json!({ "erreur": "session fermée ou invalide : appuyez sur Entrée dans le terminal pour obtenir un nouveau lien" }))
+            json_rep(401, json!({ "erreur": crate::langue::tr("session fermée ou invalide : appuyez sur Entrée dans le terminal pour obtenir un nouveau lien", "session closed or invalid: press Enter in the terminal to get a new link") }))
         } else if methode == "POST" && !origine_ok {
-            json_rep(403, json!({ "erreur": "origine refusée" }))
+            json_rep(403, json!({ "erreur": crate::langue::tr("origine refusée", "origin refused") }))
         } else {
             let mut corps = String::from_utf8(corps_recu).unwrap_or_default();
             let v: Value = serde_json::from_str(&corps).unwrap_or(Value::Null);
@@ -1395,7 +1407,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
             let cle_cible = cible.as_ref().map(|a| agents::cle(a, &agent_principal));
             match (methode.as_str(), chemin.as_str()) {
                 ("GET", "/api/compte/etat") => json_rep(200, json!({ "ouvert": true })),
-                ("POST", "/api/compte/creer" | "/api/compte/ouvrir" | "/api/compte/restaurer") => json_rep(409, json!({ "erreur": "compte déjà ouvert" })),
+                ("POST", "/api/compte/creer" | "/api/compte/ouvrir" | "/api/compte/restaurer") => json_rep(409, json!({ "erreur": crate::langue::tr("compte déjà ouvert", "account already open") })),
                 // ---------- Trésorerie et agents ----------
                 ("GET", "/api/agents") => {
                     let c = cours.lire();
@@ -1510,9 +1522,9 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                     };
                     match (garde_ok, dest, montant, source) {
                         (Err(r), _, _, _) => r,
-                        _ if v["confirmation"].as_str() != Some("ENVOYER") => json_rep(400, json!({ "erreur": "confirmation requise" })),
+                        _ if v["confirmation"].as_str() != Some("ENVOYER") => json_rep(400, json!({ "erreur": crate::langue::tr("confirmation requise", "confirmation required") })),
                         (_, Err(e), _, _) => json_rep(400, json!({ "erreur": e.to_string() })),
-                        (_, _, None, _) => json_rep(400, json!({ "erreur": "montant invalide" })),
+                        (_, _, None, _) => json_rep(400, json!({ "erreur": crate::langue::tr("montant invalide", "invalid amount") })),
                         (_, _, _, Err(e)) => json_rep(400, json!({ "erreur": e.to_string() })),
                         (Ok(()), Ok(c), Some(m), Ok(k)) => {
                             let r = handle.block_on(async {
@@ -1555,7 +1567,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                 ("POST", "/api/retour/confirmer") => {
                     let affichee = RETOUR_AFFICHE.lock().unwrap_or_else(|e| e.into_inner()).clone();
                     match affichee.and_then(|a| crate::coffre::valider_retour(&a).ok()) {
-                        None => json_rep(409, json!({ "erreur": "aucun portefeuille de retour en attente de vérification" })),
+                        None => json_rep(409, json!({ "erreur": crate::langue::tr("aucun portefeuille de retour en attente de vérification", "no return wallet waiting for verification") })),
                         Some(adr) => match crate::retour::ressaisie_correcte(&adr, v["phrase"].as_str().unwrap_or("")) {
                             Ok(()) => {
                                 *RETOUR_AFFICHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -1608,13 +1620,13 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                             Err(e) => json_rep(503, json!({ "erreur": e.to_string() })),
                         }
                     }
-                    _ => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                    _ => json_rep(404, json!({ "erreur": crate::langue::tr("agent inconnu", "unknown agent") })),
                 },
                 // Créer un agent = l'inscrire (clé neuve) puis ouvrir son coffre. Si l'ouverture échoue
                 // (trésorerie vide), l'agent reste inscrit et son coffre pourra être ouvert ensuite.
                 ("POST", "/api/agents") => {
                     if v["confirmation"].as_str() != Some("CREER") {
-                        json_rep(400, json!({ "erreur": "confirmation requise" }))
+                        json_rep(400, json!({ "erreur": crate::langue::tr("confirmation requise", "confirmation required") }))
                     } else if let Some(refus) = (cle_ch.is_some() && retour_hors_ordinateur(&v, &address(&owner).to_string())).then(|| garde.ouvrir(cle_ch, &owner, &v, true).err()).flatten() {
                         // P2 : l'adresse de retour est la destination des fonds à la fermeture. Sur un compte
                         // protégé, en choisir une hors de cet ordinateur demande donc ce que demande « Envoyer » :
@@ -1685,7 +1697,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                 // renvoie, et le journal n'en garde que le nom, le fournisseur et la date.
                 ("GET", "/api/secrets") => match &cible {
                     Some(a) => json_rep(200, json!({ "secrets": secrets::lister(&agents::base_fichiers(a, &defaut)) })),
-                    None => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                    None => json_rep(404, json!({ "erreur": crate::langue::tr("agent inconnu", "unknown agent") })),
                 },
                 // P21 : remplacer une clé existante demande le mot de passe (et le code si la double
                 // authentification est active), comme « Envoyer » : un jeton de session volé ne suffit
@@ -1708,7 +1720,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                             Err(e) => json_rep(400, json!({ "erreur": e.to_string() })),
                         }
                     }
-                    _ => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                    _ => json_rep(404, json!({ "erreur": crate::langue::tr("agent inconnu", "unknown agent") })),
                 },
                 ("POST", "/api/secrets/supprimer") => match &cible {
                     Some(a) => match secrets::supprimer(&agents::base_fichiers(a, &defaut), v["nom"].as_str().unwrap_or("")) {
@@ -1718,7 +1730,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                         }
                         Err(e) => json_rep(400, json!({ "erreur": e.to_string() })),
                     },
-                    None => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                    None => json_rep(404, json!({ "erreur": crate::langue::tr("agent inconnu", "unknown agent") })),
                 },
                 // ---------- Connecter l'agent ----------
                 // 1. Préparer : kit scellé par un code à usage unique (affiché une seule fois). La console
@@ -1728,9 +1740,9 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                 //    authentification est active). Sans fichier de clé (clés de test), rien à demander.
                 ("POST", "/api/connecter/preparer") => match (cle_ch.map(|_| garde.ouvrir(cle_ch, &owner, &v, true).map(|_| ())).unwrap_or(Ok(())), &cible) {
                     (Err(r), _) => r,
-                    (_, None) => json_rep(404, json!({ "erreur": "agent inconnu" })),
-                    (_, Some(a)) if a.cle == "env" => json_rep(409, json!({ "erreur": "agent de test : sa clé est fournie par l'environnement, il n'y a rien à remettre" })),
-                    (_, Some(a)) if agents::est_connecte(a) => json_rep(409, json!({ "erreur": "agent déjà connecté : la console n'a plus sa clé" })),
+                    (_, None) => json_rep(404, json!({ "erreur": crate::langue::tr("agent inconnu", "unknown agent") })),
+                    (_, Some(a)) if a.cle == "env" => json_rep(409, json!({ "erreur": crate::langue::tr("agent de test : sa clé est fournie par l'environnement, il n'y a rien à remettre", "test agent: its key comes from the environment, there is nothing to hand over") })),
+                    (_, Some(a)) if agents::est_connecte(a) => json_rep(409, json!({ "erreur": crate::langue::tr("agent déjà connecté : la console n'a plus sa clé", "agent already connected: the console no longer has its key") })),
                     (_, Some(a)) => match preparer_kit(a, &owner, &defaut, v["mot_de_passe"].as_str(), enveloppe.as_ref()) {
                         Ok((scelle, code)) => {
                             connexion_en_attente = Some(a.id.clone());
@@ -1752,7 +1764,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                             Err(e) => json_rep(500, json!({ "erreur": e.to_string() })),
                         }
                     }
-                    _ => json_rep(409, json!({ "erreur": "aucune connexion en cours pour cet agent" })),
+                    _ => json_rep(409, json!({ "erreur": crate::langue::tr("aucune connexion en cours pour cet agent", "no connection in progress for this agent") })),
                 },
                 // Secrets chiffrés à transmettre à un agent déjà connecté (seul l'agent sait les lire).
                 // Signés par le propriétaire (R71) : l'agent refuse tout fichier fabriqué ou modifié en route.
@@ -1761,16 +1773,16 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                         Ok(e) => json_rep(200, json!({ "secrets": e, "fichier": format!("secrets-{}.json", a.id) })),
                         Err(e) => json_rep(500, json!({ "erreur": e.to_string() })),
                     },
-                    _ => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                    _ => json_rep(404, json!({ "erreur": crate::langue::tr("agent inconnu", "unknown agent") })),
                 },
                 ("POST", "/api/renommer") => match agents::renommer(&defaut, &id, v["nom"].as_str().unwrap_or("")) {
                     Ok(()) => json_rep(200, json!({ "ok": true })),
                     Err(e) => json_rep(400, json!({ "erreur": e.to_string() })),
                 },
                 ("POST", "/api/creer") => match (&cible, cle_cible) {
-                    _ if v["confirmation"].as_str() != Some("CREER") => json_rep(400, json!({ "erreur": "confirmation requise" })),
+                    _ if v["confirmation"].as_str() != Some("CREER") => json_rep(400, json!({ "erreur": crate::langue::tr("confirmation requise", "confirmation required") })),
                     // Fermer est définitif : le coffre d'un mandat fermé ne se rouvre pas.
-                    (Some(a), _) if fermeture_json(a, "").is_some() => json_rep(409, json!({ "erreur": "ce coffre a été fermé définitivement : créez un nouveau mandat", "motif": "ferme" })),
+                    (Some(a), _) if fermeture_json(a, "").is_some() => json_rep(409, json!({ "erreur": crate::langue::tr("ce coffre a été fermé définitivement : créez un nouveau mandat", "this vault has been closed for good: create a new mandate"), "motif": "ferme" })),
                     (Some(a), Some(Ok(k))) => {
                         let r = avec_coffre(&a.etat, a.regles, agents::xonly_pub(a, &agent_principal), || {
                             handle.block_on(crate::coffre::deployer_vers(&owner, &k, a.retour.as_deref()))
@@ -1778,12 +1790,12 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                         journal(json!({ "creer": a.id, "resultat": r.as_ref().map_err(|e| e.to_string()) }));
                         resultat(r)
                     }
-                    _ => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                    _ => json_rep(404, json!({ "erreur": crate::langue::tr("agent inconnu", "unknown agent") })),
                 },
                 // Arrêt d'urgence : sans mot de passe, pour qu'il ne soit jamais freiné. Il ne peut que
                 // rapatrier les fonds vers la trésorerie du propriétaire (imposé par le contrat).
                 ("POST", "/api/geler") => match (&cible, cle_cible) {
-                    _ if v["confirmation"].as_str() != Some("GELER") => json_rep(400, json!({ "erreur": "confirmation requise" })),
+                    _ if v["confirmation"].as_str() != Some("GELER") => json_rep(400, json!({ "erreur": crate::langue::tr("confirmation requise", "confirmation required") })),
                     (Some(a), Some(Ok(k))) => {
                         let r = avec_coffre(&a.etat, a.regles, agents::xonly_pub(a, &agent_principal), || handle.block_on(geler(&owner, &k, false, 0)));
                         journal(json!({ "geler": a.id, "resultat": r.as_ref().map_err(|e| e.to_string()) }));
@@ -1793,7 +1805,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                         }
                         resultat(r)
                     }
-                    _ => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                    _ => json_rep(404, json!({ "erreur": crate::langue::tr("agent inconnu", "unknown agent") })),
                 },
                 // Tester l'agent (avant de le connecter, tant que la console a sa clé) : 1) un paiement
                 // au-delà du plafond par achat, outil bridé levé : c'est le réseau qui doit le refuser ;
@@ -1801,10 +1813,10 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                 // Le refus d'abord : un paiement normal en attente rendrait la pièce indisponible et le
                 // refus serait celui d'une double dépense, pas celui du contrat.
                 ("POST", "/api/tester") => match (&cible, cle_cible) {
-                    _ if v["confirmation"].as_str() != Some("TESTER") => json_rep(400, json!({ "erreur": "confirmation requise" })),
-                    (Some(a), _) if agents::est_connecte(a) => json_rep(409, json!({ "erreur": "agent connecté : la console n'a plus sa clé ; le test se fait depuis le serveur de l'agent", "motif": "connecte" })),
+                    _ if v["confirmation"].as_str() != Some("TESTER") => json_rep(400, json!({ "erreur": crate::langue::tr("confirmation requise", "confirmation required") })),
+                    (Some(a), _) if agents::est_connecte(a) => json_rep(409, json!({ "erreur": crate::langue::tr("agent connecté : la console n'a plus sa clé ; le test se fait depuis le serveur de l'agent", "connected agent: the console no longer has its key; run the test from the agent's server"), "motif": "connecte" })),
                     (Some(a), Some(Ok(k))) => match a.regles {
-                        None => json_rep(409, json!({ "erreur": "mandat sans règles : rien à tester" })),
+                        None => json_rep(409, json!({ "erreur": crate::langue::tr("mandat sans règles : rien à tester", "mandate without rules: nothing to test") })),
                         Some(rg) => {
                             let vers = kaspa_txscript::pay_to_address_script(&address(&owner));
                             let trop = (rg.capacite.max(0) as u64).saturating_add(10_000_000);
@@ -1839,11 +1851,11 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                         }
                     },
                     (Some(_), Some(Err(e))) => json_rep(409, json!({ "erreur": e.to_string() })),
-                    _ => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                    _ => json_rep(404, json!({ "erreur": crate::langue::tr("agent inconnu", "unknown agent") })),
                 },
                 ("POST", "/api/geler-tout") => {
                     if v["confirmation"].as_str() != Some("GELER") {
-                        json_rep(400, json!({ "erreur": "confirmation requise" }))
+                        json_rep(400, json!({ "erreur": crate::langue::tr("confirmation requise", "confirmation required") }))
                     } else {
                         let mut bilan = Vec::new();
                         for a in &liste {
@@ -1859,33 +1871,33 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                     }
                 }
                 ("POST", "/api/alimenter") => match (v["montant_sompi"].as_u64().filter(|m| (10_000_000..=100_000_000_000).contains(m)), &cible, cle_cible) {
-                    (None, _, _) => json_rep(400, json!({ "erreur": "montant invalide" })),
+                    (None, _, _) => json_rep(400, json!({ "erreur": crate::langue::tr("montant invalide", "invalid amount") })),
                     (Some(m), Some(a), Some(Ok(k))) => {
                         let r = avec_coffre(&a.etat, a.regles, agents::xonly_pub(a, &agent_principal), || handle.block_on(recharger(&owner, &k, m)));
                         journal(json!({ "alimenter": m, "agent": a.id, "resultat": r.as_ref().map_err(|e| e.to_string()) }));
                         resultat(r)
                     }
-                    _ => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                    _ => json_rep(404, json!({ "erreur": crate::langue::tr("agent inconnu", "unknown agent") })),
                 },
                 // Reprendre : retrait partiel vers l'adresse de retour (coffre à lignée). Les frais
                 // sont comptés au rythme du coffre : l'outil attend au plus une minute, sinon il dit
                 // dans combien de temps ce sera possible. Fermer (/api/geler) reste immédiat.
                 ("POST", "/api/reprendre") => match (v["montant_sompi"].as_u64().filter(|m| (1_000_000..=100_000_000_000).contains(m)), &cible, cle_cible) {
-                    _ if v["confirmation"].as_str() != Some("REPRENDRE") => json_rep(400, json!({ "erreur": "confirmation requise" })),
-                    (None, _, _) => json_rep(400, json!({ "erreur": "montant invalide" })),
+                    _ if v["confirmation"].as_str() != Some("REPRENDRE") => json_rep(400, json!({ "erreur": crate::langue::tr("confirmation requise", "confirmation required") })),
+                    (None, _, _) => json_rep(400, json!({ "erreur": crate::langue::tr("montant invalide", "invalid amount") })),
                     (Some(m), Some(a), Some(Ok(k))) => {
                         let r = avec_coffre(&a.etat, a.regles, agents::xonly_pub(a, &agent_principal), || handle.block_on(crate::coffre092::reprendre(&owner, &k, m, 60)));
                         journal(json!({ "reprendre": m, "agent": a.id, "resultat": r.as_ref().map_err(|e| e.to_string()) }));
                         resultat(r)
                     }
-                    _ => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                    _ => json_rep(404, json!({ "erreur": crate::langue::tr("agent inconnu", "unknown agent") })),
                 },
                 // Coffre FERMÉ : renvoyer à l'adresse de retour ce qui est arrivé trop tard à son adresse
                 // de dépôt (sas orphelin) et les pièces sans lignée laissées à son adresse.
                 ("POST", "/api/depot/renvoyer") => match &cible {
-                    _ if v["confirmation"].as_str() != Some("RENVOYER") => json_rep(400, json!({ "erreur": "confirmation requise" })),
+                    _ if v["confirmation"].as_str() != Some("RENVOYER") => json_rep(400, json!({ "erreur": crate::langue::tr("confirmation requise", "confirmation required") })),
                     Some(a) => match archive_fermee(&a.etat) {
-                        None => json_rep(409, json!({ "erreur": "ce coffre n'est pas fermé : ses dépôts en attente se versent dans le coffre" })),
+                        None => json_rep(409, json!({ "erreur": crate::langue::tr("ce coffre n'est pas fermé : ses dépôts en attente se versent dans le coffre", "this vault is not closed: its pending deposits go into the vault") })),
                         Some((archive, _)) => {
                             let ch = archive.to_string_lossy().into_owned();
                             let depots = handle.block_on(crate::coffre092::retour_tardif(&owner, &ch));
@@ -1900,22 +1912,22 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                             }
                         }
                     },
-                    None => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                    None => json_rep(404, json!({ "erreur": crate::langue::tr("agent inconnu", "unknown agent") })),
                 },
                 // PETITS DÉPÔTS (sous ~0,0105 KAS) : trop petits pour être versés, ni renvoyés par la
                 // fermeture. Renvoyés ENTIERS à l'adresse de retour, frais payés par la trésorerie
                 // (`coffre092::retour_petits`). Coffre ouvert, ou fermé (sas orphelin, par son archive).
                 // Comme pour envoyer : confirmation, puis mot de passe (et code) si le compte est protégé.
                 ("POST", "/api/depot/renvoyer-petits") => match &cible {
-                    _ if v["confirmation"].as_str() != Some("RENVOYER_PETITS") => json_rep(400, json!({ "erreur": "confirmation requise" })),
-                    None => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                    _ if v["confirmation"].as_str() != Some("RENVOYER_PETITS") => json_rep(400, json!({ "erreur": crate::langue::tr("confirmation requise", "confirmation required") })),
+                    None => json_rep(404, json!({ "erreur": crate::langue::tr("agent inconnu", "unknown agent") })),
                     Some(a) => match cle_ch.map(|_| garde.ouvrir(cle_ch, &owner, &v, true).map(|_| ())).unwrap_or(Ok(())) {
                         Err(r) => r,
                         Ok(()) => {
                             let ouvert = avec_coffre(&a.etat, a.regles, agents::xonly_pub(a, &agent_principal), || crate::coffre::charger().is_some_and(|e| crate::coffre::lignee_de(Some(&e)).is_some()));
                             let archive = if ouvert { None } else { archive_fermee(&a.etat).map(|(p, _)| p.to_string_lossy().into_owned()) };
                             if !ouvert && archive.is_none() {
-                                json_rep(409, json!({ "erreur": "ce mandat n'a pas de coffre à adresse de dépôt (ni ouvert, ni fermé)" }))
+                                json_rep(409, json!({ "erreur": crate::langue::tr("ce mandat n'a pas de coffre à adresse de dépôt (ni ouvert, ni fermé)", "this mandate has no vault with a deposit address (open or closed)") }))
                             } else {
                                 let lancer = || {
                                     handle.block_on(async {
@@ -1963,7 +1975,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                             Err(e) => json_rep(400, json!({ "erreur": e.to_string() })),
                         }
                     }
-                    _ => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                    _ => json_rep(404, json!({ "erreur": crate::langue::tr("agent inconnu", "unknown agent") })),
                 },
                 ("GET", "/api/solde") => match handle.block_on(async {
                     let c = connect_silencieux().await?;
@@ -2001,7 +2013,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                             Err(e) => json_rep(200, json!({ "ok": false, "detail": e.to_string() })),
                         }
                     }
-                    _ => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                    _ => json_rep(404, json!({ "erreur": crate::langue::tr("agent inconnu", "unknown agent") })),
                 },
                 // ---------- Ajout de fonds à la trésorerie ----------
                 // Dépôt crypto : seul Kaspa est réellement encaissable aujourd'hui ; les autres monnaies
@@ -2011,11 +2023,11 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                         let adresse = address(&owner).to_string();
                         json_rep(200, json!({ "adresse": adresse, "qr": qr(&adresse), "demo": false }))
                     }
-                    Some(m) => json_rep(501, json!({ "erreur": format!("Paiement en {} : disponible en phase 2. Utilisez Kaspa.", m.to_uppercase()) })),
-                    None => json_rep(400, json!({ "erreur": "monnaie manquante" })),
+                    Some(m) => json_rep(501, json!({ "erreur": crate::langue::trf(format!("Paiement en {} : disponible en phase 2. Utilisez Kaspa.", m.to_uppercase()), format!("Payment in {}: available in phase 2. Use Kaspa.", m.to_uppercase())) })),
+                    None => json_rep(400, json!({ "erreur": crate::langue::tr("monnaie manquante", "currency missing") })),
                 },
                 // Carte / virement : aucun prestataire branché ; la console ne crédite jamais un solde fictif.
-                ("POST", "/api/paiement") => json_rep(501, json!({ "erreur": "Paiement par carte ou virement : disponible en phase 2. Utilisez Kaspa ou les fonds de test." })),
+                ("POST", "/api/paiement") => json_rep(501, json!({ "erreur": crate::langue::tr("Paiement par carte ou virement : disponible en phase 2. Utilisez Kaspa ou les fonds de test.", "Card or bank transfer payment: available in phase 2. Use Kaspa or the test funds.") })),
                 // ---------- Paramètres > Sécurité ----------
                 ("GET", "/api/securite") => {
                     let adresse = address(&owner).to_string();
@@ -2031,11 +2043,11 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                     let mdp = zeroize::Zeroizing::new(v["mot_de_passe"].as_str().unwrap_or("").to_string());
                     let conf = zeroize::Zeroizing::new(v["confirmation"].as_str().unwrap_or("").to_string());
                     if !est_essai() {
-                        json_rep(409, json!({ "erreur": "ce compte est déjà protégé" }))
+                        json_rep(409, json!({ "erreur": crate::langue::tr("ce compte est déjà protégé", "this account is already protected") }))
                     } else if mdp.chars().count() < 12 {
-                        json_rep(400, json!({ "erreur": "mot de passe trop court (12 caractères minimum)" }))
+                        json_rep(400, json!({ "erreur": crate::langue::tr("mot de passe trop court (12 caractères minimum)", "password too short (12 characters minimum)") }))
                     } else if *mdp != *conf {
-                        json_rep(400, json!({ "erreur": "les deux mots de passe diffèrent" }))
+                        json_rep(400, json!({ "erreur": crate::langue::tr("les deux mots de passe diffèrent", "the two passwords differ") }))
                     } else {
                         match proteger_essai(&mdp) {
                             Ok(()) => json_rep(200, json!({ "protege": true })),
@@ -2046,7 +2058,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                 // Phrase de récupération : mot de passe + code si la double authentification est active.
                 ("POST", "/api/recuperation") => match garde.ouvrir(cle_ch, &owner, &v, true) {
                     Err(r) => r,
-                    Ok((_, None)) => json_rep(409, json!({ "erreur": "compte créé avant les phrases de récupération : sauvegardez le fichier de clé chiffré" })),
+                    Ok((_, None)) => json_rep(409, json!({ "erreur": crate::langue::tr("compte créé avant les phrases de récupération : sauvegardez le fichier de clé chiffré", "account created before recovery phrases: back up the encrypted key file") })),
                     Ok((_, Some(c))) => match cle::phrase(&c) {
                         Ok(p) => {
                             journal(json!({ "recuperation": "phrase affichée" }));
@@ -2058,7 +2070,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                 // Confirmation de la sauvegarde : 3 mots demandés au hasard par la page.
                 ("POST", "/api/recuperation/confirmer") => match garde.ouvrir(cle_ch, &owner, &v, false) {
                     Err(r) => r,
-                    Ok((_, None)) => json_rep(409, json!({ "erreur": "aucune phrase pour ce compte" })),
+                    Ok((_, None)) => json_rep(409, json!({ "erreur": crate::langue::tr("aucune phrase pour ce compte", "no recovery phrase for this account") })),
                     Ok((_, Some(c))) => {
                         let phrase = cle::phrase(&c).unwrap_or_default();
                         let mots: Vec<&str> = phrase.split(' ').collect();
@@ -2069,7 +2081,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                         let juste = distinctes >= 3 && essais.iter().all(|(p, m)| mots.get(*p).is_some_and(|x| *x == m));
                         if !juste {
                             garde.echec_secret("mots de la phrase de récupération incorrects");
-                            json_rep(400, json!({ "erreur": "un ou plusieurs mots ne correspondent pas : vérifiez votre sauvegarde" }))
+                            json_rep(400, json!({ "erreur": crate::langue::tr("un ou plusieurs mots ne correspondent pas : vérifiez votre sauvegarde", "one or more words do not match: check your backup") }))
                         } else {
                             let mut compte = lire_compte(cle_ch);
                             compte.sauvegarde_faite = true;
@@ -2099,8 +2111,8 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                 },
                 ("POST", "/api/double-auth/preparer") => match garde.ouvrir(cle_ch, &owner, &v, true) {
                     Err(r) => r,
-                    Ok((_, None)) => json_rep(409, json!({ "erreur": "double authentification : nécessite un compte avec phrase de récupération" })),
-                    Ok((_, Some(c))) if c.totp.is_some() => json_rep(409, json!({ "erreur": "double authentification déjà active" })),
+                    Ok((_, None)) => json_rep(409, json!({ "erreur": crate::langue::tr("double authentification : nécessite un compte avec phrase de récupération", "two-factor authentication: requires an account with a recovery phrase") })),
+                    Ok((_, Some(c))) if c.totp.is_some() => json_rep(409, json!({ "erreur": crate::langue::tr("double authentification déjà active", "two-factor authentication already active") })),
                     Ok(_) => match double_auth::nouveau_secret() {
                         Ok(s) => {
                             let lien = double_auth::lien(&s, "proprietaire");
@@ -2112,13 +2124,13 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                     },
                 },
                 ("POST", "/api/double-auth/activer") => match (double_auth_en_attente.take(), garde.ouvrir(cle_ch, &owner, &v, false)) {
-                    (None, _) => json_rep(409, json!({ "erreur": "aucune activation en cours" })),
+                    (None, _) => json_rep(409, json!({ "erreur": crate::langue::tr("aucune activation en cours", "no activation in progress") })),
                     (_, Err(r)) => r,
-                    (Some(_), Ok((_, None))) => json_rep(409, json!({ "erreur": "aucune phrase pour ce compte" })),
+                    (Some(_), Ok((_, None))) => json_rep(409, json!({ "erreur": crate::langue::tr("aucune phrase pour ce compte", "no recovery phrase for this account") })),
                     (Some(s), Ok((_, Some(mut c)))) => {
                         if double_auth::verifier(&s, v["code"].as_str().unwrap_or(""), double_auth::maintenant(), 0).is_none() {
                             double_auth_en_attente = Some(s);
-                            json_rep(400, json!({ "erreur": "code incorrect : vérifiez l'heure de votre téléphone et réessayez" }))
+                            json_rep(400, json!({ "erreur": crate::langue::tr("code incorrect : vérifiez l'heure de votre téléphone et réessayez", "wrong code: check your phone's clock and try again") }))
                         } else {
                             c.totp = Some(s);
                             let mdp = zeroize::Zeroizing::new(v["mot_de_passe"].as_str().unwrap_or("").to_string());
@@ -2145,7 +2157,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                     let base = cle_ch.and_then(|c| std::path::Path::new(c).parent().map(|p| p.to_path_buf())).unwrap_or_else(|| std::path::PathBuf::from("."));
                     let sortie = base.join(format!("cle-proprietaire-restauree-{}.json", double_auth::maintenant()));
                     if mdp.chars().count() < 12 {
-                        json_rep(400, json!({ "erreur": "mot de passe trop court (12 caractères minimum)" }))
+                        json_rep(400, json!({ "erreur": crate::langue::tr("mot de passe trop court (12 caractères minimum)", "password too short (12 characters minimum)") }))
                     } else {
                     match cle::depuis_phrase(&phrase).and_then(|c| {
                         let k = cle::cle_du_coffret(&c)?;
@@ -2160,7 +2172,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                     }
                     }
                 }
-                _ => json_rep(404, json!({ "erreur": "inconnu" })),
+                _ => json_rep(404, json!({ "erreur": crate::langue::tr("inconnu", "unknown") })),
             }
         };
         // Clés d'agent à l'ancien format : le mot de passe vient d'être vérifié, elles sont migrées. Une

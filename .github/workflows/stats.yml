@@ -14,6 +14,10 @@ concurrency:
   group: stats
   cancel-in-progress: true
 
+env:
+  # Scripts and checks read the tool's French messages: keep them in French here.
+  PLAFOND_LANGUE: fr
+
 jobs:
   stats:
     if: github.event.repository.fork == false

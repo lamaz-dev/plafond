@@ -132,7 +132,9 @@ pub fn boucle<T>(serveur: &tiny_http::Server, max: usize, prioritaire: impl Fn(&
             let i = file.iter().position(|(r, _)| prioritaire(r)).unwrap_or(0);
             match file.remove(i) {
                 Some((req, corps)) => {
-                    if let Some(t) = traiter(req, corps) {
+                    // Langue de la page qui envoie la requête (console) : les messages de la réponse la suivent.
+                    let langue = req.headers().iter().find(|h| h.field.equiv("X-Langue")).map(|h| h.value.as_str().to_string());
+                    if let Some(t) = crate::langue::pour_la_requete(langue.as_deref(), || traiter(req, corps)) {
                         resultat = Some(t);
                         serveur.unblock(); // l'accueil s'arrête ; ce qu'il a déjà reçu est gardé pour la boucle suivante
                     }

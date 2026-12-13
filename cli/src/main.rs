@@ -54,6 +54,7 @@ mod demo;
 mod double_auth;
 mod secrets;
 mod console;
+mod langue;
 mod entree;
 mod prive;
 mod retrouver;
@@ -1284,26 +1285,26 @@ async fn main() -> Res<()> {
             // destinataires et refus des adresses hors du réseau de test (cli/src/mcp.rs).
             "agent-mcp" => tokio::task::block_in_place(|| mcp::lancer(&dossier))?,
             "agent-installer" => {
-                let fichier_kit = args.get(2).ok_or("fichier du kit de connexion manquant")?;
+                let fichier_kit = args.get(2).ok_or_else(|| crate::langue::tr("fichier du kit de connexion manquant", "connection kit file missing"))?;
                 // Saisi au clavier ; AGENT_CODE_CONNEXION seulement pour une démo automatisée (testnet).
                 let code = zeroize::Zeroizing::new(match env::var("AGENT_CODE_CONNEXION") {
                     Ok(c) => c,
-                    Err(_) => rpassword::prompt_password("Code de connexion : ")?,
+                    Err(_) => rpassword::prompt_password(crate::langue::tr("Code de connexion : ", "Connection code: "))?,
                 });
                 // Installation, vérification (clé et secrets lisibles), puis effacement du fichier du kit ;
                 // au moindre échec le kit reste en place pour réessayer.
                 let r = connexion::installer_depuis_fichier(fichier_kit, &code, &dossier)?;
-                println!("Agent « {} » installé dans {dossier}/ et vérifié (clé lisible par vous seul).", r.nom);
+                println!("{}", crate::langue::trf(format!("Agent « {} » installé dans {dossier}/ et vérifié (clé lisible par vous seul).", r.nom), format!("Agent \"{}\" installed in {dossier}/ and checked (key readable by you only).", r.nom)));
                 match r.kit_efface {
-                    Ok(()) => println!("Le fichier du kit ({fichier_kit}) a été effacé : il ne sert plus."),
-                    Err(e) => println!("Le fichier du kit n'a pas pu être effacé ({e}) : supprimez-le vous-même ({fichier_kit})."),
+                    Ok(()) => println!("{}", crate::langue::trf(format!("Le fichier du kit ({fichier_kit}) a été effacé : il ne sert plus."), format!("The kit file ({fichier_kit}) has been erased: it is no longer needed."))),
+                    Err(e) => println!("{}", crate::langue::trf(format!("Le fichier du kit n'a pas pu être effacé ({e}) : supprimez-le vous-même ({fichier_kit})."), format!("The kit file could not be erased ({e}): delete it yourself ({fichier_kit})."))),
                 }
             }
             "agent-payer" => {
                 // L'agent paie depuis son coffre avec sa propre clé (installée par le kit) ; la
                 // console n'intervient pas. --sans-verif : laisser le réseau trancher (démo du refus).
-                let dest = args.get(2).ok_or("adresse du destinataire manquante")?;
-                let montant: i64 = args.get(3).ok_or("montant en sompi manquant")?.parse()?;
+                let dest = args.get(2).ok_or_else(|| crate::langue::tr("adresse du destinataire manquante", "payee address missing"))?;
+                let montant: i64 = args.get(3).ok_or_else(|| crate::langue::tr("montant en sompi manquant", "amount in sompi missing"))?.parse()?;
                 let sans_verif = args.iter().any(|a| a == "--sans-verif");
                 let d = std::path::Path::new(&dossier);
                 let meta: serde_json::Value = serde_json::from_str(&fs::read_to_string(d.join("agent.json"))?)?;
@@ -1317,7 +1318,7 @@ async fn main() -> Res<()> {
                     tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(payer_agent(&owner_pk, &k, montant, &destinataire, sans_verif)))
                 });
                 match r {
-                    Ok(txid) => println!("Paiement accepté par le réseau : {}", explorer(&txid)),
+                    Ok(txid) => println!("{}", crate::langue::trf(format!("Paiement accepté par le réseau : {}", explorer(&txid)), format!("Payment accepted by the network: {}", explorer(&txid)))),
                     Err(e) if e.to_string().starts_with("REFUSÉ") => {
                         println!("Paiement {e}");
                         std::process::exit(2);
@@ -1326,17 +1327,17 @@ async fn main() -> Res<()> {
                 }
             }
             "agent-secrets" => {
-                let n = connexion::maj_secrets(args.get(2).ok_or("fichier de secrets manquant")?, &dossier)?;
-                println!("{n} secret(s) mis à jour dans {dossier}/.");
+                let n = connexion::maj_secrets(args.get(2).ok_or_else(|| crate::langue::tr("fichier de secrets manquant", "secrets file missing"))?, &dossier)?;
+                println!("{}", crate::langue::trf(format!("{n} secret(s) mis à jour dans {dossier}/."), format!("{n} secret(s) updated in {dossier}/.")));
             }
             _ => {
                 let l = connexion::verifier(&dossier)?;
-                println!("Clé de l'agent : lisible.");
+                println!("{}", crate::langue::tr("Clé de l'agent : lisible.", "Agent key: readable."));
                 for (nom, ok) in &l {
-                    println!("  secret « {nom} » : {}", if *ok { "lisible" } else { "ILLISIBLE" });
+                    println!("{}", crate::langue::trf(format!("  secret « {nom} » : {}", if *ok { "lisible" } else { "ILLISIBLE" }), format!("  secret \"{nom}\": {}", if *ok { "readable" } else { "UNREADABLE" })));
                 }
                 if l.iter().any(|(_, ok)| !ok) {
-                    return Err("au moins un secret est illisible pour cet agent".into());
+                    return Err(crate::langue::tr("au moins un secret est illisible pour cet agent", "at least one secret is unreadable for this agent").into());
                 }
             }
         }
@@ -1620,7 +1621,7 @@ async fn main() -> Res<()> {
                 None => address(&service),
             };
             match coffre::payer(&xonly(&owner), &agent, amount.max(0) as u64, pay_to_address_script(&vers), no_check, 0).await {
-                Ok(txid) => println!("Paiement accepté par le réseau : {}", explorer(&txid)),
+                Ok(txid) => println!("{}", crate::langue::trf(format!("Paiement accepté par le réseau : {}", explorer(&txid)), format!("Payment accepted by the network: {}", explorer(&txid)))),
                 Err(err) => {
                     println!("Paiement {err}");
                     std::process::exit(2);

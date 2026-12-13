@@ -419,6 +419,8 @@ impl Executeur for Outil {
             .arg(montant.to_string())
             .env("AGENT_DOSSIER", &self.dossier)
             .env("PLAFOND_DEMANDE", cle)
+            // Sortie lue par `lire_sortie_payer` (motifs en français) : toujours en français.
+            .env("PLAFOND_LANGUE", "fr")
             .stdin(std::process::Stdio::null())
             .output()
             .map_err(|_| refus("payment_failed", "the tool cannot start itself"))?;

@@ -25,6 +25,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # Scripts and checks read the tool's French messages: keep them in French here.
+  PLAFOND_LANGUE: fr
   CAMPAGNE_FIN: ""   # no end date
   CAMPAGNE_AGENTS: "10"
 
