@@ -816,7 +816,16 @@ pub fn en_cours_de(tx: &Transaction, requete: String) -> Res<EnCours> {
 
 /// Demande d'un paiement direct : destination et montant.
 pub fn requete_payer(dest: &ScriptPublicKey, montant: u64) -> String {
-    format!("payer:{}:{}", hex::encode(dest.script()), montant)
+    requete_payer_pour(dest, montant, std::env::var("PLAFOND_DEMANDE").ok().as_deref())
+}
+
+/// La demande, liée à la clé d'idempotence du serveur MCP quand il y en a une : une nouvelle clé ne
+/// reprend jamais le paiement signé pour une autre (même destinataire, même montant).
+pub fn requete_payer_pour(dest: &ScriptPublicKey, montant: u64, demande: Option<&str>) -> String {
+    match demande.filter(|k| !k.is_empty()) {
+        Some(k) => format!("payer:{}:{}:{}", hex::encode(dest.script()), montant, k),
+        None => format!("payer:{}:{}", hex::encode(dest.script()), montant),
+    }
 }
 
 /// La plus grosse pièce prête pour `spent` (confirmée, assez âgée, marge comprise).
@@ -2072,6 +2081,15 @@ mod chaos_reseau {
     /// Double paiement après un échec apparent (chaos réseau, point 2). Un coffre à deux pièces
     /// égales et prêtes ; l'agent paie 0,1 TKAS au vendeur V, la diffusion « échoue » (délai
     /// dépassé, ou refus d'un nœud alors qu'un autre l'a relayé). L'agent relance la même demande.
+    #[test]
+    fn une_nouvelle_cle_ne_reprend_pas_le_paiement_d_une_autre() {
+        let v = pay_to_address_script(&address(&Keypair::from_seckey_slice(secp256k1::SECP256K1, &[9; 32]).unwrap()));
+        let (a, b) = (requete_payer_pour(&v, 10_000_000, Some("c-1")), requete_payer_pour(&v, 10_000_000, Some("c-2")));
+        assert_ne!(a, b, "two MCP keys, same payee and amount: two different requests");
+        assert_eq!(a, requete_payer_pour(&v, 10_000_000, Some("c-1")), "the same key resumes its own payment");
+        assert_eq!(requete_payer_pour(&v, 10_000_000, None), requete_payer_pour(&v, 10_000_000, Some("")), "command line: unchanged");
+    }
+
     #[test]
     fn double_paiement_apres_echec_apparent() {
         let k = |b: u8| Keypair::from_seckey_slice(secp256k1::SECP256K1, &[b; 32]).unwrap();

@@ -160,7 +160,9 @@ fn ecrire(journal: &Path, l: &Ligne) -> std::io::Result<()> {
 /// Ce que le serveur sait faire du coffre. Le vrai exécute l'outil ; les tests en simulent un.
 pub trait Executeur {
     /// Paie et renvoie l'identifiant de transaction (64 hexadécimaux), ou un refus du serveur.
-    fn payer(&self, destinataire: &str, montant: u64) -> Result<String, Refus>;
+    /// `cle` : la clé d'idempotence de la demande. Un paiement signé pour une autre clé n'est jamais
+    /// repris pour celle-ci (sinon une nouvelle demande pourrait être annoncée payée par un ancien paiement).
+    fn payer(&self, destinataire: &str, montant: u64, cle: &str) -> Result<String, Refus>;
     /// État du coffre, en champs du serveur uniquement.
     fn etat(&self) -> Result<Value, Refus>;
     /// Capacité du contrat par paiement (frais compris), si connue.
@@ -267,7 +269,7 @@ impl<E: Executeur> Serveur<E> {
         if ecrire(&journal, &base).is_err() {
             return refus_json(&refus("journal_unavailable", "the server cannot record the payment before sending it, so it does not send it"));
         }
-        match self.exe.payer(&d.destinataire, d.montant) {
+        match self.exe.payer(&d.destinataire, d.montant, &d.cle) {
             Ok(txid) if txid_valide(&txid) => {
                 let _ = ecrire(&journal, &Ligne { etat: "fait".into(), txid: Some(txid.clone()), instant: maintenant(), ..base });
                 resultat(json!({ "ok": true, "status": "paid", "replayed": false, "txid": txid, "explorer": format!("https://tn10.kaspa.stream/transactions/{txid}"), "amount_sompi": d.montant, "to": d.destinataire }), false)
@@ -409,13 +411,14 @@ pub fn lire_sortie_payer(code: Option<i32>, sortie: &str, erreurs: &str) -> Resu
 }
 
 impl Executeur for Outil {
-    fn payer(&self, destinataire: &str, montant: u64) -> Result<String, Refus> {
+    fn payer(&self, destinataire: &str, montant: u64, cle: &str) -> Result<String, Refus> {
         let exe = std::env::current_exe().map_err(|_| refus("payment_failed", "the tool cannot start itself"))?;
         let r = std::process::Command::new(exe)
             .arg("agent-payer")
             .arg(destinataire)
             .arg(montant.to_string())
             .env("AGENT_DOSSIER", &self.dossier)
+            .env("PLAFOND_DEMANDE", cle)
             .stdin(std::process::Stdio::null())
             .output()
             .map_err(|_| refus("payment_failed", "the tool cannot start itself"))?;
@@ -497,7 +500,7 @@ mod tests {
         reponse: RefCell<Result<String, ()>>,
     }
     impl Executeur for Simule {
-        fn payer(&self, _d: &str, _m: u64) -> Result<String, Refus> {
+        fn payer(&self, _d: &str, _m: u64, _k: &str) -> Result<String, Refus> {
             *self.paiements.borrow_mut() += 1;
             match &*self.reponse.borrow() {
                 Ok(t) => Ok(t.clone()),
@@ -654,7 +657,7 @@ mod tests {
         texte: String,
     }
     impl Executeur for Sortie {
-        fn payer(&self, _d: &str, _m: u64) -> Result<String, Refus> {
+        fn payer(&self, _d: &str, _m: u64, _k: &str) -> Result<String, Refus> {
             *self.paiements.borrow_mut() += 1;
             lire_sortie_payer(Some(1), "", &self.texte)
         }
@@ -696,7 +699,7 @@ mod tests {
         paiements: std::sync::Arc<std::sync::atomic::AtomicU32>,
     }
     impl Executeur for Lent {
-        fn payer(&self, _d: &str, _m: u64) -> Result<String, Refus> {
+        fn payer(&self, _d: &str, _m: u64, _k: &str) -> Result<String, Refus> {
             self.paiements.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             std::thread::sleep(std::time::Duration::from_millis(300));
             Ok("ab".repeat(32))
