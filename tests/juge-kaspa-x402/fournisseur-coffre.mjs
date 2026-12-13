@@ -85,6 +85,13 @@ export function signataireRust({ binaire, args = ["relais-payer"], env = {} }) {
 }
 
 const cle = (op) => `${op.txid.toLowerCase()}:${op.index}`;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Marge avant l'expiration de l'autorisation : en deçà, on ne signe plus (le vendeur refuserait). */
+export const MARGE_SIGNATURE_MS = 10_000;
+/** Délai après l'expiration d'une autorisation au-delà duquel sa réservation est levée. */
+export const GRACE_EXPIRATION_MS = 60_000;
+/** Une recharge envoyée mais jamais vue n'est plus attendue au-delà de ce délai. */
+export const OUBLI_RECHARGE_MS = 10 * 60_000;
 const nonPrisEnCharge = (quoi) => () => {
   throw new Error(`${quoi} : non pris en charge par le fournisseur coffre (exact standard-native uniquement)`);
 };
@@ -93,7 +100,8 @@ export class FournisseurCoffre {
   networkId = RESEAU;
   sourceKind = "vault-treasury";
   #tentatives = new Map();
-  #reservees = new Map(); // outpoint → attemptId
+  #reservees = new Map(); // outpoint → { id: attemptId, expire: ms (expiration de l'autorisation) }
+  #rechargeEnAttente = null; // { montant, depuis, connues } : recharge envoyée, pièce pas encore vue
   // Une seule préparation à la fois : deux demandes simultanées ne lisent pas le même solde (deux
   // recharges, porte-monnaie au-delà du plafond) et ne choisissent pas les mêmes pièces.
   #file = Promise.resolve();
@@ -108,9 +116,12 @@ export class FournisseurCoffre {
    * @param {number} [o.maxEnCours]  mode exact : paiements remis et non réglés à la fois (défaut 1)
    * @param {bigint} o.maxParPaiement plafond par paiement du coffre
    * @param {Function} o.signer      (request, utxos) => Promise<ExactTransactionPaymentResult>
+   * @param {number} [o.attenteRechargeMs] temps laissé à une recharge pour apparaître (défaut 30 s)
+   * @param {number} [o.pasMs]        intervalle entre deux lectures de la chaîne (défaut 2 s)
+   * @param {Function} [o.maintenant] horloge (ms), pour les tests
    */
-  constructor({ adresse, clePublique, chaine, coffre, plafond, maxParPaiement, signer, maxEnCours = 1 }) {
-    Object.assign(this, { adresse, clePublique, chaine, coffre, plafond, maxParPaiement, signer, maxEnCours });
+  constructor({ adresse, clePublique, chaine, coffre, plafond, maxParPaiement, signer, maxEnCours = 1, attenteRechargeMs = 30_000, pasMs = 2_000, maintenant = () => Date.now() }) {
+    Object.assign(this, { adresse, clePublique, chaine, coffre, plafond, maxParPaiement, signer, maxEnCours, attenteRechargeMs, pasMs, maintenant });
     this.exact = plafond === undefined || plafond === null;
   }
 
@@ -140,37 +151,97 @@ export class FournisseurCoffre {
       return structuredClone(deja.resultat);
     }
     if (request.profile !== "standard-native") throw new Error("le relais ne paie qu'en standard-native");
-    const resultat = await (this.exact ? this.#preparerExact(request) : this.#preparerPlafond(request));
+    const expire = Date.parse(request.authorizationExpiresAt);
+    if (!Number.isFinite(expire)) throw new Error("expiration de l'autorisation illisible");
+    this.#delai(expire, "avant toute recharge");
+    const resultat = await (this.exact ? this.#preparerExact(request, expire) : this.#preparerPlafond(request, expire));
     console.log(`Transaction de paiement signée ${new Date().toISOString()} : tentative ${id}, transaction ${resultat.transactionId ?? "?"}, entrées ${resultat.inputOutpoints.map((o) => `${o.txid ?? o.transactionId}:${o.index}`).join(", ")}`);
-    for (const op of resultat.inputOutpoints) this.#reservees.set(cle(op), id);
+    for (const op of resultat.inputOutpoints) this.#reservees.set(cle(op), { id, expire });
     this.#tentatives.set(id, { intentHash: request.intentHash.toLowerCase(), resultat: structuredClone(resultat) });
     return resultat;
   }
 
-  async #preparerExact(request) {
+  /** Refuse de continuer si l'autorisation expire avant la marge : le vendeur refuserait la signature. */
+  #delai(expire, quand) {
+    if (this.maintenant() > expire - MARGE_SIGNATURE_MS) {
+      throw new Error(`autorisation expirée ou sur le point de l'être (${quand}) : rien n'est signé ; une recharge déjà faite reste dans le porte-monnaie et servira au prochain achat`);
+    }
+  }
+
+  /**
+   * Lève les réservations dont le paiement n'expose plus rien : pièce dépensée (vue absente dans deux
+   * lectures successives : une lecture vide d'un nœud en retard ne suffit pas), ou autorisation
+   * expirée depuis plus de GRACE_EXPIRATION_MS (le vendeur ne peut plus la régler par x402 ; la
+   * pièce redevient libre et le prochain achat la dépense, ce qui rend la transaction retenue
+   * inutilisable sur la chaîne).
+   */
+  async #leverReservations() {
+    if (this.#reservees.size === 0) return;
+    const lire = async () => new Set((await this.chaine.getUtxos([this.adresse])).map((u) => cle(u.outpoint)));
+    let presentes = await lire();
+    const absentes = [...this.#reservees.keys()].filter((k) => !presentes.has(k));
+    if (absentes.length) {
+      await pause(this.pasMs);
+      presentes = await lire();
+      for (const k of absentes) if (!presentes.has(k)) this.#reservees.delete(k);
+    }
+    const t = this.maintenant();
+    for (const [k, v] of this.#reservees) if (t > v.expire + GRACE_EXPIRATION_MS) this.#reservees.delete(k);
+  }
+
+  /**
+   * Recharge depuis le coffre, puis attend que la nouvelle pièce soit visible. Une recharge envoyée
+   * mais pas encore vue bloque toute nouvelle recharge (jamais deux recharges pour un achat à cause
+   * d'un nœud en retard), jusqu'à ce qu'elle apparaisse ou pendant OUBLI_RECHARGE_MS.
+   */
+  async #recharger(montant, connues) {
+    const nouvelle = (liste) => liste.find((u) => !connues.has(cle(u.outpoint)) && BigInt(u.amount) === montant);
+    if (this.#rechargeEnAttente) {
+      const r = this.#rechargeEnAttente;
+      const vue = (await this.#piecesLibres()).find((u) => !r.connues.has(cle(u.outpoint)) && BigInt(u.amount) === r.montant);
+      if (vue || this.maintenant() - r.depuis > OUBLI_RECHARGE_MS) this.#rechargeEnAttente = null;
+      else throw new Error("une recharge précédente n'est pas encore visible sur la chaîne : réessayer dans un instant");
+      if (vue) return null; // la recharge précédente est arrivée : recalculer avec elle
+    }
+    this.#rechargeEnAttente = { montant, depuis: this.maintenant(), connues };
+    await this.coffre.recharger(montant, this.adresse);
+    for (const fin = this.maintenant() + this.attenteRechargeMs; ; await pause(this.pasMs)) {
+      if (nouvelle(await this.#piecesLibres())) {
+        this.#rechargeEnAttente = null;
+        return montant;
+      }
+      if (this.maintenant() > fin) throw new Error("recharge envoyée mais pas encore visible sur la chaîne : réessayer dans un instant (aucune autre recharge ne sera faite d'ici là)");
+    }
+  }
+
+  async #preparerExact(request, expire) {
     // Un paiement remis à un vendeur qui ne l'a pas encore réglé reste de l'argent exposé : on n'en
-    // laisse pas plus de `maxEnCours` à la fois. Une tentative est en cours tant qu'une de ses pièces
-    // est encore sur la chaîne ; dépensées (règlement du vendeur), elles ne sont plus exposées.
-    const presentes = new Set((await this.chaine.getUtxos([this.adresse])).map((u) => cle(u.outpoint)));
-    for (const k of [...this.#reservees.keys()]) if (!presentes.has(k)) this.#reservees.delete(k);
-    const enCours = new Set(this.#reservees.values()).size;
+    // laisse pas plus de `maxEnCours` à la fois.
+    await this.#leverReservations();
+    const enCours = new Set([...this.#reservees.values()].map((v) => v.id)).size;
     if (enCours >= this.maxEnCours) {
       throw new Error("un paiement remis à un vendeur n'est pas encore réglé : réessayer quand il sera confirmé ou expiré");
     }
     const montant = BigInt(request.amount);
     let pieces = await this.#piecesLibres();
-    const recharge = rechargeExacte(pieces, montant, this.maxParPaiement);
+    let recharge = rechargeExacte(pieces, montant, this.maxParPaiement);
     if (recharge !== null) {
       const avant = new Set(pieces.map((u) => cle(u.outpoint)));
-      await this.coffre.recharger(recharge, this.adresse);
+      if ((await this.#recharger(recharge, avant)) === null) {
+        // Une recharge précédente vient d'apparaître : on recalcule avec elle (une seule fois).
+        pieces = await this.#piecesLibres();
+        recharge = rechargeExacte(pieces, montant, this.maxParPaiement);
+        if (recharge !== null) await this.#recharger(recharge, new Set(pieces.map((u) => cle(u.outpoint))));
+      }
       // Pièces restantes d'abord, recharge en dernier : toutes sont prises, sans monnaie rendue.
       const libres = await this.#piecesLibres();
       pieces = [...libres.filter((u) => avant.has(cle(u.outpoint))), ...libres.filter((u) => !avant.has(cle(u.outpoint)))];
     }
+    this.#delai(expire, "après la recharge");
     return this.signer(request, pieces);
   }
 
-  async #preparerPlafond(request) {
+  async #preparerPlafond(request, expire) {
     let pieces = await this.#piecesLibres();
     const solde = pieces.reduce((s, u) => s + BigInt(u.amount), 0n);
     const besoin = BigInt(request.amount) + 2n * FRAIS_PAR_ENTREE; // marge pour deux entrées
@@ -188,6 +259,7 @@ export class FournisseurCoffre {
       await this.coffre.recharger(recharge, this.adresse);
       pieces = await this.#piecesLibres();
     }
+    this.#delai(expire, "après la recharge");
     return this.signer(request, pieces);
   }
 
@@ -196,7 +268,7 @@ export class FournisseurCoffre {
     // de bon et ne sont plus sur la chaîne ; la tentative n'est plus « en cours ». Rien d'autre ne
     // libère une réservation.
     const id = attemptId.toLowerCase();
-    if (outcome === "absent" || outcome === "accepted") for (const [k, v] of this.#reservees) if (v === id) this.#reservees.delete(k);
+    if (outcome === "absent" || outcome === "accepted") for (const [k, v] of this.#reservees) if (v.id === id) this.#reservees.delete(k);
   }
 
   getUtxos(addresses) { return this.chaine.getUtxos(addresses); }

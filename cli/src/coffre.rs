@@ -537,6 +537,41 @@ pub async fn envoyer(c: &KaspaRpcClient, de: &Keypair, vers: &ScriptPublicKey, m
     Ok(c.submit_transaction(garde_diffusion(&tx)?, false).await?.to_string())
 }
 
+/// Regroupe des petites pièces confirmées de la clé `de` en une seule, renvoyée à elle-même (aucun
+/// coffre, aucun contrat). Utile quand un portefeuille de test est émietté par les retours de
+/// campagne : `financer` ne prend que ses 20 plus grosses pièces. Prend au plus `max` pièces (les
+/// plus grosses d'abord), puis en retire tant que la transaction n'est pas diffusable (masse).
+/// Frais : le double du minimum de relais, au moins `FEE`. Rend (txid, montant regroupé, pièces).
+pub async fn regrouper(c: &KaspaRpcClient, de: &Keypair, max: usize) -> Res<(String, u64, usize)> {
+    let mut utxos = c.get_utxos_by_addresses(vec![address(de)]).await?;
+    utxos.retain(|u| u.utxo_entry.block_daa_score != u64::MAX);
+    utxos.sort_by(|a, b| b.utxo_entry.amount.cmp(&a.utxo_entry.amount));
+    let spk = pay_to_address_script(&address(de));
+    let mut n = utxos.len().min(max);
+    while n >= 2 {
+        let choisies = &utxos[..n];
+        let entries: Vec<UtxoEntry> = choisies.iter().map(|u| u.utxo_entry.clone().into()).collect();
+        let inputs: Vec<TransactionInput> = choisies.iter().map(|u| TransactionInput::new_with_compute_budget(u.outpoint.clone().into(), vec![], 0, CB_P2PK)).collect();
+        let total: u64 = entries.iter().map(|e| e.amount).sum();
+        let essai = Transaction::new(1, inputs.clone(), vec![TransactionOutput::new(total, spk.clone())], 0, Default::default(), 0, vec![]);
+        let frais = (masse::frais_relais(&essai) * 2).max(FEE);
+        let Some(net) = total.checked_sub(frais) else { n -= 1; continue };
+        let mut tx = Transaction::new(1, inputs, vec![TransactionOutput::new(net, spk.clone())], 0, Default::default(), 0, vec![]);
+        if !masse::masses(&tx, &entries).is_some_and(|m| m.standard()) {
+            n = n * 9 / 10;
+            continue;
+        }
+        for i in 0..tx.inputs.len() {
+            let s = sign(&tx, &entries, i, de);
+            tx.inputs[i].signature_script = ScriptBuilder::new().add_data(&s)?.drain();
+        }
+        tx.finalize();
+        let txid = c.submit_transaction(garde_diffusion(&tx)?, false).await?.to_string();
+        return Ok((txid, net, n));
+    }
+    Err(crate::langue::tr("rien à regrouper : moins de deux pièces confirmées", "nothing to merge: fewer than two confirmed coins").into())
+}
+
 /// Découpe un dépôt en `k` pièces presque égales (la dernière prend le reste).
 pub fn decouper(montant: u64, k: i64) -> Vec<u64> {
     let k = k.max(1) as u64;

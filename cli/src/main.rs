@@ -1813,6 +1813,19 @@ async fn main() -> Res<()> {
             let version = match cmd { "recuperer-v04" => 4, "recuperer-v05" => 5, _ => 0 };
             geler(&owner, &agent, args.iter().any(|a| a == "--sans-etat"), version).await?;
         }
+        "regrouper" => {
+            // Regroupe les petites pièces du propriétaire (portefeuille de test émietté) : une
+            // transaction par tour, au plus 80 pièces chacune, sur `tours` tours (1 par défaut, 10 au plus).
+            let tours: usize = args.get(2).map(|t| t.parse()).transpose()?.unwrap_or(1).clamp(1, 10);
+            let c = connect().await?;
+            for t in 1..=tours {
+                let (txid, net, n) = coffre::regrouper(&c, &owner, 80).await?;
+                println!("{}", crate::langue::trf(
+                    format!("Regroupement {t}/{tours} : {n} pièces → {} TKAS, transaction {}", net as f64 / 1e8, explorer(&txid)),
+                    format!("Merge {t}/{tours}: {n} coins → {} TKAS, transaction {}", net as f64 / 1e8, explorer(&txid)),
+                ));
+            }
+        }
         "recharger" | "ajouter" => {
             let add: u64 = args.get(2).ok_or("montant en sompi manquant")?.parse()?;
             recharger(&owner, &agent, add).await?;

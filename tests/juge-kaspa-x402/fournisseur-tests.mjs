@@ -33,10 +33,12 @@ function monde({ solde = [], plafond = 100_000_000n, maxParPaiement = 60_000_000
     if (s < BigInt(request.amount)) throw new Error("pas assez de pièces");
     return { transactionId: `${(++n).toString(16).padStart(64, "0")}`, inputOutpoints: prises, paymentOutputIndex: 0 };
   };
-  const f = new FournisseurCoffre({ adresse: ADR, clePublique: "00", chaine, coffre, plafond, maxParPaiement, signer });
+  const f = new FournisseurCoffre({ adresse: ADR, clePublique: "00", chaine, coffre, plafond, maxParPaiement, signer, pasMs: 1, attenteRechargeMs: 200, maintenant });
   return { f, pieces, recharges, signatures: () => signatures };
 }
-const demande = (id, amount, intent = "aa") => ({ attemptId: id, intentHash: intent, profile: "standard-native", amount: amount.toString() });
+let decalage = 0; // avance l'horloge simulée sans attendre
+const maintenant = () => Date.now() + decalage;
+const demande = (id, amount, intent = "aa", dansMs = 60_000) => ({ attemptId: id, intentHash: intent, profile: "standard-native", amount: amount.toString(), authorizationExpiresAt: new Date(maintenant() + dansMs).toISOString() });
 const entrees = (r) => r.inputOutpoints.map((o) => `${o.txid}:${o.index}`);
 let ok = 0;
 async function test(nom, fn) { await fn(); ok++; console.log(`ok - ${nom}`); }
@@ -87,7 +89,7 @@ await test("une erreur ne bloque pas la file", async () => {
 import { RECHARGE_MIN, FRAIS_PAR_ENTREE as F } from "./fournisseur-coffre.mjs";
 
 // Signataire qui reproduit la sélection de `relais::construire_tx` et rend la monnaie calculée.
-function mondeExact({ solde = [], maxParPaiement = 60_000_000n, maxEnCours } = {}) {
+function mondeExact({ solde = [], maxParPaiement = 60_000_000n, maxEnCours, retardRecharge = 0 } = {}) {
   const pieces = solde.map((a) => ({ outpoint: { txid: `${(++n).toString(16).padStart(64, "0")}`, index: 0 }, amount: a.toString() }));
   const recharges = [];
   const monnaies = [];
@@ -99,7 +101,9 @@ function mondeExact({ solde = [], maxParPaiement = 60_000_000n, maxEnCours } = {
     async recharger(sompi) {
       await attendre(20);
       recharges.push(sompi);
-      pieces.push({ outpoint: { txid: `${(++n).toString(16).padStart(64, "0")}`, index: 0 }, amount: sompi.toString() });
+      const piece = { outpoint: { txid: `${(++n).toString(16).padStart(64, "0")}`, index: 0 }, amount: sompi.toString() };
+      // Nœud en retard : la pièce n'apparaît qu'après `retardRecharge` ms.
+      if (retardRecharge) setTimeout(() => pieces.push(piece), retardRecharge); else pieces.push(piece);
     },
   };
   const signer = async (request, utxos) => {
@@ -117,7 +121,7 @@ function mondeExact({ solde = [], maxParPaiement = 60_000_000n, maxEnCours } = {
     remis.push(...prises); // remis au vendeur, pas encore réglé : les pièces restent sur la chaîne
     return { transactionId: `${(++n).toString(16).padStart(64, "0")}`, inputOutpoints: prises.map((u) => u.outpoint), paymentOutputIndex: 0 };
   };
-  const f = new FournisseurCoffre({ adresse: ADR, clePublique: "00", chaine, coffre, maxParPaiement, signer, maxEnCours });
+  const f = new FournisseurCoffre({ adresse: ADR, clePublique: "00", chaine, coffre, maxParPaiement, signer, maxEnCours, pasMs: 1, attenteRechargeMs: 100, maintenant });
   const restant = () => { regler(); return pieces.reduce((s, p) => s + BigInt(p.amount), 0n); };
   return { f, recharges, monnaies, restant, regler };
 }
@@ -187,6 +191,34 @@ await test("exact : achat trop petit pour une recharge exacte, ou au-delà du pl
   await assert.rejects(m.f.payExactTransaction(demande("t1", RECHARGE_MIN - F - 1n)), /trop petit/);
   await assert.rejects(m.f.payExactTransaction(demande("t2", 50_000_000n)), /plafond par paiement/);
   assert.deepEqual(m.recharges, []);
+});
+
+await test("exact : une autorisation expirée depuis plus d'une minute ne bloque plus les achats (pièce reprise)", async () => {
+  const m = mondeExact();
+  await m.f.payExactTransaction(demande("t1", 20_000_000n));
+  await assert.rejects(m.f.payExactTransaction(demande("t2", 20_000_000n)), /pas encore réglé/);
+  decalage += 60_000 + 61_000; // expiration de t1 (60 s) + délai de grâce (60 s)
+  const r = await m.f.payExactTransaction(demande("t3", 20_000_000n));
+  assert.equal(m.recharges.length, 1, "la pièce de t1 est reprise, aucune recharge de plus");
+  assert.equal(r.inputOutpoints.length, 1);
+});
+
+await test("exact : autorisation trop proche de l'expiration : refusée avant toute recharge", async () => {
+  const m = mondeExact();
+  await assert.rejects(m.f.payExactTransaction(demande("t1", 20_000_000n, "aa", 5_000)), /expirée ou sur le point/);
+  assert.deepEqual(m.recharges, []);
+});
+
+await test("exact : recharge lente (nœud en retard) : jamais de seconde recharge, l'achat suivant utilise la première", async () => {
+  const m = mondeExact({ retardRecharge: 300 });
+  await assert.rejects(m.f.payExactTransaction(demande("t1", 20_000_000n)), /pas encore visible/);
+  await assert.rejects(m.f.payExactTransaction(demande("t2", 20_000_000n)), /pas encore visible/);
+  assert.equal(m.recharges.length, 1, "une seule recharge");
+  await attendre(350);
+  await m.f.payExactTransaction(demande("t3", 20_000_000n));
+  assert.equal(m.recharges.length, 1, "toujours une seule recharge");
+  assert.deepEqual(m.monnaies, [0n]);
+  assert.equal(m.restant(), 0n);
 });
 
 console.log(`${ok} tests du fournisseur coffre réussis`);
