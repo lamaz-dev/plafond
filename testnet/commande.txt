@@ -1,4 +1,4 @@
-# Retest kaspa-x402 #40 against the #45 deployment (29 Nov 2026), fresh UTXO and payment id
+# Exact-size refill relay against the public kaspa-x402 demo vendor (13 Dec 2026)
 deployer
 pause 2900
 essai-relais
