@@ -9,8 +9,9 @@
 //! porte-monnaie de l'agent ──(paiement exact standard-native)──▶ vendeur kaspa-x402
 //! ```
 //!
-//! Le porte-monnaie ne reçoit que des fonds sortis du coffre, et jamais plus qu'un plafond
-//! (`PLAFOND_PORTE_MONNAIE`, par défaut un paiement maximal du coffre). La dépense totale de l'agent
+//! Le porte-monnaie ne reçoit que des fonds sortis du coffre. La recharge est décidée par le
+//! fournisseur (tests/juge-kaspa-x402/fournisseur-coffre.mjs) : au montant exact de chaque achat
+//! (par défaut, porte-monnaie vide au repos) ou jusqu'à un plafond. La dépense totale de l'agent
 //! reste donc bornée par le budget du coffre. Ce que le relais perd : la liste blanche des
 //! destinataires n'est plus imposée par le réseau sur le paiement final (voir `spec/research/relais-exact.md`).
 //!
@@ -806,6 +807,34 @@ mod tests {
 
     fn politique() -> Politique {
         Politique { montant_max: 50_000_000, destinataires: vec![], origines: vec!["https://api.exemple.test".into()] }
+    }
+
+    /// Mode « au montant exact » du fournisseur JS (tests/juge-kaspa-x402/fournisseur-coffre.mjs) :
+    /// une recharge de montant + frais (placée après les pièces restantes) donne un paiement sans
+    /// monnaie rendue, diffusable (masse KIP-9), dont les signatures passent le moteur de script.
+    /// 2 100 000 = RECHARGE_MIN du fournisseur.
+    #[test]
+    fn recharge_au_montant_exact_paiement_sans_monnaie() {
+        let (agent, vendeur) = (cle(2), cle(3));
+        let spk = pay_to_address_script(&crate::address(&vendeur));
+        for (restes, montant) in [
+            (vec![], 2_100_000 - FRAIS_PAR_ENTREE),
+            (vec![], 20_000_000),
+            (vec![], 50_000_000),
+            (vec![5_000_000], 20_000_000),
+            (vec![1_000_000, 700_000], 30_000_000),
+        ] {
+            let n = restes.len() as u64 + 1;
+            let recharge = montant + FRAIS_PAR_ENTREE * n - restes.iter().sum::<u64>();
+            let mut valeurs = restes.clone();
+            valeurs.push(recharge);
+            let ps = pieces(&agent, &valeurs);
+            let (tx, utxos) = construire_tx(&agent, &ps, montant, spk.clone()).unwrap();
+            assert_eq!(tx.outputs.len(), 1, "monnaie rendue pour {montant} avec {restes:?}");
+            assert_eq!(tx.outputs[0].value, montant);
+            assert_eq!(tx.inputs.len() as u64, n, "toutes les pièces sont prises");
+            crate::relais::tests::verifier_scripts(&tx, &utxos);
+        }
     }
 
     #[test]

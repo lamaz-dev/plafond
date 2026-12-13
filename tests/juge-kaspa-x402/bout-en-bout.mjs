@@ -227,12 +227,14 @@ const transport = async (input, init = {}) => {
 // Transport en mémoire : n'ouvre aucune connexion (même marquage que le mode simulé de kaspa-x402).
 Object.defineProperty(transport, Symbol.for("kaspa-x402:bound-paid-fetch:v1"), { value: true });
 
+// MODE=plafond : porte-monnaie avec solde de travail (0,5 TKAS) ; par défaut : recharge au montant exact.
+const EXACT = process.env.MODE !== "plafond";
 const fournisseur = new FournisseurCoffre({
   adresse: ADRESSE_AGENT,
   clePublique: CLE_AGENT,
   chaine,
   coffre,
-  plafond: 50_000_000n,
+  plafond: EXACT ? undefined : 50_000_000n,
   maxParPaiement: 50_000_000n,
   signer: signataireRust({ binaire: VAULT_CLI, args: ["relais-payer", "--demo"], env: { RELAIS_ORIGINES: ORIGINE, RELAIS_DESTINATAIRES: ADRESSE_VENDEUR } }),
 });
@@ -254,6 +256,7 @@ const client = new DirectModeClient({
 
 // ---------------------------------------------------------------- scénario
 
+console.log(`Mode       ${EXACT ? "recharge au montant exact (porte-monnaie vide au repos)" : "porte-monnaie plafonné à 0,5 TKAS"}`);
 console.log(`Agent      ${ADRESSE_AGENT}\nVendeur    ${ADRESSE_VENDEUR}\nCoffre     budget 1 TKAS, 0,5 TKAS max par paiement, frais 0,015 TKAS\n`);
 let reussis = 0;
 let refuse = null;
@@ -265,6 +268,7 @@ for (let n = 1; n <= 8; n++) {
     console.log(`  réponse ${r.response.status}, règlement ${r.settlement?.response.success ? "accepté" : "?"}, porte-monnaie ${Number(solde) / 1e8} TKAS`);
     if (r.response.status !== 200) throw new Error(`statut ${r.response.status} ${JSON.stringify(await r.response.json?.() ?? r.response.body)}`);
     if (solde > 50_000_000n) throw new Error("porte-monnaie au-dessus du plafond");
+    if (EXACT && solde !== 0n) throw new Error(`mode exact : porte-monnaie non vide après l'achat (${solde} sompi)`);
     reussis++;
   } catch (e) {
     refuse = e.message;
@@ -279,7 +283,8 @@ console.log(`\nAppels payés : ${reussis} ; vendeur payé ${Number(recu) / 1e8} 
 const frais = depense - recu - chaine.solde(ADRESSE_AGENT);
 console.log(`Frais de transaction payés par le porte-monnaie : ${Number(frais) / 1e8} TKAS`);
 const ok = reussis >= 3 && refuse !== null && /budget épuisé/.test(refuse) && recu === BigInt(PRIX) * BigInt(reussis)
-  && frais > 0n && frais % FRAIS_PAR_ENTREE === 0n && frais <= 2n * BigInt(reussis) * FRAIS_PAR_ENTREE;
+  && frais > 0n && frais % FRAIS_PAR_ENTREE === 0n && frais <= 2n * BigInt(reussis) * FRAIS_PAR_ENTREE
+  && (!EXACT || (frais === BigInt(reussis) * FRAIS_PAR_ENTREE && chaine.solde(ADRESSE_AGENT) === 0n));
 console.log(ok
   ? "VERDICT : le client et le serveur kaspa-x402 acceptent les paiements du coffre, et le budget du coffre arrête l'agent."
   : "VERDICT : ÉCHEC");

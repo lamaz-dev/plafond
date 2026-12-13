@@ -83,4 +83,110 @@ await test("une erreur ne bloque pas la file", async () => {
   assert.ok(r.transactionId);
 });
 
+// --- Mode au montant exact (sans plafond) -----------------------------------------------------
+import { RECHARGE_MIN, FRAIS_PAR_ENTREE as F } from "./fournisseur-coffre.mjs";
+
+// Signataire qui reproduit la sélection de `relais::construire_tx` et rend la monnaie calculée.
+function mondeExact({ solde = [], maxParPaiement = 60_000_000n, maxEnCours } = {}) {
+  const pieces = solde.map((a) => ({ outpoint: { txid: `${(++n).toString(16).padStart(64, "0")}`, index: 0 }, amount: a.toString() }));
+  const recharges = [];
+  const monnaies = [];
+  const remis = [];
+  const chaine = { async getUtxos() { await attendre(5); return pieces.map((p) => ({ ...p })); } };
+  // Règlement par le vendeur : les pièces des paiements remis sont dépensées.
+  const regler = () => { for (const u of remis.splice(0)) pieces.splice(pieces.findIndex((p) => p.outpoint.txid === u.outpoint.txid), 1); };
+  const coffre = {
+    async recharger(sompi) {
+      await attendre(20);
+      recharges.push(sompi);
+      pieces.push({ outpoint: { txid: `${(++n).toString(16).padStart(64, "0")}`, index: 0 }, amount: sompi.toString() });
+    },
+  };
+  const signer = async (request, utxos) => {
+    const m = BigInt(request.amount);
+    let s = 0n;
+    const prises = [];
+    for (const u of utxos) {
+      prises.push(u);
+      s += BigInt(u.amount);
+      if (s >= m + F * BigInt(prises.length)) break;
+    }
+    const frais = F * BigInt(prises.length);
+    if (s < m + frais) throw new Error("porte-monnaie insuffisant");
+    monnaies.push(s - m - frais);
+    remis.push(...prises); // remis au vendeur, pas encore réglé : les pièces restent sur la chaîne
+    return { transactionId: `${(++n).toString(16).padStart(64, "0")}`, inputOutpoints: prises.map((u) => u.outpoint), paymentOutputIndex: 0 };
+  };
+  const f = new FournisseurCoffre({ adresse: ADR, clePublique: "00", chaine, coffre, maxParPaiement, signer, maxEnCours });
+  const restant = () => { regler(); return pieces.reduce((s, p) => s + BigInt(p.amount), 0n); };
+  return { f, recharges, monnaies, restant, regler };
+}
+
+await test("exact : recharge = montant + frais, aucune monnaie rendue, porte-monnaie vide après l'achat", async () => {
+  const m = mondeExact();
+  await m.f.payExactTransaction(demande("t1", 20_000_000n));
+  assert.deepEqual(m.recharges, [20_000_000n + F]);
+  assert.deepEqual(m.monnaies, [0n]);
+  assert.equal(m.restant(), 0n);
+});
+
+await test("exact : un 2e achat attend que le 1er soit réglé (au plus un paiement en cours)", async () => {
+  const m = mondeExact();
+  await m.f.payExactTransaction(demande("t1", 20_000_000n));
+  await assert.rejects(m.f.payExactTransaction(demande("t2", 20_000_000n)), /pas encore réglé/);
+  assert.equal(m.recharges.length, 1, "aucune recharge pour l'achat refusé");
+  // Le vendeur règle : les pièces de t1 quittent la chaîne, t1 n'est plus en cours.
+  m.regler();
+  await m.f.payExactTransaction(demande("t2", 30_000_000n));
+  assert.deepEqual(m.recharges, [20_000_000n + F, 30_000_000n + F]);
+  assert.equal(m.restant(), 0n);
+});
+
+await test("exact : achats simultanés, le second est refusé avant toute recharge", async () => {
+  const m = mondeExact();
+  const r = await Promise.allSettled([m.f.payExactTransaction(demande("t1", 20_000_000n)), m.f.payExactTransaction(demande("t2", 20_000_000n))]);
+  assert.deepEqual(r.map((x) => x.status), ["fulfilled", "rejected"]);
+  assert.equal(m.recharges.length, 1);
+});
+
+await test("exact : un paiement retenu par le vendeur bloque l'achat suivant jusqu'à la preuve d'absence", async () => {
+  const m = mondeExact();
+  await m.f.payExactTransaction(demande("t1", 20_000_000n));
+  await assert.rejects(m.f.payExactTransaction(demande("t2", 20_000_000n)), /pas encore réglé/);
+  await m.f.finalizeExactPaymentAttempt({ attemptId: "t1", outcome: "absent" });
+  // La pièce de t1, libérée, est reprise par t2 : la transaction retenue devient inutilisable.
+  const r = await m.f.payExactTransaction(demande("t2", 20_000_000n));
+  assert.equal(m.recharges.length, 1, "aucune recharge de plus");
+  assert.equal(r.inputOutpoints.length, 1);
+});
+
+await test("exact : maxEnCours = 2 autorise deux paiements en cours, pas trois", async () => {
+  const m = mondeExact({ maxEnCours: 2 });
+  await m.f.payExactTransaction(demande("t1", 10_000_000n));
+  await m.f.payExactTransaction(demande("t2", 10_000_000n));
+  await assert.rejects(m.f.payExactTransaction(demande("t3", 10_000_000n)), /pas encore réglé/);
+});
+
+await test("exact : une pièce restante (paiement abandonné) est reprise, toujours sans monnaie rendue", async () => {
+  const m = mondeExact({ solde: [5_000_000n] });
+  await m.f.payExactTransaction(demande("t1", 20_000_000n));
+  assert.deepEqual(m.recharges, [20_000_000n + 2n * F - 5_000_000n]);
+  assert.deepEqual(m.monnaies, [0n]);
+  assert.equal(m.restant(), 0n);
+});
+
+await test("exact : une pièce restante qui suffit évite la recharge", async () => {
+  const m = mondeExact({ solde: [20_000_000n + F] });
+  await m.f.payExactTransaction(demande("t1", 20_000_000n));
+  assert.deepEqual(m.recharges, []);
+  assert.equal(m.restant(), 0n);
+});
+
+await test("exact : achat trop petit pour une recharge exacte, ou au-delà du plafond par paiement du coffre : refusé sans recharge", async () => {
+  const m = mondeExact({ maxParPaiement: 50_000_000n });
+  await assert.rejects(m.f.payExactTransaction(demande("t1", RECHARGE_MIN - F - 1n)), /trop petit/);
+  await assert.rejects(m.f.payExactTransaction(demande("t2", 50_000_000n)), /plafond par paiement/);
+  assert.deepEqual(m.recharges, []);
+});
+
 console.log(`${ok} tests du fournisseur coffre réussis`);
