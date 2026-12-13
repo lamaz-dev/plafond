@@ -1,5 +1,3 @@
-# Exact-size refill relay against the public kaspa-x402 demo vendor (13 Dec 2026)
-deployer
-pause 2900
+# Retry: exact-size refill relay against the public kaspa-x402 demo vendor, existing vault (13 Dec 2026)
+etat
 essai-relais
-recuperer
