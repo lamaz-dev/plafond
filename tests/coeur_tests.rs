@@ -319,6 +319,53 @@ fn lignee_une_seule_heritiere() {
 /// reste revient au coffre, seule héritière (sortie 0) ; la part reprise va à l'adresse de retour
 /// (sortie 1). Une entrée, deux sorties. Les frais suivent la règle de `pay` : au plus la capacité,
 /// et au rythme du contrat.
+/// Exécute CHAQUE entrée d'une transaction à plusieurs pièces du coffre, chacune avec son entrée de
+/// contrat et sa clé. Renvoie le résultat de chaque entrée (la transaction passe si toutes passent).
+fn run_toutes(a: &SilAbiArtifact, entrees: &[(u64, Option<Hash>, u8, &str)], outputs: Vec<TransactionOutput>, seq: u64) -> Vec<bool> {
+    let inputs = (0..entrees.len())
+        .map(|i| TransactionInput::new_with_compute_budget(TransactionOutpoint::new(TransactionId::from_bytes([3; 32]), i as u32), vec![], seq, 1000))
+        .collect();
+    let mut tx = Transaction::new(1, inputs, outputs, 0, Default::default(), 0, vec![]);
+    let utxos: Vec<UtxoEntry> = entrees.iter().map(|(v, l, _, _)| UtxoEntry::new(*v, moi(a), 0, false, *l)).collect();
+    for (i, (_, _, signer, entry)) in entrees.iter().enumerate() {
+        let r = SigHashReusedValuesUnsync::new();
+        let h = calc_schnorr_signature_hash(&PopulatedTransaction::new(&tx, utxos.clone()), i, SIG_HASH_ALL, &r);
+        let mut sig = kp(*signer).sign_schnorr(Message::from_digest_slice(h.as_bytes().as_slice()).unwrap()).as_ref().to_vec();
+        sig.push(SIG_HASH_ALL.to_u8());
+        let mut ss = encode_entry_sig_script(a, entry, &[ArtifactValue::from(sig)]).unwrap();
+        ss.extend(push_redeem_script(&bytecode(a)));
+        tx.inputs[i].signature_script = ss;
+    }
+    (0..entrees.len()).map(|i| execute_input_with_covenants(tx.clone(), utxos.clone(), i).is_ok()).collect()
+}
+
+#[test]
+fn gel_d_une_piece_a_cote_d_une_autre() {
+    // Question de revue (2 déc. 2026) : sur le gel, `OpAuthOutputCount(i) == 0` ne regarde que la
+    // pièce gelée ; une autre pièce de la même lignée, dans la même transaction, peut-elle en
+    // profiter ? Deux pièces du coffre en entrée, la 0 est gelée, la 1 est rechargée.
+    let a = art();
+    let m = moi(&a);
+    let x = Some(LIGNEE);
+    let deux = |outs: Vec<TransactionOutput>| run_toutes(&a, &[(V, x, 1, "ownerControl"), (V, x, 1, "ownerControl")], outs, 0);
+
+    // Honnête : la 0 part au retour, pièce ordinaire ; la 1 reste au coffre, seule héritière d'elle-même.
+    // Accepté, et la lignée passe de 2 pièces à 1 : elle n'augmente pas.
+    assert_eq!(deux(vec![libre(V - FEE, retour()), liee(V, m.clone(), 1)]), vec![true, true], "gel de l'une, rechargement de l'autre : accepté");
+    // La pièce de retour emporte la lignée, autorisée par l'AUTRE entrée : refusé par la pièce gelée
+    // (OpOutputCovenantId(0) doit être « aucune ») et par l'autre (son héritière doit être sa sortie).
+    let r = deux(vec![liee(V - FEE, retour(), 1), libre(V, m.clone())]);
+    assert!(!r[0] && !r[1], "lignée autorisée par la voisine sur la sortie du gel : refusé ({r:?})");
+    // La voisine se fabrique une seconde héritière en profitant de la place laissée par la pièce gelée.
+    let r = deux(vec![libre(V - FEE, retour()), liee(V - 1_000, m.clone(), 1), liee(1_000, m.clone(), 1)]);
+    assert!(!r[1], "deux héritières pour la voisine : refusé ({r:?})");
+    // La pièce gelée autorise une héritière ailleurs (sortie 2) : refusé par la pièce gelée.
+    let r = deux(vec![libre(V - FEE, retour()), liee(V, m.clone(), 1), liee(1_000, m.clone(), 0)]);
+    assert!(!r[0], "héritière cachée de la pièce gelée : refusé ({r:?})");
+    // Les deux gelées ensemble : rien ne reste dans la lignée.
+    assert_eq!(deux(vec![libre(V - FEE, retour()), libre(V - FEE, retour())]), vec![true, true], "fermeture des deux pièces : acceptée");
+}
+
 #[test]
 fn retrait_partiel() {
     let a = art();

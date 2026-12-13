@@ -1,0 +1,141 @@
+project: 2 contracts + real transactions from recharge-baseline.json, 0 link(s), 0 finding(s), 0.2s
+  no links found between the files (each was attacked on its own)
+
+kaspa-redteam v0.18.0  coeur.sil  (library v0.11.0, covenant target)
+ 7 attacks run   7 survived   27 skipped   PASSED: 0 FINDINGS   0.0s
+
+  FEE-01  survived  Route value to the miner fee                     1 attempt rejected
+  IN-01   survived  Two covenant coins, one shared set of outputs    2 attempts rejected
+  IN-02   survived  Attacker's coin at input 0, covenant moved behind it 1 attempt rejected
+  OUT-01  survived  Correct value, attacker's script                 2 attempts rejected
+  OUT-02  survived  Correct script, reduced value                    1 attempt rejected
+  SIG-01  survived  Spend a signed path with an invalid signature    4 attempts rejected
+  SIG-02  survived  Sign with the attacker's own key                 4 attempts rejected
+  BOR-01  skipped   A stranger borrows the coin it holds and bricks it no coin the covenant holds was bricked by a borrow (where a borrow only moves it, see BOR-02)
+  BOR-02  skipped   A stranger borrows the coin it holds             no explored spend lets a stranger borrow a coin the covenant holds (see BOR-01)
+  BOR-03  skipped   A borrow takes the coin                          no token program with a borrowed receive among the explored paths
+  BOR-04  skipped   A borrow adds nothing                            no token program with a borrowed receive among the explored paths
+  BOR-05  skipped   A borrow takes the coin's KAS                    no token program with a borrowed receive among the explored paths
+  BOR-06  skipped   A borrow without the borrow key                  no token program with a borrowed receive among the explored paths
+  BOR-07  skipped   A borrow rewrites the borrow settings            no token program with a borrowed receive among the explored paths
+  FAM-01  skipped   Mint more than allowed                           no explored spend creates coins of another program (give the project's files together)
+  FAM-02  skipped   Mint to the attacker                             no explored spend creates coins of another program (give the project's files together)
+  FAM-03  skipped   Mint one coin twice                              no explored spend creates coins of another program (give the project's files together)
+  FAM-04  skipped   Coin of the right program, wrong family          no explored spend creates coins of another program (give the project's files together)
+  FAM-05  skipped   Authority does not continue                      no explored spend creates coins of another program (give the project's files together)
+  FAM-06  skipped   Replay the same proof on the next state          no explored spend creates coins of another program (give the project's files together)
+  FAM-07  skipped   Start the family a second time                   no explored spend creates coins of another program (give the project's files together)
+  FAM-08  skipped   Hand out the minting power                       no explored spend creates coins of another program (give the project's files together)
+  FAM-09  skipped   Take tokens without paying                       no explored spend creates coins of another program (give the project's files together)
+  FAM-10  skipped   Sweep coins sent to the covenant                 no explored spend creates coins of another program (give the project's files together)
+  FEE-02  skipped   Keep what the fee allowance leaves               no real transaction with a path anyone may spend (this attack measures a fee allowance against the fee a real spend paid: kaspa-redteam fetch <txid>, or a baseline file)
+  ORC-04  skipped   Reading signed by the attacker's own key         no explored path this attack applies to
+  OUT-03  skipped   Valid output 0, skim a later output              no explored permissionless path creates more than one output
+  OUT-04  skipped   Keep what the fixed payouts leave over           no explored permissionless path leaves value unclaimed
+  SEC-01  skipped   Front-run a revealed secret or reading           no explored path this attack applies to
+  ST-01   skipped   Rewrite the recorded owner of the next state     no explored permissionless path carries a key in its next state
+  ZK-01   skipped   Change the data, keep the proof                  no real transaction here carries a Groth16 proof. These attacks run on transactions that happened (kaspa-redteam fetch <txid>, or a baseline file); from sources, a proof-checked path is spent with the tool's own test key instead
+  ZK-02   skipped   Another real proof under this data               no real transaction here carries a Groth16 proof. These attacks run on transactions that happened (kaspa-redteam fetch <txid>, or a baseline file); from sources, a proof-checked path is spent with the tool's own test key instead
+  ZK-03   skipped   Replay a proof on another coin                   no real transaction here carries a Groth16 proof. These attacks run on transactions that happened (kaspa-redteam fetch <txid>, or a baseline file); from sources, a proof-checked path is spent with the tool's own test key instead
+  ZK-04   skipped   The same statement, a different proof            no real transaction here carries a Groth16 proof. These attacks run on transactions that happened (kaspa-redteam fetch <txid>, or a baseline file); from sources, a proof-checked path is spent with the tool's own test key instead
+
+Spend map (who can spend each path, as found by search)
+  absorb               anyone, no signature; from 2 inputs worth 20 KAS pays 19.9999 KAS to the covenant (change)
+  ownerControl         signed by ownerKey; from a 10 KAS coin pays 9.9999 KAS to retourSpkHash
+  pay                  signed by agentKey; from a 10 KAS coin pays 0.0099999 KAS to agentKey, 9.9899001 KAS to the covenant (change); needs sequence >= 100000000 (earliest accepted 11)
+
+note: judge: rusty-kaspa consensus validator 2.1.0 in process (mempool relay policy not applied)
+
+kaspa-redteam v0.18.0  sas.sil  (library v0.11.0, covenant target)
+ 2 attacks run   2 survived   32 skipped   0 FINDINGS, 1 PATH UNEXPLORED   0.1s
+
+  SIG-01  survived  Spend a signed path with an invalid signature    2 attempts rejected
+  SIG-02  survived  Sign with the attacker's own key                 2 attempts rejected
+  BOR-01  skipped   A stranger borrows the coin it holds and bricks it no coin the covenant holds was bricked by a borrow (where a borrow only moves it, see BOR-02)
+  BOR-02  skipped   A stranger borrows the coin it holds             no explored spend lets a stranger borrow a coin the covenant holds (see BOR-01)
+  BOR-03  skipped   A borrow takes the coin                          no token program with a borrowed receive among the explored paths
+  BOR-04  skipped   A borrow adds nothing                            no token program with a borrowed receive among the explored paths
+  BOR-05  skipped   A borrow takes the coin's KAS                    no token program with a borrowed receive among the explored paths
+  BOR-06  skipped   A borrow without the borrow key                  no token program with a borrowed receive among the explored paths
+  BOR-07  skipped   A borrow rewrites the borrow settings            no token program with a borrowed receive among the explored paths
+  FAM-01  skipped   Mint more than allowed                           no explored spend creates coins of another program (give the project's files together)
+  FAM-02  skipped   Mint to the attacker                             no explored spend creates coins of another program (give the project's files together)
+  FAM-03  skipped   Mint one coin twice                              no explored spend creates coins of another program (give the project's files together)
+  FAM-04  skipped   Coin of the right program, wrong family          no explored spend creates coins of another program (give the project's files together)
+  FAM-05  skipped   Authority does not continue                      no explored spend creates coins of another program (give the project's files together)
+  FAM-06  skipped   Replay the same proof on the next state          no explored spend creates coins of another program (give the project's files together)
+  FAM-07  skipped   Start the family a second time                   no explored spend creates coins of another program (give the project's files together)
+  FAM-08  skipped   Hand out the minting power                       no explored spend creates coins of another program (give the project's files together)
+  FAM-09  skipped   Take tokens without paying                       no explored spend creates coins of another program (give the project's files together)
+  FAM-10  skipped   Sweep coins sent to the covenant                 no explored spend creates coins of another program (give the project's files together)
+  FEE-01  skipped   Route value to the miner fee                     no explored path this attack applies to
+  FEE-02  skipped   Keep what the fee allowance leaves               no real transaction with a path anyone may spend (this attack measures a fee allowance against the fee a real spend paid: kaspa-redteam fetch <txid>, or a baseline file)
+  IN-01   skipped   Two covenant coins, one shared set of outputs    no explored path this attack applies to
+  IN-02   skipped   Attacker's coin at input 0, covenant moved behind it no explored path this attack applies to
+  ORC-04  skipped   Reading signed by the attacker's own key         no explored path this attack applies to
+  OUT-01  skipped   Correct value, attacker's script                 no explored path this attack applies to
+  OUT-02  skipped   Correct script, reduced value                    no explored path this attack applies to
+  OUT-03  skipped   Valid output 0, skim a later output              no explored permissionless path creates more than one output
+  OUT-04  skipped   Keep what the fixed payouts leave over           no explored permissionless path leaves value unclaimed
+  SEC-01  skipped   Front-run a revealed secret or reading           no explored path this attack applies to
+  ST-01   skipped   Rewrite the recorded owner of the next state     no explored permissionless path carries a key in its next state
+  ZK-01   skipped   Change the data, keep the proof                  no real transaction here carries a Groth16 proof. These attacks run on transactions that happened (kaspa-redteam fetch <txid>, or a baseline file); from sources, a proof-checked path is spent with the tool's own test key instead
+  ZK-02   skipped   Another real proof under this data               no real transaction here carries a Groth16 proof. These attacks run on transactions that happened (kaspa-redteam fetch <txid>, or a baseline file); from sources, a proof-checked path is spent with the tool's own test key instead
+  ZK-03   skipped   Replay a proof on another coin                   no real transaction here carries a Groth16 proof. These attacks run on transactions that happened (kaspa-redteam fetch <txid>, or a baseline file); from sources, a proof-checked path is spent with the tool's own test key instead
+  ZK-04   skipped   The same statement, a different proof            no real transaction here carries a Groth16 proof. These attacks run on transactions that happened (kaspa-redteam fetch <txid>, or a baseline file); from sources, a proof-checked path is spent with the tool's own test key instead
+
+Spend map (who can spend each path, as found by search)
+  recharger            unexplored: no accepted spend among 728 candidates (signers x arguments x outputs x locks); pass --arg values or import a baseline (--baseline)
+  retour               signed by ownerKey; from a 10 KAS coin pays 9.9999 KAS to retourSpkHash
+
+note: path `recharger` unexplored (no accepted spend among 728 candidates (signers x arguments x outputs x locks); pass --arg values or import a baseline (--baseline)); attacks did not cover it
+note: judge: rusty-kaspa consensus validator 2.1.0 in process (mempool relay policy not applied)
+
+kaspa-redteam v0.18.0  recharge-baseline.json (real transactions)  (library v0.11.0, covenant target)
+ 5 attacks run   5 survived   29 skipped   PASSED: 0 FINDINGS   0.2s
+
+  FEE-01  survived  Route value to the miner fee                     3 attempts rejected
+  IN-01   survived  Two covenant coins, one shared set of outputs    6 attempts rejected
+  IN-02   survived  Attacker's coin at input 0, covenant moved behind it 3 attempts rejected
+  OUT-01  survived  Correct value, attacker's script                 6 attempts rejected
+  OUT-02  survived  Correct script, reduced value                    3 attempts rejected
+  BOR-01  skipped   A stranger borrows the coin it holds and bricks it no coin the covenant holds was bricked by a borrow (where a borrow only moves it, see BOR-02)
+  BOR-02  skipped   A stranger borrows the coin it holds             no explored spend lets a stranger borrow a coin the covenant holds (see BOR-01)
+  BOR-03  skipped   A borrow takes the coin                          no token program with a borrowed receive among the explored paths
+  BOR-04  skipped   A borrow adds nothing                            no token program with a borrowed receive among the explored paths
+  BOR-05  skipped   A borrow takes the coin's KAS                    no token program with a borrowed receive among the explored paths
+  BOR-06  skipped   A borrow without the borrow key                  no token program with a borrowed receive among the explored paths
+  BOR-07  skipped   A borrow rewrites the borrow settings            no token program with a borrowed receive among the explored paths
+  FAM-01  skipped   Mint more than allowed                           no explored spend creates coins of another program (give the project's files together)
+  FAM-02  skipped   Mint to the attacker                             no explored spend creates coins of another program (give the project's files together)
+  FAM-03  skipped   Mint one coin twice                              no explored spend creates coins of another program (give the project's files together)
+  FAM-04  skipped   Coin of the right program, wrong family          no explored spend creates coins of another program (give the project's files together)
+  FAM-05  skipped   Authority does not continue                      no explored spend creates coins of another program (give the project's files together)
+  FAM-06  skipped   Replay the same proof on the next state          no explored spend creates coins of another program (give the project's files together)
+  FAM-07  skipped   Start the family a second time                   no explored spend creates coins of another program (give the project's files together)
+  FAM-08  skipped   Hand out the minting power                       no explored spend creates coins of another program (give the project's files together)
+  FAM-09  skipped   Take tokens without paying                       no explored spend creates coins of another program (give the project's files together)
+  FAM-10  skipped   Sweep coins sent to the covenant                 no explored spend creates coins of another program (give the project's files together)
+  FEE-02  skipped   Keep what the fee allowance leaves               no real spend here leaves its sender room to keep anything: every output is at the least its script allows
+  ORC-04  skipped   Reading signed by the attacker's own key         no explored path this attack applies to
+  OUT-03  skipped   Valid output 0, skim a later output              no explored permissionless path creates more than one output
+  OUT-04  skipped   Keep what the fixed payouts leave over           no explored permissionless path leaves value unclaimed
+  SEC-01  skipped   Front-run a revealed secret or reading           no explored path this attack applies to
+  SIG-01  skipped   Spend a signed path with an invalid signature    no explored path this attack applies to
+  SIG-02  skipped   Sign with the attacker's own key                 no explored path this attack applies to
+  ST-01   skipped   Rewrite the recorded owner of the next state     no explored permissionless path carries a key in its next state
+  ZK-01   skipped   Change the data, keep the proof                  no real transaction here carries a Groth16 proof. These attacks run on transactions that happened (kaspa-redteam fetch <txid>, or a baseline file); from sources, a proof-checked path is spent with the tool's own test key instead
+  ZK-02   skipped   Another real proof under this data               no real transaction here carries a Groth16 proof. These attacks run on transactions that happened (kaspa-redteam fetch <txid>, or a baseline file); from sources, a proof-checked path is spent with the tool's own test key instead
+  ZK-03   skipped   Replay a proof on another coin                   no real transaction here carries a Groth16 proof. These attacks run on transactions that happened (kaspa-redteam fetch <txid>, or a baseline file); from sources, a proof-checked path is spent with the tool's own test key instead
+  ZK-04   skipped   The same statement, a different proof            no real transaction here carries a Groth16 proof. These attacks run on transactions that happened (kaspa-redteam fetch <txid>, or a baseline file); from sources, a proof-checked path is spent with the tool's own test key instead
+
+Spend map (who can spend each path, as found by search)
+  absorb+recharger (imported) anyone, no signature; from 2 inputs worth 13 KAS pays 12.97 KAS to script aa20eb15452e9993.. [imported]
+  absorb+recharger (dépôt minimal) (imported) anyone, no signature; from 2 inputs worth 3.53 KAS pays 3.5 KAS to script aa20eb15452e9993.. [imported]
+  ownerControl+recharger (petit dépôt) (imported) a user holding the baseline's listed key (the tool re-signs); from 2 inputs worth 3.04 KAS pays 3.01 KAS to script aa20eb15452e9993.. [imported]
+
+note: real transactions: no covenant input under test is the program of coeur.sil, sas.sil as compiled here (constructor values differ from the deployed ones?); give them with --args to match
+note: OUT-04: on 2 real transaction(s) what the outputs leave is the fee a wallet pays for a transaction of that weight (100 sompi per gram of its heaviest mass, storage mass included; `absorb+recharger (imported)` weighs 201489 grams and left 0.03 KAS), so there is nothing left over to keep
+note: FEE-02 measured 1 transaction(s), one of each shape (same number of inputs and outputs, same fee); 2 more of the same shapes were not repeated
+note: 3 baseline transaction(s) imported and attacked as given
+note: judge: rusty-kaspa consensus validator 2.1.0 in process (mempool relay policy not applied)

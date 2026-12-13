@@ -196,3 +196,47 @@ fn taille_du_sas() {
     // v0.2 : 227 octets ; la règle « retour sans lignée » en ajoute 37 (l'identifiant nul, 33 octets).
     assert!(n < 270, "le sas doit rester minimal ({n} octets)");
 }
+
+/// Fichier de transactions honnêtes (format kaspa-redteam/baseline/1) pour l'outil d'attaque de
+/// Kaspero Labs : le chemin `recharger` du sas, avec la pièce du coffre (`absorb` ou `ownerControl`),
+/// que sa recherche automatique n'atteint pas seule. Écrit dans $BASELINE_SORTIE (ignoré sinon).
+#[test]
+fn exporter_baseline_recharge() {
+    let Ok(sortie) = std::env::var("BASELINE_SORTIE") else { return };
+    let c = coffre(2);
+    let s = sas(&c);
+    let m = spk(&c);
+    let construire = |entrees: &[In], outputs: Vec<TransactionOutput>, chemin: &str| -> serde_json::Value {
+        let lignees: Vec<Option<Hash>> = entrees.iter().map(|e| if e.2 == "recharger" { None } else { Some(LIGNEE) }).collect();
+        let inputs = (0..entrees.len())
+            .map(|i| TransactionInput::new_with_compute_budget(TransactionOutpoint::new(TransactionId::from_bytes([3; 32]), i as u32), vec![], 0, 1000))
+            .collect();
+        let mut tx = Transaction::new(1, inputs, outputs, 0, Default::default(), 0, vec![]);
+        let utxos: Vec<UtxoEntry> = entrees.iter().zip(&lignees).map(|((a, v, _, _), l)| UtxoEntry::new(*v, spk(a), 0, false, *l)).collect();
+        for (i, (a, _, entree, signe)) in entrees.iter().enumerate() {
+            let args: Vec<ArtifactValue> = match signe {
+                Some(cle) => {
+                    let r = SigHashReusedValuesUnsync::new();
+                    let h = calc_schnorr_signature_hash(&PopulatedTransaction::new(&tx, utxos.clone()), i, SIG_HASH_ALL, &r);
+                    let mut sig = kp(*cle).sign_schnorr(Message::from_digest_slice(h.as_bytes().as_slice()).unwrap()).as_ref().to_vec();
+                    sig.push(SIG_HASH_ALL.to_u8());
+                    vec![ArtifactValue::from(sig)]
+                }
+                None => vec![],
+            };
+            let mut ss = encode_entry_sig_script(a, entree, &args).unwrap();
+            ss.extend(push_redeem_script(&bytecode(a)));
+            tx.inputs[i].signature_script = ss;
+        }
+        assert!((0..entrees.len()).all(|i| execute_input_with_covenants(tx.clone(), utxos.clone(), i).is_ok()), "transaction honnête acceptée : {chemin}");
+        serde_json::json!({ "path": chemin, "tx": serde_json::to_value(&tx).unwrap(), "utxos": serde_json::to_value(&utxos).unwrap() })
+    };
+    let honnetes = vec![
+        construire(&[(&c, V, "absorb", None), (&s, D, "recharger", None)], vec![liee(V + D - FEE, m.clone(), LIGNEE, 0)], "absorb+recharger"),
+        construire(&[(&c, V, "absorb", None), (&s, C as u64 + FEE, "recharger", None)], vec![liee(V + C as u64, m.clone(), LIGNEE, 0)], "absorb+recharger (dépôt minimal)"),
+        construire(&[(&c, V, "ownerControl", Some(1)), (&s, 1_000_000 + FEE, "recharger", None)], vec![liee(V + 1_000_000, m.clone(), LIGNEE, 0)], "ownerControl+recharger (petit dépôt)"),
+    ];
+    let cle_proprietaire: String = [1u8; 32].iter().map(|b| format!("{b:02x}")).collect();
+    let fichier = serde_json::json!({ "format": "kaspa-redteam/baseline/1", "daaScore": 10_000_000u64, "keys": [cle_proprietaire], "transactions": honnetes });
+    std::fs::write(&sortie, serde_json::to_string_pretty(&fichier).unwrap()).unwrap();
+}
