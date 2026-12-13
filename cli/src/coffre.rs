@@ -277,9 +277,9 @@ pub fn adresse_retour(e: Option<&EtatCoeur>, owner_pk: &[u8]) -> Res<Address> {
 
 /// Adresse de retour saisie par l'utilisateur : une adresse du réseau de test, valide.
 pub fn valider_retour(a: &str) -> Res<Address> {
-    let adr = Address::try_from(a.trim()).map_err(|_| format!("adresse de retour invalide : {a}"))?;
+    let adr = Address::try_from(a.trim()).map_err(|_| crate::langue::trf(format!("adresse de retour invalide : {a}"), format!("invalid return address: {a}")))?;
     if adr.prefix != Prefix::Testnet {
-        return Err("adresse de retour : une adresse du réseau de test (kaspatest:…) est attendue".into());
+        return Err(crate::langue::tr("adresse de retour : une adresse du réseau de test (kaspatest:…) est attendue", "return address: a test network address (kaspatest:…) is expected").into());
     }
     Ok(adr)
 }
@@ -326,7 +326,7 @@ pub fn coeur_selon(e: Option<&EtatCoeur>, owner_pk: &[u8], agent_pk: &[u8]) -> R
     // Red team v0.11, O1 : un coffre v0.10 n'est pas relu comme un coffre v0.11 (autre script, autre adresse).
     if let Some(e) = e.filter(|_| c.destinataire.is_some()) {
         if crate::coffre092::est_coffre_v010(&c, e) {
-            return Err("coffre à destinataire imposé créé en cœur v0.10 (essai du 3 déc. 2026, retiré) : cet outil ne relit que la v0.11, dont le script et l'adresse diffèrent. Ses pièces sont intactes à son adresse v0.10 ; pour le fermer, utilisez une version de l'outil qui gère la v0.10, avec ce même fichier d'état. Rien n'a été envoyé.".into());
+            return Err(crate::langue::tr("coffre à destinataire imposé créé en cœur v0.10 (essai du 3 déc. 2026, retiré) : cet outil ne relit que la v0.11, dont le script et l'adresse diffèrent. Ses pièces sont intactes à son adresse v0.10 ; pour le fermer, utilisez une version de l'outil qui gère la v0.10, avec ce même fichier d'état. Rien n'a été envoyé.", "fixed-payee vault created with core v0.10 (trial of 3 Dec 2026, withdrawn): this tool only reads v0.11, whose script and address differ. Its coins are intact at its v0.10 address; to close it, use a version of the tool that handles v0.10, with this same state file. Nothing was sent.").into());
         }
     }
     Ok(c)
@@ -338,7 +338,7 @@ pub fn version_a_creer(plafond_coeur: Option<&str>, destinataire: Option<&str>) 
     Ok(match (plafond_coeur == Some("v0.7"), destinataire.is_some()) {
         // Le cœur v0.7 ne sait pas imposer un destinataire : créer quand même donnerait un coffre
         // LIBRE à qui en a demandé un bridé.
-        (true, true) => return Err("destinataire imposé demandé (--destinataire ou PLAFOND_DESTINATAIRE) avec PLAFOND_COEUR=v0.7 : le cœur v0.7 ne l'impose pas ; retirez l'un des deux".into()),
+        (true, true) => return Err(crate::langue::tr("destinataire imposé demandé (--destinataire ou PLAFOND_DESTINATAIRE) avec PLAFOND_COEUR=v0.7 : le cœur v0.7 ne l'impose pas ; retirez l'un des deux", "fixed payee requested (--destinataire or PLAFOND_DESTINATAIRE) with PLAFOND_COEUR=v0.7: core v0.7 does not enforce it; remove one of the two").into()),
         (true, false) => VERSION,
         (false, true) => VERSION_V011,
         (false, false) => VERSION_V092,
@@ -351,13 +351,13 @@ pub fn args_deployer(args: &[String]) -> Res<(Option<String>, Option<String>)> {
     let mut i = 0;
     while i < args.len() {
         if args[i] == "--destinataire" {
-            let d = args.get(i + 1).filter(|d| !d.starts_with("--")).ok_or("--destinataire attend une adresse")?;
+            let d = args.get(i + 1).filter(|d| !d.starts_with("--")).ok_or_else(|| crate::langue::tr("--destinataire attend une adresse", "--destinataire expects an address"))?;
             if destinataire.replace(d.clone()).is_some() {
-                return Err("--destinataire donné deux fois : un coffre n'a qu'un destinataire imposé".into());
+                return Err(crate::langue::tr("--destinataire donné deux fois : un coffre n'a qu'un destinataire imposé", "--destinataire given twice: a vault has only one fixed payee").into());
             }
             i += 2;
         } else if args[i].starts_with("--") {
-            return Err(format!("option inconnue pour `deployer` : {}", args[i]).into());
+            return Err(crate::langue::trf(format!("option inconnue pour `deployer` : {}", args[i]), format!("unknown option for `deployer`: {}", args[i])).into());
         } else {
             libres.push(args[i].clone());
             i += 1;
@@ -365,7 +365,7 @@ pub fn args_deployer(args: &[String]) -> Res<(Option<String>, Option<String>)> {
     }
     // Rien n'est ignoré : une seconde adresse sans drapeau est sans doute un destinataire oublié.
     if libres.len() > 1 {
-        return Err(format!("argument en trop pour `deployer` : {} (pour imposer un destinataire : --destinataire <adresse>)", libres[1]).into());
+        return Err(crate::langue::trf(format!("argument en trop pour `deployer` : {} (pour imposer un destinataire : --destinataire <adresse>)", libres[1]), format!("extra argument for `deployer`: {} (to fix a payee: --destinataire <address>)", libres[1])).into());
     }
     Ok((libres.pop(), destinataire))
 }
@@ -380,7 +380,7 @@ pub fn destinataire_de(e: &EtatCoeur) -> Res<Option<[u8; 32]>> {
         None => Ok(None),
         Some(a) => {
             if lignee_de(Some(e)).is_none() {
-                return Err("fichier d'état incohérent : un destinataire imposé est inscrit, mais ce coffre n'a pas de lignée (cœur v0.7 ou v0.6) et son script n'en impose aucun".into());
+                return Err(crate::langue::tr("fichier d'état incohérent : un destinataire imposé est inscrit, mais ce coffre n'a pas de lignée (cœur v0.7 ou v0.6) et son script n'en impose aucun", "inconsistent state file: a fixed payee is recorded, but this vault has no lineage (core v0.7 or v0.6) and its script enforces none").into());
             }
             let adr = destinataire_exact(a)?;
             Ok(Some(crate::sequestre::spk_hash(&pay_to_address_script(&adr))))
@@ -394,7 +394,7 @@ pub fn destinataire_de(e: &EtatCoeur) -> Res<Option<[u8; 32]>> {
 pub fn destinataire_exact(a: &str) -> Res<Address> {
     let adr = valider_destinataire(a)?;
     if adr.to_string() != a {
-        return Err(format!("adresse de destinataire imposé : forme inattendue (attendu exactement {adr})").into());
+        return Err(crate::langue::trf(format!("adresse de destinataire imposé : forme inattendue (attendu exactement {adr})"), format!("fixed payee address: unexpected form (expected exactly {adr})")).into());
     }
     Ok(adr)
 }
@@ -403,10 +403,10 @@ pub fn destinataire_exact(a: &str) -> Res<Address> {
 /// accepterait ces coffres ; c'est à l'outil de ne pas les créer.
 pub fn controler_destinataire(dest: &Address, retour: &Address, agent_pk: &[u8]) -> Res<()> {
     if dest == retour {
-        return Err("le destinataire imposé ne peut pas être l'adresse de retour".into());
+        return Err(crate::langue::tr("le destinataire imposé ne peut pas être l'adresse de retour", "the fixed payee cannot be the return address").into());
     }
     if destinataire_sans_effet(dest, agent_pk, None).is_some() {
-        return Err("le destinataire imposé ne peut pas être une adresse de la clé de l'agent : qui volerait cette clé se paierait lui-même".into());
+        return Err(crate::langue::tr("le destinataire imposé ne peut pas être une adresse de la clé de l'agent : qui volerait cette clé se paierait lui-même", "the fixed payee cannot be an address of the agent's key: whoever stole that key would pay themselves").into());
     }
     Ok(())
 }
@@ -433,9 +433,9 @@ pub fn destinataire_sans_effet(dest: &Address, agent_pk: &[u8], retour: Option<&
 
 /// Adresse de destinataire imposé : une adresse du réseau de test, comme l'adresse de retour.
 pub fn valider_destinataire(a: &str) -> Res<Address> {
-    let adr = Address::try_from(a.trim()).map_err(|_| format!("adresse de destinataire invalide : {a}"))?;
+    let adr = Address::try_from(a.trim()).map_err(|_| crate::langue::trf(format!("adresse de destinataire invalide : {a}"), format!("invalid payee address: {a}")))?;
     if adr.prefix != Prefix::Testnet {
-        return Err("destinataire imposé : une adresse du réseau de test (kaspatest:…) est attendue".into());
+        return Err(crate::langue::tr("destinataire imposé : une adresse du réseau de test (kaspatest:…) est attendue", "fixed payee: a test network address (kaspatest:…) is expected").into());
     }
     Ok(adr)
 }
@@ -468,7 +468,7 @@ pub fn du_coffre(pieces: Vec<Piece>, lignee: Option<Hash>) -> (Vec<Piece>, Vec<P
 }
 
 pub fn adresse(art: &SilAbiArtifact) -> Res<Address> {
-    Ok(extract_script_pub_key_address(&vault_spk(art), Prefix::Testnet).map_err(|_| "adresse de coffre invalide")?)
+    Ok(extract_script_pub_key_address(&vault_spk(art), Prefix::Testnet).map_err(|_| crate::langue::tr("adresse de coffre invalide", "invalid vault address"))?)
 }
 
 #[derive(Clone, Debug)]
@@ -513,7 +513,7 @@ pub async fn financer(c: &KaspaRpcClient, owner: &Keypair, montant: u64) -> Res<
         }
     }
     if total < montant + FEE * inputs.len().max(1) as u64 {
-        return Err(format!("solde du propriétaire insuffisant : {} TKAS, il en faut {}", total as f64 / 1e8, (montant + FEE) as f64 / 1e8).into());
+        return Err(crate::langue::trf(format!("solde du propriétaire insuffisant : {} TKAS, il en faut {}", total as f64 / 1e8, (montant + FEE) as f64 / 1e8), format!("owner balance too low: {} TKAS, {} needed", total as f64 / 1e8, (montant + FEE) as f64 / 1e8)).into());
     }
     Ok((entries, inputs, total))
 }
@@ -524,7 +524,7 @@ pub async fn envoyer(c: &KaspaRpcClient, de: &Keypair, vers: &ScriptPublicKey, m
     let (entries, inputs, total) = financer(c, de, montant).await?;
     let fee = FEE * inputs.len() as u64;
     let mut outputs = vec![TransactionOutput::new(montant, vers.clone())];
-    let rendu = total.checked_sub(montant + fee).ok_or("solde insuffisant pour ce montant et les frais")?;
+    let rendu = total.checked_sub(montant + fee).ok_or_else(|| crate::langue::tr("solde insuffisant pour ce montant et les frais", "balance too low for this amount and the fees"))?;
     if rendu > 0 {
         outputs.push(TransactionOutput::new(rendu, pay_to_address_script(&address(de))));
     }
@@ -570,7 +570,7 @@ pub async fn deployer(owner: &Keypair, agent: &Keypair) -> Res<String> {
 /// Crée le coffre avec une adresse de retour : `None` = l'adresse du propriétaire (par défaut).
 pub async fn deployer_vers(owner: &Keypair, agent: &Keypair, retour: Option<&str>) -> Res<String> {
     if charger().is_some() || load_state().is_ok() {
-        return Err("un coffre est déjà déployé".into());
+        return Err(crate::langue::tr("un coffre est déjà déployé", "a vault is already deployed").into());
     }
     // Nouveaux coffres : cœur v0.9.2, à lignée. PLAFOND_COEUR=v0.7 garde l'ancien cœur (essais de
     // comparaison) ; les coffres v0.7 existants restent gérés par les fonctions ci-dessous.
@@ -673,7 +673,7 @@ pub fn tx_regonfler(
     let mut inputs = vec![TransactionInput::new_with_compute_budget(op, vec![], 0, coeur::CB_OWNER)];
     inputs.extend(inputs_p);
     let fee = FEE * inputs.len() as u64;
-    let rendu = total_p.checked_sub(montant + fee).ok_or("solde du propriétaire insuffisant pour l'apport et les frais")?;
+    let rendu = total_p.checked_sub(montant + fee).ok_or_else(|| crate::langue::tr("solde du propriétaire insuffisant pour l'apport et les frais", "owner balance too low for the deposit and the fees"))?;
     let mut outputs = vec![TransactionOutput::new(valeur + montant, vault_spk(art))];
     if rendu > 0 {
         outputs.push(TransactionOutput::new(rendu, pay_to_address_script(&address(owner))));
@@ -693,7 +693,7 @@ pub fn tx_regonfler(
 /// progressivement, au rythme du mandat. La courbe promise reste une borne juste : l'apport est
 /// noté comme une racine à sa date, et la pièce regonflée a déjà sa propre courbe.
 pub async fn recharger(owner: &Keypair, agent: &Keypair, montant: u64) -> Res<String> {
-    let mut e = charger().ok_or("aucun coffre déployé")?;
+    let mut e = charger().ok_or_else(|| crate::langue::tr("aucun coffre déployé", "no vault deployed"))?;
     if lignee_de(Some(&e)).is_some() {
         return crate::coffre092::ajouter(owner, agent, montant).await;
     }
@@ -706,7 +706,7 @@ pub async fn recharger(owner: &Keypair, agent: &Keypair, montant: u64) -> Res<St
         Recharge::Nouvelle => (verser(&c, owner, &art, montant, 1).await?, "pièce recréée"),
         Recharge::Attendre => {
             liberer(&c).await?;
-            return Err("le coffre attend la confirmation d'une opération : réessayer dans quelques secondes".into());
+            return Err(crate::langue::tr("le coffre attend la confirmation d'une opération : réessayer dans quelques secondes", "the vault is waiting for an operation to be confirmed: try again in a few seconds").into());
         }
         Recharge::Regonfler(op, valeur) => {
             // Une entrée de plus que `verser` (la pièce du coffre) : `financer` prévoit ces frais.
@@ -716,7 +716,7 @@ pub async fn recharger(owner: &Keypair, agent: &Keypair, montant: u64) -> Res<St
                 Ok(id) => (id.to_string(), "pièce existante regonflée, rythme inchangé"),
                 Err(err) => {
                     liberer(&c).await?;
-                    return Err(format!("rechargement refusé ({err}) : un achat utilise peut-être cette pièce, réessayer").into());
+                    return Err(crate::langue::trf(format!("rechargement refusé ({err}) : un achat utilise peut-être cette pièce, réessayer"), format!("top-up refused ({err}): a purchase may be using this coin, try again")).into());
                 }
             }
         }
@@ -810,7 +810,7 @@ pub fn en_cours_oublier(chemin: &str, requete: &str) {
 }
 
 pub fn en_cours_de(tx: &Transaction, requete: String) -> Res<EnCours> {
-    let i = tx.inputs.first().ok_or("transaction sans entrée")?.previous_outpoint;
+    let i = tx.inputs.first().ok_or_else(|| crate::langue::tr("transaction sans entrée", "transaction without input"))?.previous_outpoint;
     Ok(EnCours { requete, txid: tx.id().to_string(), entree: format!("{}:{}", i.transaction_id, i.index), tx: hex::encode(borsh::to_vec(tx)?) })
 }
 
@@ -856,11 +856,11 @@ pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptP
     if let Some(d) = coeur.destinataire {
         if crate::sequestre::spk_hash(&dest) != d && !forcer {
             let adr = etat.as_ref().and_then(|e| e.destinataire.clone()).unwrap_or_default();
-            return Err(format!("refusé localement : ce coffre ne peut payer que son destinataire imposé ({adr})").into());
+            return Err(crate::langue::trf(format!("refusé localement : ce coffre ne peut payer que son destinataire imposé ({adr})"), format!("refused locally: this vault can only pay its fixed payee ({adr})")).into());
         }
     }
     if spent as i64 > coeur.capacite && !forcer {
-        return Err(format!("refusé localement : {} TKAS (frais compris) dépasse le plafond par achat de {} TKAS", spent as f64 / 1e8, coeur.capacite as f64 / 1e8).into());
+        return Err(crate::langue::trf(format!("refusé localement : {} TKAS (frais compris) dépasse le plafond par achat de {} TKAS", spent as f64 / 1e8, coeur.capacite as f64 / 1e8), format!("refused locally: {} TKAS (fees included) exceeds the per-purchase cap of {} TKAS", spent as f64 / 1e8, coeur.capacite as f64 / 1e8)).into());
     }
     let c = connect_silencieux().await?;
     let requete = requete_payer(&dest, montant);
@@ -884,7 +884,7 @@ pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptP
         // L1 : seules les pièces de la lignée sont le budget (coffre v0.7 : toutes).
         let ps = du_coffre(pieces(&c, &art).await?, lignee).0;
         if forcer {
-            let p = ps.iter().filter(|p| p.creation.is_some()).max_by_key(|p| p.valeur).cloned().ok_or("aucune pièce confirmée dans le coffre")?;
+            let p = ps.iter().filter(|p| p.creation.is_some()).max_by_key(|p| p.valeur).cloned().ok_or_else(|| crate::langue::tr("aucune pièce confirmée dans le coffre", "no confirmed coin in the vault"))?;
             break (p, now);
         }
         if let Some(p) = piece_prete(&coeur, &ps, now, spent) {
@@ -892,11 +892,11 @@ pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptP
         }
         let Some(d) = delai(&coeur, &ps, now, spent) else {
             liberer(&c).await?;
-            return Err("refusé localement : aucune pièce du coffre ne couvre ce montant (coffre vide ou gelé)".into());
+            return Err(crate::langue::tr("refusé localement : aucune pièce du coffre ne couvre ce montant (coffre vide ou gelé)", "refused locally: no vault coin covers this amount (vault empty or frozen)").into());
         };
         if debut.elapsed().as_secs() + d / 10 > attente_max {
             liberer(&c).await?;
-            return Err(format!("budget pas encore disponible : prochain paiement de ce montant possible dans {} s", d / 10 + 1).into());
+            return Err(crate::langue::trf(format!("budget pas encore disponible : prochain paiement de ce montant possible dans {} s", d / 10 + 1), format!("budget not available yet: next payment of this amount possible in {} s", d / 10 + 1)).into());
         }
         tokio::time::sleep(Duration::from_secs((d / 10 + 1).min(30))).await;
     };
@@ -934,7 +934,7 @@ pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptP
             en_cours_oublier(&chemin, &requete);
             Ok(id.to_string())
         }
-        Err(err) if forcer => Err(format!("REFUSÉ par le réseau : {err}").into()),
+        Err(err) if forcer => Err(crate::langue::trf(format!("REFUSÉ par le réseau : {err}"), format!("REFUSED by the network: {err}")).into()),
         Err(err) => Err(format!(
             "REFUSÉ par le réseau : {err} (transaction {} gardée : relancer la même demande la rediffusera ou constatera son inscription, sans signer de second paiement)",
             tx.id()
@@ -951,7 +951,7 @@ async fn reprendre(c: &KaspaRpcClient, rec: &EnCours, sort: Sort) -> Res<String>
             Ok(rec.txid.clone())
         }
         Sort::EnAttente => {
-            let tx: Transaction = borsh::from_slice(&hex::decode(&rec.tx)?).map_err(|_| "paiement en cours illisible")?;
+            let tx: Transaction = borsh::from_slice(&hex::decode(&rec.tx)?).map_err(|_| crate::langue::tr("paiement en cours illisible", "pending payment unreadable"))?;
             match c.submit_transaction(garde_diffusion(&tx)?, false).await {
                 Ok(_) => Ok(rec.txid.clone()),
                 Err(err) => Err(format!(
@@ -1025,7 +1025,7 @@ pub fn tx_gel(coeur: &Coeur, art: &SilAbiArtifact, lot: &[Piece], owner: &Keypai
         let par_piece = frais.div_ceil(lot.len().max(1) as u64);
         lot.iter().map(|p| TransactionOutput::new(p.valeur - par_piece.min(coeur.capacite.max(0) as u64).min(p.valeur / 3), spk.clone())).collect()
     } else {
-        vec![TransactionOutput::new(total.checked_sub(frais).ok_or("lot trop petit pour les frais du gel")?, spk)]
+        vec![TransactionOutput::new(total.checked_sub(frais).ok_or_else(|| crate::langue::tr("lot trop petit pour les frais du gel", "batch too small for the freeze fees"))?, spk)]
     };
     let mut tx = Transaction::new(1, inputs, sorties, 0, Default::default(), 0, vec![]);
     for i in 0..tx.inputs.len() {
@@ -1057,7 +1057,7 @@ pub fn gel_txs(coeur: &Coeur, art: &SilAbiArtifact, lot: &[Piece], owner: &Keypa
     let mut essai = None;
     for _ in 0..4 {
         let (tx, entries) = tx_gel(coeur, art, lot, owner, dest, frais)?;
-        let m = masse::masses(&tx, &entries).ok_or("masse du gel incalculable")?;
+        let m = masse::masses(&tx, &entries).ok_or_else(|| crate::langue::tr("masse du gel incalculable", "freeze mass cannot be computed"))?;
         let besoin = m.compute.max(m.storage).max(m.transient) * SOMPI_PAR_GRAMME * (1 + tentative);
         essai = Some((tx, m));
         if besoin <= frais {
@@ -1070,7 +1070,7 @@ pub fn gel_txs(coeur: &Coeur, art: &SilAbiArtifact, lot: &[Piece], owner: &Keypa
         return Ok(vec![tx]);
     }
     if lot.len() == 1 {
-        return Err("pièce impossible à geler seule : masse au-delà de la limite du réseau".into());
+        return Err(crate::langue::tr("pièce impossible à geler seule : masse au-delà de la limite du réseau", "coin cannot be frozen alone: mass above the network limit").into());
     }
     let (a, b) = lot.split_at(lot.len() / 2);
     let mut txs = gel_txs(coeur, art, a, owner, dest, tentative)?;
@@ -1191,17 +1191,17 @@ pub async fn geler(owner: &Keypair, agent: &Keypair) -> Res<String> {
     let reste = lots(&pieces(&c, &art).await?).concat();
     liberer(&c).await?;
     if !reste.is_empty() {
-        return Err(format!("gel incomplet : {} pièce(s) utilisables encore dans le coffre, relancer", reste.len()).into());
+        return Err(crate::langue::trf(format!("gel incomplet : {} pièce(s) utilisables encore dans le coffre, relancer", reste.len()), format!("incomplete freeze: {} coin(s) still usable in the vault, run again", reste.len())).into());
     }
     if !stable {
-        return Err("gel envoyé mais pas encore confirmé de façon stable : relancer pour vérifier".into());
+        return Err(crate::langue::tr("gel envoyé mais pas encore confirmé de façon stable : relancer pour vérifier", "freeze sent but not yet stably confirmed: run again to check").into());
     }
     if ids.is_empty() {
         // Rien à rapatrier et coffre stable : déjà gelé (par exemple par un gel précédent qui a
         // gagné une course). L'état local n'a plus rien à suivre ; le garder ferait afficher
         // l'argent rapatrié comme une perte.
         let _ = fs::remove_file(state_path());
-        return Err("coffre déjà vide".into());
+        return Err(crate::langue::tr("coffre déjà vide", "vault already empty").into());
     }
     let _ = fs::remove_file(state_path());
     Ok(ids.join(","))

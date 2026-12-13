@@ -1319,8 +1319,8 @@ async fn main() -> Res<()> {
                 });
                 match r {
                     Ok(txid) => println!("{}", crate::langue::trf(format!("Paiement accepté par le réseau : {}", explorer(&txid)), format!("Payment accepted by the network: {}", explorer(&txid)))),
-                    Err(e) if e.to_string().starts_with("REFUSÉ") => {
-                        println!("Paiement {e}");
+                    Err(e) if e.to_string().starts_with("REFUSÉ") || e.to_string().starts_with("REFUSED") => {
+                        println!("{}", crate::langue::trf(format!("Paiement {e}"), format!("Payment {e}")));
                         std::process::exit(2);
                     }
                     Err(e) => return Err(e),

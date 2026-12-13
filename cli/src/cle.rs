@@ -59,7 +59,7 @@ fn aad(publique: &str) -> Vec<u8> {
 #[cfg_attr(not(test), allow(dead_code))] // format v1, conservé pour la lecture et les tests
 pub fn chiffrer(k: &Keypair, mot_de_passe: &str) -> Res<Fichier> {
     if mot_de_passe.chars().count() < MOT_DE_PASSE_MIN {
-        return Err(format!("mot de passe trop court ({MOT_DE_PASSE_MIN} caractères minimum)").into());
+        return Err(crate::langue::trf(format!("mot de passe trop court ({MOT_DE_PASSE_MIN} caractères minimum)"), format!("password too short ({MOT_DE_PASSE_MIN} characters minimum)")).into());
     }
     let mut sel = [0u8; 16];
     let mut nonce = [0u8; 24];
@@ -69,7 +69,7 @@ pub fn chiffrer(k: &Keypair, mot_de_passe: &str) -> Res<Fichier> {
     let cle = deriver(mot_de_passe, &sel, M_KIO, T, P)?;
     let c = XChaCha20Poly1305::new((&*cle).into())
         .encrypt(XNonce::from_slice(&nonce), Payload { msg: &*Zeroizing::new(k.secret_bytes()), aad: &aad(&publique) })
-        .map_err(|_| "chiffrement impossible")?;
+        .map_err(|_| crate::langue::tr("chiffrement impossible", "encryption failed"))?;
     Ok(Fichier { version: 1, kdf: "argon2id".into(), m_kio: M_KIO, t: T, p: P, sel: hex::encode(sel), nonce: hex::encode(nonce), chiffre: hex::encode(c), publique, usage: None })
 }
 
@@ -92,10 +92,10 @@ pub fn phrase(c: &Coffret) -> Res<Zeroizing<String>> {
 pub fn depuis_phrase(texte: &str) -> Res<Coffret> {
     let mots: Vec<&str> = texte.split_whitespace().collect();
     if mots.len() != 24 {
-        return Err("la phrase de récupération compte 24 mots".into());
+        return Err(crate::langue::tr("la phrase de récupération compte 24 mots", "the recovery phrase has 24 words").into());
     }
     let normalisee = Zeroizing::new(mots.iter().map(|m| m.to_lowercase()).collect::<Vec<_>>().join(" "));
-    let m = kaspa_bip32::Mnemonic::new(normalisee.as_str(), kaspa_bip32::Language::English).map_err(|_| "phrase de récupération invalide (mot inconnu ou somme de contrôle fausse)")?;
+    let m = kaspa_bip32::Mnemonic::new(normalisee.as_str(), kaspa_bip32::Language::English).map_err(|_| crate::langue::tr("phrase de récupération invalide (mot inconnu ou somme de contrôle fausse)", "invalid recovery phrase (unknown word or wrong checksum)"))?;
     Ok(Coffret { entropie: Zeroizing::new(m.entropy().to_vec()), totp: None })
 }
 
@@ -129,7 +129,7 @@ fn aad_v2(publique: &str) -> Vec<u8> {
 
 pub fn chiffrer_coffret(c: &Coffret, mot_de_passe: &str) -> Res<Fichier> {
     if mot_de_passe.chars().count() < MOT_DE_PASSE_MIN {
-        return Err(format!("mot de passe trop court ({MOT_DE_PASSE_MIN} caractères minimum)").into());
+        return Err(crate::langue::trf(format!("mot de passe trop court ({MOT_DE_PASSE_MIN} caractères minimum)"), format!("password too short ({MOT_DE_PASSE_MIN} characters minimum)")).into());
     }
     let k = cle_du_coffret(c)?;
     let mut sel = [0u8; 16];
@@ -141,13 +141,13 @@ pub fn chiffrer_coffret(c: &Coffret, mot_de_passe: &str) -> Res<Fichier> {
     let cle = deriver(mot_de_passe, &sel, M_KIO, T, P)?;
     let ch = XChaCha20Poly1305::new((&*cle).into())
         .encrypt(XNonce::from_slice(&nonce), Payload { msg: contenu.as_bytes(), aad: &aad_v2(&publique) })
-        .map_err(|_| "chiffrement impossible")?;
+        .map_err(|_| crate::langue::tr("chiffrement impossible", "encryption failed"))?;
     Ok(Fichier { version: 2, kdf: "argon2id".into(), m_kio: M_KIO, t: T, p: P, sel: hex::encode(sel), nonce: hex::encode(nonce), chiffre: hex::encode(ch), publique, usage: None })
 }
 
 fn controler(f: &Fichier) -> Res<()> {
     if !(f.version == 1 || f.version == 2) || f.kdf != "argon2id" {
-        return Err("format de clé inconnu".into());
+        return Err(crate::langue::tr("format de clé inconnu", "unknown key format").into());
     }
     controler_cout(f)
 }
@@ -155,10 +155,10 @@ fn controler(f: &Fichier) -> Res<()> {
 /// Bornes des paramètres de dérivation, communes à la clé du propriétaire et aux clés d'agent.
 fn controler_cout(f: &Fichier) -> Res<()> {
     if f.m_kio < 19 * 1024 || f.t < 2 {
-        return Err("paramètres de dérivation trop faibles : fichier refusé".into());
+        return Err(crate::langue::tr("paramètres de dérivation trop faibles : fichier refusé", "derivation parameters too weak: file refused").into());
     }
     if f.m_kio > 1024 * 1024 || f.t > 10 || f.p == 0 || f.p > 8 {
-        return Err("paramètres de dérivation démesurés : fichier refusé (protection mémoire)".into());
+        return Err(crate::langue::tr("paramètres de dérivation démesurés : fichier refusé (protection mémoire)", "derivation parameters too large: file refused (memory protection)").into());
     }
     Ok(())
 }
@@ -167,17 +167,17 @@ fn controler_cout(f: &Fichier) -> Res<()> {
 pub fn ouvrir_tout(f: &Fichier, mot_de_passe: &str) -> Res<(Keypair, Option<Coffret>)> {
     controler(f)?;
     if f.usage.is_some() {
-        return Err("ce fichier n'est pas une clé de propriétaire".into());
+        return Err(crate::langue::tr("ce fichier n'est pas une clé de propriétaire", "this file is not an owner key").into());
     }
     let cle = deriver(mot_de_passe, &hex::decode(&f.sel)?, f.m_kio, f.t, f.p)?;
     let nonce = hex::decode(&f.nonce)?;
     if nonce.len() != 24 {
-        return Err("nonce invalide".into());
+        return Err(crate::langue::tr("nonce invalide", "invalid nonce").into());
     }
     let aad = if f.version == 1 { aad(&f.publique) } else { aad_v2(&f.publique) };
     let clair: Zeroizing<Vec<u8>> = XChaCha20Poly1305::new((&*cle).into())
         .decrypt(XNonce::from_slice(&nonce), Payload { msg: &hex::decode(&f.chiffre)?, aad: &aad })
-        .map_err(|_| "mot de passe incorrect ou fichier modifié")?
+        .map_err(|_| crate::langue::tr("mot de passe incorrect ou fichier modifié", "wrong password or modified file"))?
         .into();
     let (k, coffret) = if f.version == 1 {
         (Keypair::from_seckey_slice(secp256k1::SECP256K1, &clair)?, None)
@@ -190,7 +190,7 @@ pub fn ouvrir_tout(f: &Fichier, mot_de_passe: &str) -> Res<(Keypair, Option<Coff
         (cle_du_coffret(&coffret)?, Some(coffret))
     };
     if hex::encode(k.x_only_public_key().0.serialize()) != f.publique {
-        return Err("clé publique incohérente : fichier modifié".into());
+        return Err(crate::langue::tr("clé publique incohérente : fichier modifié", "inconsistent public key: modified file").into());
     }
     Ok((k, coffret))
 }
@@ -253,26 +253,26 @@ impl Enveloppe {
         let publique = hex::encode(k.public_key().serialize());
         let c = XChaCha20Poly1305::new((&*self.cle).into())
             .encrypt(XNonce::from_slice(&nonce), Payload { msg: &*Zeroizing::new(k.secret_bytes()), aad: &aad_agent_v2(&self.proprietaire, &publique) })
-            .map_err(|_| "chiffrement impossible")?;
+            .map_err(|_| crate::langue::tr("chiffrement impossible", "encryption failed"))?;
         // pas de sel ni de coût : la clé ne vient pas d'un mot de passe
         Ok(Fichier { version: 2, kdf: KDF_PROPRIETAIRE.into(), m_kio: 0, t: 0, p: 0, sel: String::new(), nonce: hex::encode(nonce), chiffre: hex::encode(c), publique, usage: Some(USAGE_AGENT.into()) })
     }
 
     pub fn dechiffrer(&self, f: &Fichier) -> Res<Keypair> {
         if f.version != 2 || f.kdf != KDF_PROPRIETAIRE || f.usage.as_deref() != Some(USAGE_AGENT) {
-            return Err("format de clé d'agent inconnu".into());
+            return Err(crate::langue::tr("format de clé d'agent inconnu", "unknown agent key format").into());
         }
         let nonce = hex::decode(&f.nonce)?;
         if nonce.len() != 24 {
-            return Err("nonce invalide".into());
+            return Err(crate::langue::tr("nonce invalide", "invalid nonce").into());
         }
         let clair: Zeroizing<Vec<u8>> = XChaCha20Poly1305::new((&*self.cle).into())
             .decrypt(XNonce::from_slice(&nonce), Payload { msg: &hex::decode(&f.chiffre)?, aad: &aad_agent_v2(&self.proprietaire, &f.publique) })
-            .map_err(|_| "clé d'agent d'un autre propriétaire, ou fichier modifié")?
+            .map_err(|_| crate::langue::tr("clé d'agent d'un autre propriétaire, ou fichier modifié", "agent key of another owner, or modified file"))?
             .into();
         let k = Keypair::from_seckey_slice(secp256k1::SECP256K1, &clair)?;
         if hex::encode(k.public_key().serialize()) != f.publique {
-            return Err("clé publique incohérente : fichier modifié".into());
+            return Err(crate::langue::tr("clé publique incohérente : fichier modifié", "inconsistent public key: modified file").into());
         }
         Ok(k)
     }

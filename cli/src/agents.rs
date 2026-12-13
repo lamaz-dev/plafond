@@ -109,7 +109,7 @@ pub fn noter(etat_defaut: &str, agent: &str, genre: &str, sompi: Option<i64>) {
 /// Adresse de retour du mandat, fixée avant l'ouverture de son coffre (elle entre dans son adresse).
 pub fn fixer_retour(etat_defaut: &str, id: &str, retour: Option<String>) -> Res<()> {
     let mut agents = charger(etat_defaut);
-    let a = agents.iter_mut().find(|a| a.id == id).ok_or("mandat inconnu")?;
+    let a = agents.iter_mut().find(|a| a.id == id).ok_or_else(|| crate::langue::tr("mandat inconnu", "unknown mandate"))?;
     a.retour = retour;
     enregistrer(etat_defaut, &agents)
 }
@@ -117,7 +117,7 @@ pub fn fixer_retour(etat_defaut: &str, id: &str, retour: Option<String>) -> Res<
 /// Note le cours du KAS (en dollars) au moment de la création du mandat.
 pub fn noter_cours(etat_defaut: &str, id: &str, usd: Option<f64>) -> Res<()> {
     let mut agents = charger(etat_defaut);
-    let a = agents.iter_mut().find(|a| a.id == id).ok_or("mandat inconnu")?;
+    let a = agents.iter_mut().find(|a| a.id == id).ok_or_else(|| crate::langue::tr("mandat inconnu", "unknown mandate"))?;
     a.cours_creation_usd = usd.filter(|x| x.is_finite() && *x > 0.0);
     enregistrer(etat_defaut, &agents)
 }
@@ -125,14 +125,14 @@ pub fn noter_cours(etat_defaut: &str, id: &str, usd: Option<f64>) -> Res<()> {
 /// Note la fermeture définitive du coffre d'un mandat (après une fermeture réussie).
 pub fn marquer_ferme(etat_defaut: &str, id: &str, f: Fermeture) -> Res<()> {
     let mut agents = charger(etat_defaut);
-    let a = agents.iter_mut().find(|a| a.id == id).ok_or("mandat inconnu")?;
+    let a = agents.iter_mut().find(|a| a.id == id).ok_or_else(|| crate::langue::tr("mandat inconnu", "unknown mandate"))?;
     a.ferme = Some(f);
     enregistrer(etat_defaut, &agents)
 }
 
 pub fn fixer_echeance(etat_defaut: &str, id: &str, echeance: Option<u64>) -> Res<()> {
     let mut agents = charger(etat_defaut);
-    let a = agents.iter_mut().find(|a| a.id == id).ok_or("mandat inconnu")?;
+    let a = agents.iter_mut().find(|a| a.id == id).ok_or_else(|| crate::langue::tr("mandat inconnu", "unknown mandate"))?;
     a.echeance = echeance;
     enregistrer(etat_defaut, &agents)
 }
@@ -176,10 +176,10 @@ pub fn nom_valide(nom: &str) -> Option<String> {
 /// Inscrit un nouvel agent : clé tirée au hasard, écrite sans écrasement possible dans un fichier
 /// lisible par le seul utilisateur, chiffrée si une enveloppe est fournie (compte à mot de passe).
 pub fn nouveau(etat_defaut: &str, nom: &str, regles: Option<crate::Regles>, enveloppe: Option<&crate::cle::Enveloppe>) -> Res<Agent> {
-    let nom = nom_valide(nom).ok_or("nom d'agent invalide (1 à 40 caractères)")?;
+    let nom = nom_valide(nom).ok_or_else(|| crate::langue::tr("nom d'agent invalide (1 à 40 caractères)", "invalid agent name (1 to 40 characters)"))?;
     let mut agents = charger(etat_defaut);
     if agents.len() >= 50 {
-        return Err("50 agents au plus".into());
+        return Err(crate::langue::tr("50 agents au plus", "50 agents at most").into());
     }
     let mut alea = [0u8; 6];
     getrandom::getrandom(&mut alea).map_err(|e| format!("aléa : {e}"))?;
@@ -209,9 +209,9 @@ pub fn nouveau(etat_defaut: &str, nom: &str, regles: Option<crate::Regles>, enve
 }
 
 pub fn renommer(etat_defaut: &str, id: &str, nom: &str) -> Res<()> {
-    let nom = nom_valide(nom).ok_or("nom d'agent invalide (1 à 40 caractères)")?;
+    let nom = nom_valide(nom).ok_or_else(|| crate::langue::tr("nom d'agent invalide (1 à 40 caractères)", "invalid agent name (1 to 40 characters)"))?;
     let mut agents = charger(etat_defaut);
-    let a = agents.iter_mut().find(|a| a.id == id).ok_or("agent inconnu")?;
+    let a = agents.iter_mut().find(|a| a.id == id).ok_or_else(|| crate::langue::tr("agent inconnu", "unknown agent"))?;
     a.nom = nom;
     enregistrer(etat_defaut, &agents)
 }
@@ -261,7 +261,7 @@ pub fn lire_cle_stockee(chemin: &str) -> Res<Option<CleStockee>> {
     }
     let texte = zeroize::Zeroizing::new(std::fs::read_to_string(chemin)?);
     if texte.trim_start().starts_with('{') {
-        return Ok(Some(CleStockee::Chiffree(serde_json::from_str(&texte).map_err(|_| "fichier de clé d'agent illisible")?)));
+        return Ok(Some(CleStockee::Chiffree(serde_json::from_str(&texte).map_err(|_| crate::langue::tr("fichier de clé d'agent illisible", "agent key file unreadable"))?)));
     }
     let octets = zeroize::Zeroizing::new(hex::decode(texte.trim())?);
     Ok(Some(CleStockee::Claire(Keypair::from_seckey_slice(secp256k1::SECP256K1, &octets)?)))
@@ -307,7 +307,7 @@ pub fn migrer_fichier(chemin: &str, enveloppe: &crate::cle::Enveloppe, mot_de_pa
     let relu = std::fs::read_to_string(&essai).ok().and_then(|t| serde_json::from_str::<crate::cle::Fichier>(&t).ok()).and_then(|f| enveloppe.dechiffrer(&f).ok());
     if !relu.is_some_and(|r| r.secret_bytes() == k.secret_bytes()) {
         let _ = std::fs::remove_file(&essai);
-        return Err("chiffrement de la clé d'agent non vérifié : fichier d'origine conservé".into());
+        return Err(crate::langue::tr("chiffrement de la clé d'agent non vérifié : fichier d'origine conservé", "agent key encryption not verified: original file kept").into());
     }
     std::fs::rename(&essai, &verifie)?;
     crate::connexion::effacer_fichier(chemin)?;
@@ -334,13 +334,13 @@ pub fn migrer_cles(etat_defaut: &str, enveloppe: &crate::cle::Enveloppe, mot_de_
 /// Clé privée d'un agent pas encore connecté, pour préparer son kit de connexion. Une clé chiffrée
 /// demande l'enveloppe de la session (format v2) ou le mot de passe du propriétaire (ancien format v1).
 pub fn cle_privee(a: &Agent, mot_de_passe: Option<&str>, enveloppe: Option<&crate::cle::Enveloppe>) -> Res<Keypair> {
-    match lire_cle_stockee(&a.cle)?.ok_or("clé de l'agent introuvable sur cet ordinateur")? {
+    match lire_cle_stockee(&a.cle)?.ok_or_else(|| crate::langue::tr("clé de l'agent introuvable sur cet ordinateur", "agent key not found on this computer"))? {
         CleStockee::Claire(k) => Ok(k),
         CleStockee::Chiffree(f) => crate::cle::ouvrir_cle_agent(&f, mot_de_passe, enveloppe).map_err(|_| {
             if crate::cle::est_cle_agent_v1(&f) {
-                "la clé de cet agent est à l'ancien format, chiffrée avec un autre mot de passe que l'actuel (compte restauré depuis la phrase avant la mise à jour ?) : elle ne peut plus être remise. Arrêtez ce mandat (les fonds reviennent en trésorerie) et créez-en un nouveau".into()
+                crate::langue::tr("la clé de cet agent est à l'ancien format, chiffrée avec un autre mot de passe que l'actuel (compte restauré depuis la phrase avant la mise à jour ?) : elle ne peut plus être remise. Arrêtez ce mandat (les fonds reviennent en trésorerie) et créez-en un nouveau", "this agent's key is in the old format, encrypted with another password than the current one (account restored from the phrase before the update?): it can no longer be handed over. Stop this mandate (the funds return to the treasury) and create a new one").into()
             } else {
-                "la clé de cet agent ne s'ouvre pas avec la clé de ce compte (fichier d'un autre compte, ou modifié) : elle ne peut pas être remise. Arrêtez ce mandat (les fonds reviennent en trésorerie) et créez-en un nouveau".into()
+                crate::langue::tr("la clé de cet agent ne s'ouvre pas avec la clé de ce compte (fichier d'un autre compte, ou modifié) : elle ne peut pas être remise. Arrêtez ce mandat (les fonds reviennent en trésorerie) et créez-en un nouveau", "this agent's key does not open with this account's key (file from another account, or modified): it cannot be handed over. Stop this mandate (the funds return to the treasury) and create a new one").into()
             }
         }),
     }
@@ -366,7 +366,7 @@ pub fn publique(a: &Agent, principal: &Principal) -> Res<secp256k1::PublicKey> {
         return Ok(secp256k1::PublicKey::from_slice(&hex::decode(h)?)?);
     }
     // registre ancien, sans clé publique : elle se lit dans le fichier de clé (en clair même s'il est chiffré)
-    match lire_cle_stockee(&a.cle)?.ok_or("clé de l'agent introuvable")? {
+    match lire_cle_stockee(&a.cle)?.ok_or_else(|| crate::langue::tr("clé de l'agent introuvable", "agent key not found"))? {
         CleStockee::Claire(k) => Ok(k.public_key()),
         CleStockee::Chiffree(f) => Ok(secp256k1::PublicKey::from_slice(&hex::decode(&f.publique)?)?),
     }
@@ -391,7 +391,7 @@ fn cle_muette() -> Keypair {
 
 pub fn marquer_connecte(etat_defaut: &str, id: &str) -> Res<()> {
     let mut agents = charger(etat_defaut);
-    let a = agents.iter_mut().find(|a| a.id == id).ok_or("agent inconnu")?;
+    let a = agents.iter_mut().find(|a| a.id == id).ok_or_else(|| crate::langue::tr("agent inconnu", "unknown agent"))?;
     a.connecte_le = Some(crate::double_auth::maintenant());
     enregistrer(etat_defaut, &agents)
 }
@@ -407,7 +407,7 @@ pub fn cle(a: &Agent, principal: &Principal) -> Res<Keypair> {
     if est_connecte(a) {
         return Ok(cle_muette());
     }
-    match lire_cle_stockee(&a.cle)?.ok_or("clé de l'agent introuvable sur cet ordinateur")? {
+    match lire_cle_stockee(&a.cle)?.ok_or_else(|| crate::langue::tr("clé de l'agent introuvable sur cet ordinateur", "agent key not found on this computer"))? {
         CleStockee::Claire(k) => Ok(k),
         CleStockee::Chiffree(_) => Ok(cle_muette()),
     }

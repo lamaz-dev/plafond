@@ -227,11 +227,11 @@ async fn derouler(owner: Keypair, principal: Keypair, etapes: &mut Vec<Etape>) -
     // 6. Il tente de dépasser son budget : c'est le réseau qui refuse. La transaction annonce tout
     // l'âge réel de la pièce (le maximum que le réseau accepte) ; le contrat exige davantage.
     let r = avec_coffre(&etat_agent, a.regles, None, || bloquant(coffre::payer(&owner_pk, &cle_agent, 45_000_000, pay_to_address_script(&service), true, 0)));
-    if matches!(&r, Err(e) if e.to_string().starts_with("REFUSÉ")) {
+    if matches!(&r, Err(e) if e.to_string().starts_with("REFUSÉ") || e.to_string().starts_with("REFUSED")) {
         agents::noter(&defaut, &a.nom, "bloque", Some(45_000_000));
     }
     match &r {
-        Err(e) if e.to_string().starts_with("REFUSÉ") => note(6, "Bloqué au-delà du budget", true, format!("0,45 unité demandée juste après un achat (sous le plafond, au-delà du budget disponible) : {e}")),
+        Err(e) if e.to_string().starts_with("REFUSÉ") || e.to_string().starts_with("REFUSED") => note(6, "Bloqué au-delà du budget", true, format!("0,45 unité demandée juste après un achat (sous le plafond, au-delà du budget disponible) : {e}")),
         Ok(tx) => note(6, "Bloqué au-delà du budget", false, format!("paiement accepté alors qu'il devait être refusé : {}", explorer(tx))),
         Err(e) => note(6, "Bloqué au-delà du budget", false, format!("erreur inattendue : {e}")),
     };

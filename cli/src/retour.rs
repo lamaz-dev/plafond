@@ -45,7 +45,7 @@ impl Profil {
             "portefeuille" => Ok(Profil::Portefeuille),
             "plateforme" => Ok(Profil::Plateforme),
             "nouveau" => Ok(Profil::Nouveau),
-            _ => Err("situation inconnue : portefeuille, plateforme ou nouveau".into()),
+            _ => Err(crate::langue::tr("situation inconnue : portefeuille, plateforme ou nouveau", "unknown situation: wallet, platform or new").into()),
         }
     }
     pub fn titre(&self) -> &'static str {
@@ -94,37 +94,37 @@ pub fn apercu(a: &Address) -> String {
 pub fn controler(profil: Profil, saisie: &str, confirmation: Option<&str>, interdites: &[String], tresorerie: Option<&str>) -> Res<Controle> {
     let propre: String = saisie.split_whitespace().collect();
     if propre.is_empty() {
-        return Err("adresse de retour manquante".into());
+        return Err(crate::langue::tr("adresse de retour manquante", "return address missing").into());
     }
     if propre.starts_with("kaspa:") && RESEAU == Prefix::Testnet {
-        return Err("cette adresse est du réseau principal (kaspa:) ; l'outil fonctionne aujourd'hui sur le réseau de test : une adresse kaspatest: est attendue".into());
+        return Err(crate::langue::tr("cette adresse est du réseau principal (kaspa:) ; l'outil fonctionne aujourd'hui sur le réseau de test : une adresse kaspatest: est attendue", "this address is on the main network (kaspa:); the tool works on the test network today: a kaspatest: address is expected").into());
     }
     if !propre.starts_with(&format!("{RESEAU}:")) {
-        return Err(format!("une adresse Kaspa commence par {RESEAU}: (vérifiez que vous n'avez pas collé l'adresse d'une autre monnaie)").into());
+        return Err(crate::langue::trf(format!("une adresse Kaspa commence par {RESEAU}: (vérifiez que vous n'avez pas collé l'adresse d'une autre monnaie)"), format!("a Kaspa address starts with {RESEAU}: (check that you did not paste an address of another currency)")).into());
     }
     // La somme de contrôle de l'adresse attrape une faute de frappe ou un caractère manquant.
-    let adresse = Address::try_from(propre.as_str()).map_err(|_| "adresse invalide : un caractère est faux ou manquant (la somme de contrôle ne correspond pas)")?;
+    let adresse = Address::try_from(propre.as_str()).map_err(|_| crate::langue::tr("adresse invalide : un caractère est faux ou manquant (la somme de contrôle ne correspond pas)", "invalid address: a character is wrong or missing (the checksum does not match)"))?;
     if adresse.prefix != RESEAU {
-        return Err(format!("adresse d'un autre réseau : {RESEAU}: attendu").into());
+        return Err(crate::langue::trf(format!("adresse d'un autre réseau : {RESEAU}: attendu"), format!("address of another network: {RESEAU}: expected")).into());
     }
     if interdites.iter().any(|i| *i == adresse.to_string()) {
-        return Err("cette adresse est celle de l'agent ou du coffre lui-même : elle ne peut pas servir d'adresse de retour".into());
+        return Err(crate::langue::tr("cette adresse est celle de l'agent ou du coffre lui-même : elle ne peut pas servir d'adresse de retour", "this address belongs to the agent or the vault itself: it cannot be the return address").into());
     }
     let mut avertissements = vec![];
     if profil == Profil::Plateforme {
-        let seconde: String = confirmation.ok_or("saisissez l'adresse une seconde fois pour la confirmer")?.split_whitespace().collect();
+        let seconde: String = confirmation.ok_or_else(|| crate::langue::tr("saisissez l'adresse une seconde fois pour la confirmer", "enter the address a second time to confirm it"))?.split_whitespace().collect();
         if seconde != propre {
-            return Err("les deux saisies de l'adresse ne sont pas identiques : recopiez-la depuis la plateforme".into());
+            return Err(crate::langue::tr("les deux saisies de l'adresse ne sont pas identiques : recopiez-la depuis la plateforme", "the two entries of the address differ: copy it again from the platform").into());
         }
         avertissements.push(AVERTISSEMENT_PLATEFORME.to_string());
     }
     if tresorerie == Some(adresse.to_string().as_str()) {
-        avertissements.push("Cette adresse est la trésorerie de cet ordinateur : l'argent repris reviendrait là où se trouve déjà la clé qui pilote les agents. À réserver aux essais.".into());
+        avertissements.push(crate::langue::tr("Cette adresse est la trésorerie de cet ordinateur : l'argent repris reviendrait là où se trouve déjà la clé qui pilote les agents. À réserver aux essais.", "This address is this computer's treasury: money taken back would return where the key that drives the agents already is. For trials only."));
     }
     match adresse.version {
         Version::PubKey => {}
-        Version::PubKeyECDSA => avertissements.push("Adresse de type ECDSA : acceptée ; la vérification par signature de message n'est pas proposée pour ce type.".into()),
-        Version::ScriptHash => avertissements.push("Adresse de script (multisignature ou contrat) : assurez-vous de savoir la dépenser ; aucune vérification par signature n'est possible.".into()),
+        Version::PubKeyECDSA => avertissements.push(crate::langue::tr("Adresse de type ECDSA : acceptée ; la vérification par signature de message n'est pas proposée pour ce type.", "ECDSA address: accepted; message-signature verification is not offered for this type.")),
+        Version::ScriptHash => avertissements.push(crate::langue::tr("Adresse de script (multisignature ou contrat) : assurez-vous de savoir la dépenser ; aucune vérification par signature n'est possible.", "Script address (multisig or contract): make sure you can spend from it; no signature verification is possible.")),
     }
     Ok(Controle { apercu: apercu(&adresse), signature_possible: adresse.version == Version::PubKey && profil == Profil::Portefeuille, adresse, avertissements })
 }
@@ -185,8 +185,8 @@ pub fn ressaisie_correcte(attendue: &Address, saisie: &str) -> Res<()> {
     let saisie = Zeroizing::new(saisie.to_string());
     match adresse_de_phrase(&saisie) {
         Ok(a) if a == *attendue => Ok(()),
-        Ok(_) => Err("cette phrase est valide, mais ce n'est pas celle qui vient d'être affichée : vérifiez l'ordre des mots".into()),
-        Err(e) => Err(format!("phrase non reconnue ({e}) : vérifiez chaque mot sur votre papier").into()),
+        Ok(_) => Err(crate::langue::tr("cette phrase est valide, mais ce n'est pas celle qui vient d'être affichée : vérifiez l'ordre des mots", "this phrase is valid, but it is not the one just shown: check the word order").into()),
+        Err(e) => Err(crate::langue::trf(format!("phrase non reconnue ({e}) : vérifiez chaque mot sur votre papier"), format!("phrase not recognised ({e}): check each word on your paper")).into()),
     }
 }
 

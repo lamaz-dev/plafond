@@ -68,7 +68,7 @@ fn ecrire(fichier: &str, s: &BTreeMap<String, Secret>) -> Res<()> {
 /// Chiffre `valeur` pour l'agent `agent_pub` ; la valeur est effacée de la mémoire après usage.
 pub fn chiffrer(agent_pub: &PublicKey, nom: &str, fournisseur: &str, valeur: Zeroizing<String>, maintenant: u64) -> Res<Secret> {
     if valeur.trim().is_empty() || valeur.len() > 8192 {
-        return Err("secret vide ou trop long".into());
+        return Err(crate::langue::tr("secret vide ou trop long", "secret empty or too long").into());
     }
     let eph = SecretKey::new(&mut secp256k1::rand::thread_rng());
     let partage = Zeroizing::new(SharedSecret::new(agent_pub, &eph).secret_bytes());
@@ -76,7 +76,7 @@ pub fn chiffrer(agent_pub: &PublicKey, nom: &str, fournisseur: &str, valeur: Zer
     getrandom::getrandom(&mut nonce).map_err(|e| format!("aléa : {e}"))?;
     let ch = XChaCha20Poly1305::new((&*partage).into())
         .encrypt(XNonce::from_slice(&nonce), Payload { msg: valeur.trim().as_bytes(), aad: &aad(agent_pub, nom) })
-        .map_err(|_| "chiffrement impossible")?;
+        .map_err(|_| crate::langue::tr("chiffrement impossible", "encryption failed"))?;
     Ok(Secret {
         fournisseur: fournisseur.into(),
         modifie_le: maintenant,
@@ -93,22 +93,22 @@ pub fn dechiffrer(agent: &Keypair, nom: &str, s: &Secret) -> Res<Zeroizing<Strin
     let partage = Zeroizing::new(SharedSecret::new(&eph, &agent.secret_key()).secret_bytes());
     let nonce = hex::decode(&s.nonce)?;
     if nonce.len() != 24 {
-        return Err("nonce invalide".into());
+        return Err(crate::langue::tr("nonce invalide", "invalid nonce").into());
     }
     let clair = XChaCha20Poly1305::new((&*partage).into())
         .decrypt(XNonce::from_slice(&nonce), Payload { msg: &hex::decode(&s.chiffre)?, aad: &aad(&agent.public_key(), nom) })
-        .map_err(|_| "secret illisible : mauvaise clé d'agent ou fichier modifié")?;
-    Ok(Zeroizing::new(String::from_utf8(clair).map_err(|_| "secret invalide")?))
+        .map_err(|_| crate::langue::tr("secret illisible : mauvaise clé d'agent ou fichier modifié", "secret unreadable: wrong agent key or modified file"))?;
+    Ok(Zeroizing::new(String::from_utf8(clair).map_err(|_| crate::langue::tr("secret invalide", "invalid secret"))?))
 }
 
 /// Enregistre (ou remplace) un secret d'agent. Rien n'est renvoyé de la valeur.
 pub fn enregistrer(chemin_cle_agent: &str, agent_pub: &PublicKey, nom: &str, fournisseur: &str, valeur: Zeroizing<String>) -> Res<()> {
-    let nom = nom_valide(nom).ok_or("nom de secret invalide (1 à 40 caractères : lettres, chiffres, espace, - _ .)")?;
-    let fournisseur = FOURNISSEURS.iter().find(|f| **f == fournisseur).ok_or("fournisseur inconnu")?;
+    let nom = nom_valide(nom).ok_or_else(|| crate::langue::tr("nom de secret invalide (1 à 40 caractères : lettres, chiffres, espace, - _ .)", "invalid secret name (1 to 40 characters: letters, digits, space, - _ .)"))?;
+    let fournisseur = FOURNISSEURS.iter().find(|f| **f == fournisseur).ok_or_else(|| crate::langue::tr("fournisseur inconnu", "unknown provider"))?;
     let fichier = chemin(chemin_cle_agent);
     let mut tous = lire(&fichier);
     if tous.len() >= 50 && !tous.contains_key(&nom) {
-        return Err("50 secrets au plus par agent".into());
+        return Err(crate::langue::tr("50 secrets au plus par agent", "50 secrets at most per agent").into());
     }
     let s = chiffrer(agent_pub, &nom, fournisseur, valeur, crate::double_auth::maintenant())?;
     tous.insert(nom, s);
@@ -123,7 +123,7 @@ pub fn existe(chemin_cle_agent: &str, nom: &str) -> bool {
 pub fn supprimer(chemin_cle_agent: &str, nom: &str) -> Res<()> {
     let fichier = chemin(chemin_cle_agent);
     let mut tous = lire(&fichier);
-    tous.remove(nom).ok_or("secret inconnu")?;
+    tous.remove(nom).ok_or_else(|| crate::langue::tr("secret inconnu", "unknown secret"))?;
     ecrire(&fichier, &tous)
 }
 
@@ -178,10 +178,10 @@ pub fn verifier_export(texte: &str, proprietaire_xonly: &str, agent_pub: &str, d
     secp256k1::SECP256K1.verify_schnorr(&signature, &condense_export(&e.charge), &cle).map_err(|_| refus)?;
     let c: Charge = serde_json::from_str(&e.charge).map_err(|_| refus)?;
     if c.agent != agent_pub {
-        return Err("fichier de secrets refusé : il est destiné à un autre agent".into());
+        return Err(crate::langue::tr("fichier de secrets refusé : il est destiné à un autre agent", "secrets file refused: it is meant for another agent").into());
     }
     if c.cree_le < depuis {
-        return Err("fichier de secrets refusé : il est plus ancien que les secrets déjà installés".into());
+        return Err(crate::langue::tr("fichier de secrets refusé : il est plus ancien que les secrets déjà installés", "secrets file refused: it is older than the secrets already installed").into());
     }
     Ok((serde_json::to_value(&c.secrets)?, c.secrets.len(), c.cree_le))
 }
@@ -194,7 +194,7 @@ pub fn lister(chemin_cle_agent: &str) -> Vec<Apercu> {
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn lire_pour_agent(chemin_cle_agent: &str, agent: &Keypair, nom: &str) -> Res<Zeroizing<String>> {
     let tous = lire(&chemin(chemin_cle_agent));
-    dechiffrer(agent, nom, tous.get(nom).ok_or("secret inconnu")?)
+    dechiffrer(agent, nom, tous.get(nom).ok_or_else(|| crate::langue::tr("secret inconnu", "unknown secret"))?)
 }
 
 #[cfg(test)]
