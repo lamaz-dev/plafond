@@ -85,7 +85,13 @@ jobs:
           fi
           # Refill the vault from the owner's test wallet when it can no longer pay (keyless top-up
           # path of the core: the coin comes back to the vault, larger; nothing else changes).
-          solde=$($V etat | sed -n 's/^Coffre .*: \([0-9.]*\) TKAS en .*/\1/p' | head -1)
+          # Public testnet nodes down: not a failure of the campaign, the next run retries.
+          if ! $V etat > /tmp/etat.txt 2>&1; then
+            cat /tmp/etat.txt
+            if grep -q "réseau de test injoignable" /tmp/etat.txt; then echo "::warning::testnet unreachable, batch skipped; the next run retries"; exit 0; fi
+            exit 1
+          fi
+          solde=$(sed -n 's/^Coffre .*: \([0-9.]*\) TKAS en .*/\1/p' /tmp/etat.txt | head -1)
           # Last resort only (below 5 TKAS): during the batch, the test vendor already sends the
           # payments back to the vault once it falls under 40 TKAS. An owner refill that fails
           # (owner wallet too low) must not stop the batch: the recycling can still feed it.
@@ -93,7 +99,7 @@ jobs:
             echo "vault at $solde TKAS: refill of 400 TKAS"
             if $V ajouter 40000000000; then sleep 60; else echo "owner refill skipped (owner wallet too low); the batch relies on the vendor's returns"; fi
           fi
-          $V etat
+          $V etat || true
           # A batch is longer than the time between runs: stop it cleanly after 95 minutes (the next
           # run resumes from the log), so a normal stop is not reported as a failed run.
           set +e
