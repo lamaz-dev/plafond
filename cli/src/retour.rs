@@ -61,7 +61,7 @@ impl Profil {
 /// parce que sa phrase de secours ne passe jamais par l'ordinateur ; la création locale en dernier,
 /// comme solution de secours.
 pub const ORDRE: [Profil; 3] = [Profil::Portefeuille, Profil::Plateforme, Profil::Nouveau];
-pub const POURQUOI_TELEPHONE: &str = "Le plus sûr : la phrase de secours est créée sur le téléphone et ne passe jamais par cet ordinateur.";
+pub const POURQUOI_TELEPHONE: &str = "Recommandé : la phrase de secours est créée sur le téléphone et ne passe jamais par cet ordinateur.";
 
 /// Avertissement du parcours « plateforme », à afficher en entier avant la double saisie.
 pub const AVERTISSEMENT_PLATEFORME: &str = "Cette adresse sera FIGÉE dans le coffre : personne ne pourra la changer, pas même vous. \

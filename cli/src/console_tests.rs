@@ -809,7 +809,7 @@ fn adresse_de_retour_selon_la_situation() {
     assert_eq!(crate::retour::ORDRE, [crate::retour::Profil::Portefeuille, crate::retour::Profil::Plateforme, crate::retour::Profil::Nouveau]);
     let premier = &PAGE[a..b];
     assert!(premier.contains("Recommandé") && premier.contains("téléphone") && premier.contains("Kaspium") && premier.contains(crate::retour::POURQUOI_TELEPHONE), "le téléphone est recommandé en premier, avec sa raison");
-    assert!(PAGE[c..c + 600].contains("Solution de secours") && PAGE[c..c + 600].contains("Moins sûr"), "la création locale est présentée comme un secours");
+    assert!(PAGE[c..c + 600].contains("Solution de secours") && PAGE[c..c + 600].contains("Plus exposé"), "la création locale est présentée comme un secours");
     assert!(crate::retour::Profil::Portefeuille.titre().starts_with("Recommandé") && crate::retour::Profil::Nouveau.titre().starts_with("Solution de secours"));
     // La phrase de secours n'est jamais écrite : ni la page ni le serveur ne la mettent dans un stockage.
     assert!(!PAGE.contains("localStorage") || !PAGE.contains("rt-phrase\",localStorage"), "la page ne range pas la phrase");
