@@ -1154,7 +1154,26 @@ async fn main() -> Res<()> {
     sobriete::regler_memoire();
     let dossier_compte = env::var("PLAFOND_DOSSIER").unwrap_or_else(|_| "compte".into());
     sobriete::nettoyer(&[std::path::Path::new("."), std::path::Path::new(&dossier_compte)]);
-    let args: Vec<String> = env::args().collect();
+    let mut args: Vec<String> = env::args().collect();
+    // `--agent-pub <64 hex>` : coffre d'un agent dont la clé appartient à un tiers (crash-test,
+    // opérateur). Nous n'avons que sa clé publique ; les chemins du propriétaire (déployer, ajouter,
+    // reprendre, fermer, état) n'en demandent pas plus. `--etat <fichier>` : état de ce coffre à part.
+    if let Some(i) = args.iter().position(|a| a == "--agent-pub") {
+        let h = args.get(i + 1).ok_or("--agent-pub : clé publique manquante (64 caractères hex)")?.clone();
+        let pk: [u8; 32] = hex::decode(h.trim())?.try_into().map_err(|_| "--agent-pub : 32 octets attendus (clé publique x-only)")?;
+        secp256k1::XOnlyPublicKey::from_slice(&pk).map_err(|_| "--agent-pub : clé publique invalide")?;
+        *AGENT_COURANT.lock().unwrap_or_else(|e| e.into_inner()) = Some(pk);
+        args.drain(i..i + 2);
+    }
+    if let Some(i) = args.iter().position(|a| a == "--etat") {
+        let f = args.get(i + 1).ok_or("--etat : fichier manquant")?.clone();
+        if !f.starts_with("testnet/") || f.contains("..") || !f.ends_with(".json") {
+            return Err("--etat : fichier testnet/<nom>.json attendu".into());
+        }
+        *ETAT_DEFAUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(f);
+        args.drain(i..i + 2);
+    }
+    let args = args;
     let cmd = args.get(1).map(String::as_str).unwrap_or("aide");
     if matches!(cmd, "plafond" | "console" | "demo" | "routeur") {
         sobriete::priorite_basse();
