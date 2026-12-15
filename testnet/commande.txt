@@ -1,4 +1,8 @@
-# Rehearsal 2 for the external crash-test (15 Dec 2026, run 2 of 2): reload the v0.11 vault state from the journal in a new run, then close it
-etat --agent-pub 6a426b7a7a0fc77065a3d38bf3360efa497beccbbfd978e5b3a26aedf7031636 --etat testnet/etat-repetition-a.json
-recuperer --agent-pub 6a426b7a7a0fc77065a3d38bf3360efa497beccbbfd978e5b3a26aedf7031636 --etat testnet/etat-repetition-a.json
-etat
+# Worked example for the external crash-test (15 Dec 2026): a separate rehearsal vault (core v0.11, fixed payee, our own test agent key), one accepted payment to the fixed payee, then close it
+deployer --destinataire kaspatest:qzlx8m0n5wn8h67z9ya0xnr9rus4hs0wdd53zlg80nrmkdep3asvcuftqtxzq --etat testnet/etat-exemple-v011.json
+pause 240
+coffre-script --etat testnet/etat-exemple-v011.json
+payer 10000000 --vers kaspatest:qzlx8m0n5wn8h67z9ya0xnr9rus4hs0wdd53zlg80nrmkdep3asvcuftqtxzq --etat testnet/etat-exemple-v011.json
+pause 30
+etat --etat testnet/etat-exemple-v011.json
+recuperer --etat testnet/etat-exemple-v011.json
