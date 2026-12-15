@@ -1994,6 +1994,23 @@ async fn main() -> Res<()> {
             liberer(&c).await?;
             println!("Dépôt de {} TKAS envoyé à l'adresse de dépôt {} : {}", montant as f64 / 1e8, f.adresse_depot, explorer(&r?));
         }
+        "coffre-script" => {
+            // Public data an outside tester needs to build raw transactions: the vault's redeem script
+            // (P2SH preimage), its address, lineage, owner and agent public keys. Nothing secret.
+            let coeur = coffre::coeur_de(&xonly(&owner), &agent_pk(&agent))?;
+            let art = coffre::art_courant(&coeur)?;
+            let e = coffre::charger();
+            println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+                "address": coffre::adresse(&art)?.to_string(),
+                "redeem_script_hex": hex::encode(bytecode(&art)),
+                "lineage": coffre::lignee_de(e.as_ref()).map(|l| l.to_string()),
+                "owner_xonly": hex::encode(xonly(&owner)),
+                "agent_xonly": hex::encode(agent_pk(&agent)),
+                "cap_per_payment_sompi": coeur.capacite,
+                "refill_period_daa": coeur.periode,
+                "return_address": coffre::adresse_retour(e.as_ref(), &xonly(&owner))?.to_string(),
+            }))?);
+        }
         "sas-fiche" => {
             // Écrit la fiche de dépôt dans un fichier, pour la transmettre à un payeur (ou la garder en copie).
             let f = coffre092::fiche(&xonly(&owner), &agent_pk(&agent))?;

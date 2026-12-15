@@ -116,7 +116,7 @@ jobs:
                   node tests/juge-kaspa-x402/essai-testnet.mjs "$PWD/cli/target/release/vault-cli" 2>&1 || echo "(code de sortie $?)"
                   echo ""
                   continue ;;
-                adresses|etat|regrouper|deployer|essai-lignee|fermer-anciens|ajouter|reprendre|sas|sas-fiche|sas-verifier|sas-deposer|sas-verser|course-gel|course-recharge|payer|recharger|recuperer|recuperer-v04|recuperer-v05|retrouver|tableau|attaque|pause|masse|pieces-porte-monnaie|recharger-porte-monnaie|relais-test-diffusion|ardoise-ouvrir|ardoise-bon|ardoise-clore|ardoise-rembourser) ;;
+                adresses|etat|regrouper|deployer|coffre-script|essai-lignee|fermer-anciens|ajouter|reprendre|sas|sas-fiche|sas-verifier|sas-deposer|sas-verser|course-gel|course-recharge|payer|recharger|recuperer|recuperer-v04|recuperer-v05|retrouver|tableau|attaque|pause|masse|pieces-porte-monnaie|recharger-porte-monnaie|relais-test-diffusion|ardoise-ouvrir|ardoise-bon|ardoise-clore|ardoise-rembourser) ;;
                 *) echo "commande refusée (hors liste blanche) : $cmd"; continue ;;
               esac
               echo "\$ vault-cli $line"
@@ -133,4 +133,10 @@ jobs:
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git add -A testnet/
           git commit -m "Journal testnet" || echo "rien à enregistrer"
-          git push origin HEAD:testnet-journal
+          # Other workflows push to the same branch: rebase and retry so a coffre state is never lost.
+          for i in 1 2 3 4 5 6; do
+            git push origin HEAD:testnet-journal && exit 0
+            sleep $((i * 10))
+            git pull --rebase origin testnet-journal || { git rebase --abort; exit 1; }
+          done
+          exit 1
