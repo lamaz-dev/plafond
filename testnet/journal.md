@@ -2491,3 +2491,44 @@ Solde du propriétaire : 932.9383567 TKAS (9295 UTXO)
 Coffre : pas encore déployé
 
 ```
+
+## 2026-12-15 03:25 UTC
+
+```
+$ vault-cli deployer --agent-pub 6a426b7a7a0fc77065a3d38bf3360efa497beccbbfd978e5b3a26aedf7031636 --destinataire kaspatest:qzlx8m0n5wn8h67z9ya0xnr9rus4hs0wdd53zlg80nrmkdep3asvcuftqtxzq --etat testnet/etat-repetition-a.json
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Coffre créé (cœur v0.11, à lignée) : 5 TKAS en 1 pièce(s) à l'adresse kaspatest:prg80n42pe2uprt7pecf2g09n7ne334nx4l7q4w7sw4r8czxfpm977fy62rk3
+Destinataire imposé par le réseau (seul bénéficiaire possible de l'agent) : kaspatest:qzlx8m0n5wn8h67z9ya0xnr9rus4hs0wdd53zlg80nrmkdep3asvcuftqtxzq
+Une pièce : un achat à la fois ; au pire, l'agent sort un plafond d'achat d'un coup, puis au rythme du budget.
+Lignée du coffre : 8a2bb0042eda525b363a8b45f619c12759ed14086df1fc116ed486fc1a527cbf
+Adresse de retour (reprise, fermeture) : kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz
+Transaction : https://tn10.kaspa.stream/transactions/8e4034c95fc77643f9fb214172fd042ea0dd255cbf2dd042bcd136ea4fd0ab20
+Adresse de dépôt (sas), signée par le propriétaire : kaspatest:prf2vt0yy8zveulxxl3wzd84duzdz27llrfktmxm07exxy9r29kpvgyme3awn
+  dépôt minimal versé automatiquement : 0.5035 TKAS
+
+$ vault-cli pause 30
+(pause de 30 s)
+
+$ vault-cli etat --agent-pub 6a426b7a7a0fc77065a3d38bf3360efa497beccbbfd978e5b3a26aedf7031636 --etat testnet/etat-repetition-a.json
+Connecté au testnet-10 : wss://alpha-10.kaspa.stream/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 649690669
+Solde du propriétaire : 929.1083567 TKAS (9306 UTXO)
+Coffre (cœur v0.11, à lignée, destinataire imposé) kaspatest:prg80n42pe2uprt7pecf2g09n7ne334nx4l7q4w7sw4r8czxfpm977fy62rk3 : 5 TKAS en 1 pièce(s)
+  destinataire imposé par le réseau (cœur v0.11 ; frais de chaque paiement au plus le quart du paiement) : kaspatest:qzlx8m0n5wn8h67z9ya0xnr9rus4hs0wdd53zlg80nrmkdep3asvcuftqtxzq
+  lignée : 8a2bb0042eda525b363a8b45f619c12759ed14086df1fc116ed486fc1a527cbf ; pièces d'un tiers à la même adresse (hors budget) : 0 (0 TKAS)
+  disponible maintenant : 0.03363795 TKAS ; pire cas sur 24 h : 5 TKAS
+  perte nette depuis la création : 0 TKAS (courbe promise : 0.03470736 TKAS)
+
+$ vault-cli coffre-script --agent-pub 6a426b7a7a0fc77065a3d38bf3360efa497beccbbfd978e5b3a26aedf7031636 --etat testnet/etat-repetition-a.json
+{
+  "address": "kaspatest:prg80n42pe2uprt7pecf2g09n7ne334nx4l7q4w7sw4r8czxfpm977fy62rk3",
+  "agent_xonly": "6a426b7a7a0fc77065a3d38bf3360efa497beccbbfd978e5b3a26aedf7031636",
+  "cap_per_payment_sompi": 50000000,
+  "lineage": "8a2bb0042eda525b363a8b45f619c12759ed14086df1fc116ed486fc1a527cbf",
+  "owner_xonly": "8b66653de8e1aef2335d69f963bbd781ba76b74558ccdddb0767e8e8295ea0ba",
+  "redeem_script_hex": "76046d66d856876375768201419d7576206a426b7a7a0fc77065a3d38bf3360efa497beccbbfd978e5b3a26aedf7031636ac690217140500000000019f0480f0fa0208ffffffffffffff7f02171496a19a69b3519cb4529c9a69b9bf51c378876900c3788791692000000000000000000000000000000000000000000000000000000000000000002083604d89ca91e1aec74b663b70a3480bc8af16339ea44f0e30354ab124de0b357887916300c3aa2083604d89ca91e1aec74b663b70a3480bc8af16339ea44f0e30354ab124de0b358769b9be51c29400c29476549500c2a16900d5527987697568b9cb519cb900cc519c9a69b9be51c294760480f0fa02a16976021714950480f0fa029351940480f0fa02967600050000000001a569b17575757551677604c9cea155876375768201419d7576208b66653de8e1aef2335d69f963bbd781ba76b74558ccdddb0767e8e8295ea0baac69b976b49f6976bf78be2000000000000000000000000000000000000000000000000000000000000000005379c3537987635379cb519c547900cc55799c9a695379c252799f63b3519cb4529c9a6951c3aa2056b7c9b0b216da784b688960ff8d718e66314a7c89bab5148a02ea39975fd5c5876951d57887697800c29451c294760480f0fa02a1690217140500000000019f0480f0fa0208ffffffffffffff7f02171496a19a6976021714950480f0fa029351940480f0fa02967600050000000001a569b17568675379c3aa2056b7c9b0b216da784b688960ff8d718e66314a7c89bab5148a02ea39975fd5c587695379c252790480f0fa0294a2695379cb009c695379d578876968757575757551677604e9bc8920876375b976b49f690480f0fa0200a06976c378bf876976c278be0480f0fa0293a26976cb519c7800cc52799c9a697551676a686868",
+  "refill_period_daa": 5143,
+  "return_address": "kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz"
+}
+
+```
