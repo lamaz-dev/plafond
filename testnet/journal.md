@@ -2558,3 +2558,56 @@ Solde du propriétaire : 934.2933567 TKAS (9309 UTXO)
 Coffre : pas encore déployé
 
 ```
+
+## 2026-12-15 03:45 UTC
+
+```
+$ vault-cli deployer --destinataire kaspatest:qzlx8m0n5wn8h67z9ya0xnr9rus4hs0wdd53zlg80nrmkdep3asvcuftqtxzq --etat testnet/etat-exemple-v011.json
+Connecté au testnet-10 : wss://proton-10.kaspa.stream/kaspa/testnet-10/wrpc/borsh
+Coffre créé (cœur v0.11, à lignée) : 5 TKAS en 1 pièce(s) à l'adresse kaspatest:pp0cpjkmrdtrj38cv4yeh7eyude27adfwxfsnd77upwf6ksce4qtvkru52c84
+Destinataire imposé par le réseau (seul bénéficiaire possible de l'agent) : kaspatest:qzlx8m0n5wn8h67z9ya0xnr9rus4hs0wdd53zlg80nrmkdep3asvcuftqtxzq
+Une pièce : un achat à la fois ; au pire, l'agent sort un plafond d'achat d'un coup, puis au rythme du budget.
+Lignée du coffre : 4850d45dae136b3d899c324daaaec01a8b51f7ad6b7b244b8f178b9f507c29f4
+Adresse de retour (reprise, fermeture) : kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz
+Transaction : https://tn10.kaspa.stream/transactions/d139a752d28cf7d815afe52cb5b29cbca98d1718de3e7cce80b3264bc5fb6000
+Adresse de dépôt (sas), signée par le propriétaire : kaspatest:pqr5k5ercwwtltnhed7g5jqg9dmztx2pnnjcrwxam0yc7v3ndj3usmwkt0gv4
+  dépôt minimal versé automatiquement : 0.5035 TKAS
+
+$ vault-cli pause 240
+(pause de 240 s)
+
+$ vault-cli coffre-script --etat testnet/etat-exemple-v011.json
+{
+  "address": "kaspatest:pp0cpjkmrdtrj38cv4yeh7eyude27adfwxfsnd77upwf6ksce4qtvkru52c84",
+  "agent_xonly": "9fecfba642f66ee3e464c965668c4968de9d7a877bfe3c9b3cfe4a18363c3bb8",
+  "cap_per_payment_sompi": 50000000,
+  "lineage": "4850d45dae136b3d899c324daaaec01a8b51f7ad6b7b244b8f178b9f507c29f4",
+  "owner_xonly": "8b66653de8e1aef2335d69f963bbd781ba76b74558ccdddb0767e8e8295ea0ba",
+  "redeem_script_hex": "76046d66d856876375768201419d7576209fecfba642f66ee3e464c965668c4968de9d7a877bfe3c9b3cfe4a18363c3bb8ac690217140500000000019f0480f0fa0208ffffffffffffff7f02171496a19a69b3519cb4529c9a69b9bf51c378876900c3788791692000000000000000000000000000000000000000000000000000000000000000002083604d89ca91e1aec74b663b70a3480bc8af16339ea44f0e30354ab124de0b357887916300c3aa2083604d89ca91e1aec74b663b70a3480bc8af16339ea44f0e30354ab124de0b358769b9be51c29400c29476549500c2a16900d5527987697568b9cb519cb900cc519c9a69b9be51c294760480f0fa02a16976021714950480f0fa029351940480f0fa02967600050000000001a569b17575757551677604c9cea155876375768201419d7576208b66653de8e1aef2335d69f963bbd781ba76b74558ccdddb0767e8e8295ea0baac69b976b49f6976bf78be2000000000000000000000000000000000000000000000000000000000000000005379c3537987635379cb519c547900cc55799c9a695379c252799f63b3519cb4529c9a6951c3aa2056b7c9b0b216da784b688960ff8d718e66314a7c89bab5148a02ea39975fd5c5876951d57887697800c29451c294760480f0fa02a1690217140500000000019f0480f0fa0208ffffffffffffff7f02171496a19a6976021714950480f0fa029351940480f0fa02967600050000000001a569b17568675379c3aa2056b7c9b0b216da784b688960ff8d718e66314a7c89bab5148a02ea39975fd5c587695379c252790480f0fa0294a2695379cb009c695379d578876968757575757551677604e9bc8920876375b976b49f690480f0fa0200a06976c378bf876976c278be0480f0fa0293a26976cb519c7800cc52799c9a697551676a686868",
+  "refill_period_daa": 5143,
+  "return_address": "kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz"
+}
+
+$ vault-cli payer 10000000 --vers kaspatest:qzlx8m0n5wn8h67z9ya0xnr9rus4hs0wdd53zlg80nrmkdep3asvcuftqtxzq --etat testnet/etat-exemple-v011.json
+Connecté au testnet-10 : wss://proton-10.kaspa.stream/kaspa/testnet-10/wrpc/borsh
+Paiement accepté par le réseau : https://tn10.kaspa.stream/transactions/bcc666b82afc61fdc2e0dff1437fa50ca02e9acb4c0a4d697daaab82a8ae6b2d
+
+$ vault-cli pause 30
+(pause de 30 s)
+
+$ vault-cli etat --etat testnet/etat-exemple-v011.json
+Connecté au testnet-10 : wss://alpha-10.kaspa.stream/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 649704753
+Solde du propriétaire : 930.7633567 TKAS (9323 UTXO)
+Coffre (cœur v0.11, à lignée, destinataire imposé) kaspatest:pp0cpjkmrdtrj38cv4yeh7eyude27adfwxfsnd77upwf6ksce4qtvkru52c84 : 4.885 TKAS en 1 pièce(s)
+  destinataire imposé par le réseau (cœur v0.11 ; frais de chaque paiement au plus le quart du paiement) : kaspatest:qzlx8m0n5wn8h67z9ya0xnr9rus4hs0wdd53zlg80nrmkdep3asvcuftqtxzq
+  lignée : 4850d45dae136b3d899c324daaaec01a8b51f7ad6b7b244b8f178b9f507c29f4 ; pièces d'un tiers à la même adresse (hors budget) : 0 (0 TKAS)
+  disponible maintenant : 0.03461014 TKAS ; pire cas sur 24 h : 4.885 TKAS
+  perte nette depuis la création : 0.115 TKAS (courbe promise : 0.27075636 TKAS)
+
+$ vault-cli recuperer --etat testnet/etat-exemple-v011.json
+Connecté au testnet-10 : wss://alpha-10.kaspa.stream/kaspa/testnet-10/wrpc/borsh
+1 pièce(s) et dépôt(s) renvoyés à kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz : 4.87 TKAS, https://tn10.kaspa.stream/transactions/545f775ab9abdd1c589c520653fb9710ff28c84f707d3a3378ab03f466f06edf
+Coffre FERMÉ : sa lignée est éteinte, son adresse de dépôt ne verse plus rien. Un dépôt qui y arriverait encore attendra que vous le renvoyiez (commande `sas-retour`).
+
+```
