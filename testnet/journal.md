@@ -2532,3 +2532,29 @@ $ vault-cli coffre-script --agent-pub 6a426b7a7a0fc77065a3d38bf3360efa497beccbbf
 }
 
 ```
+
+## 2026-12-15 03:28 UTC
+
+```
+$ vault-cli etat --agent-pub 6a426b7a7a0fc77065a3d38bf3360efa497beccbbfd978e5b3a26aedf7031636 --etat testnet/etat-repetition-a.json
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 649691792
+Solde du propriétaire : 929.3083567 TKAS (9308 UTXO)
+Coffre (cœur v0.11, à lignée, destinataire imposé) kaspatest:prg80n42pe2uprt7pecf2g09n7ne334nx4l7q4w7sw4r8czxfpm977fy62rk3 : 5 TKAS en 1 pièce(s)
+  destinataire imposé par le réseau (cœur v0.11 ; frais de chaque paiement au plus le quart du paiement) : kaspatest:qzlx8m0n5wn8h67z9ya0xnr9rus4hs0wdd53zlg80nrmkdep3asvcuftqtxzq
+  lignée : 8a2bb0042eda525b363a8b45f619c12759ed14086df1fc116ed486fc1a527cbf ; pièces d'un tiers à la même adresse (hors budget) : 0 (0 TKAS)
+  disponible maintenant : 0.14417655 TKAS ; pire cas sur 24 h : 5 TKAS
+  perte nette depuis la création : 0 TKAS (courbe promise : 0.14524596 TKAS)
+
+$ vault-cli recuperer --agent-pub 6a426b7a7a0fc77065a3d38bf3360efa497beccbbfd978e5b3a26aedf7031636 --etat testnet/etat-repetition-a.json
+Connecté au testnet-10 : wss://alpha-10.kaspa.stream/kaspa/testnet-10/wrpc/borsh
+1 pièce(s) et dépôt(s) renvoyés à kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz : 4.985 TKAS, https://tn10.kaspa.stream/transactions/ffbe3560ab99c14f9be165e0379bb5ba111c9a271c5b883a0f42cee6516f9990
+Coffre FERMÉ : sa lignée est éteinte, son adresse de dépôt ne verse plus rien. Un dépôt qui y arriverait encore attendra que vous le renvoyiez (commande `sas-retour`).
+
+$ vault-cli etat
+Connecté au testnet-10 : wss://alpha-10.kaspa.stream/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 649691980
+Solde du propriétaire : 934.2933567 TKAS (9309 UTXO)
+Coffre : pas encore déployé
+
+```
