@@ -1,0 +1,29 @@
+{
+  "version": "coeur-v0.9.2",
+  "retour": null,
+  "capacite": 50000000,
+  "periode": 5143,
+  "agent": "a9a290105422ae5efb35febe0da6e43617e704e83959b90634ade456e125301e",
+  "cree_daa": 649679046,
+  "apports": [
+    {
+      "txid": "8f70956cadcd37ac15bf81ead73e502a9b1cc652f85240d04eb6c052f7b6a918",
+      "sompi": 500000000,
+      "daa": 649679046
+    }
+  ],
+  "vues": [],
+  "achats": [],
+  "lignee": "06a7c87b3f9c7df65c1b78b1cb0e7623bc571ac93e5b20365248c00a1c52fb22",
+  "genese": {
+    "txid": "8f70956cadcd37ac15bf81ead73e502a9b1cc652f85240d04eb6c052f7b6a918",
+    "entree_txid": "b9fada3b829ccd342e7240b28cf18ba24994dffbdd1cb6e4b171ea50d6bb625c",
+    "entree_index": 1,
+    "valeurs": [
+      500000000
+    ],
+    "repere": "e5df174e19f1cce5647810ccea5e23ee41040fb09a968af590f0240ee9c26f0a"
+  },
+  "sas_max_frais": 1000000,
+  "attestation": "24ce65ad151e2b11dd4180198e9e50c10d8199fe3b1160a1c454fffde978b9707cb247580f208775c0659f5a0d8b6f92b4e4096eca879ee83423a3ee9ac8cd9d"
+}

@@ -2435,3 +2435,59 @@ Solde du propriétaire : 974.4616167 TKAS (9688 UTXO)
 Coffre : pas encore déployé
 
 ```
+
+## 2026-12-15 03:05 UTC
+
+```
+$ vault-cli etat
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 649678217
+Solde du propriétaire : 974.2916167 TKAS (9690 UTXO)
+Coffre : pas encore déployé
+
+$ vault-cli regrouper 5
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Regroupement 1/5 : 80 pièces → 15.9919647 TKAS, transaction https://tn10.kaspa.stream/transactions/ec576a25555dad97ceea2e740494755d3e17032119c3c02eaae6cd742bb8ce3f
+Regroupement 2/5 : 80 pièces → 7.750348 TKAS, transaction https://tn10.kaspa.stream/transactions/473c9615babb16990293ad73d3c2505fb2a1bb02b4a8a1b814e0e3acc8e3661d
+Regroupement 3/5 : 80 pièces → 7.750348 TKAS, transaction https://tn10.kaspa.stream/transactions/96da7c5a27b093dee8b2d57fa05422d280226687ebb7c1ead8700060344d2132
+Regroupement 4/5 : 80 pièces → 7.750348 TKAS, transaction https://tn10.kaspa.stream/transactions/0614fed6f79364700d28b9452ce19a1c394c6ee8051601d5610fa6b30f376012
+Regroupement 5/5 : 80 pièces → 38.9430087 TKAS, transaction https://tn10.kaspa.stream/transactions/1f7607ebbd3ac16d836bb14d12c2343c27ed1afb1504037b45c4ed84ce7736c7
+
+$ vault-cli pause 60
+(pause de 60 s)
+
+$ vault-cli deployer --agent-pub a9a290105422ae5efb35febe0da6e43617e704e83959b90634ade456e125301e --etat testnet/etat-essai-cle-publique.json
+(nœud injoignable, essai 1/3 : réseau de test injoignable (aucun nœud n'a répondu en 20 s) : vérifiez votre connexion, ou indiquez un nœud avec NOEUD_WRPC ; nouvel essai)
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Coffre créé (cœur v0.9.2, à lignée) : 5 TKAS en 1 pièce(s) à l'adresse kaspatest:pphc6cq995nhu3g4vya882ud5stqxjqpssrpjtlt5sw5uxy54t3wzmsjkzp2w
+Une pièce : un achat à la fois ; au pire, l'agent sort un plafond d'achat d'un coup, puis au rythme du budget.
+Lignée du coffre : 06a7c87b3f9c7df65c1b78b1cb0e7623bc571ac93e5b20365248c00a1c52fb22
+Adresse de retour (reprise, fermeture) : kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz
+Transaction : https://tn10.kaspa.stream/transactions/8f70956cadcd37ac15bf81ead73e502a9b1cc652f85240d04eb6c052f7b6a918
+Adresse de dépôt (sas), signée par le propriétaire : kaspatest:prssclmshdaccaauvkqetcv46v8u4az9fewwhftmjhtpv8d0dv7zza57dzpfu
+  dépôt minimal versé automatiquement : 0.5035 TKAS
+
+$ vault-cli pause 30
+(pause de 30 s)
+
+$ vault-cli etat --agent-pub a9a290105422ae5efb35febe0da6e43617e704e83959b90634ade456e125301e --etat testnet/etat-essai-cle-publique.json
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 649679389
+Solde du propriétaire : 927.9533567 TKAS (9294 UTXO)
+Coffre (cœur v0.9.2, à lignée) kaspatest:pphc6cq995nhu3g4vya882ud5stqxjqpssrpjtlt5sw5uxy54t3wzmsjkzp2w : 5 TKAS en 1 pièce(s)
+  lignée : 06a7c87b3f9c7df65c1b78b1cb0e7623bc571ac93e5b20365248c00a1c52fb22 ; pièces d'un tiers à la même adresse (hors budget) : 0 (0 TKAS)
+  disponible maintenant : 0.03295741 TKAS ; pire cas sur 24 h : 5 TKAS
+  perte nette depuis la création : 0 TKAS (courbe promise : 0.0349018 TKAS)
+
+$ vault-cli recuperer --agent-pub a9a290105422ae5efb35febe0da6e43617e704e83959b90634ade456e125301e --etat testnet/etat-essai-cle-publique.json
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+1 pièce(s) et dépôt(s) renvoyés à kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz : 4.985 TKAS, https://tn10.kaspa.stream/transactions/2b85c2d619949b27f1c6455ef5681ad861e715733bb9be31e7f05825911004e1
+Coffre FERMÉ : sa lignée est éteinte, son adresse de dépôt ne verse plus rien. Un dépôt qui y arriverait encore attendra que vous le renvoyiez (commande `sas-retour`).
+
+$ vault-cli etat
+Connecté au testnet-10 : wss://electron-10.kaspa.blue/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 649679585
+Solde du propriétaire : 932.9383567 TKAS (9295 UTXO)
+Coffre : pas encore déployé
+
+```
