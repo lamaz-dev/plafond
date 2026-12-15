@@ -2611,3 +2611,82 @@ Connecté au testnet-10 : wss://alpha-10.kaspa.stream/kaspa/testnet-10/wrpc/bors
 Coffre FERMÉ : sa lignée est éteinte, son adresse de dépôt ne verse plus rien. Un dépôt qui y arriverait encore attendra que vous le renvoyiez (commande `sas-retour`).
 
 ```
+
+## 2026-12-15 12:36 UTC
+
+```
+$ vault-cli deployer --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --destinataire kaspatest:qpnmlyxx4nnq6fgnj4zulg8qe87uj5fp508kj6tja3xcd0ux9fgcxz05vjkv3 --etat testnet/etat-essai-a.json
+(nœud injoignable, essai 1/3 : réseau de test injoignable (aucun nœud n'a répondu en 20 s) : vérifiez votre connexion, ou indiquez un nœud avec NOEUD_WRPC ; nouvel essai)
+(nœud injoignable, essai 2/3 : réseau de test injoignable (aucun nœud n'a répondu en 20 s) : vérifiez votre connexion, ou indiquez un nœud avec NOEUD_WRPC ; nouvel essai)
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Coffre créé (cœur v0.11, à lignée) : 5 TKAS en 1 pièce(s) à l'adresse kaspatest:prgakdwt7ylx0ltgfsdr95kwvfxtfumqmkpz3gpq77yrt5j08zsuz9zqfyldh
+Destinataire imposé par le réseau (seul bénéficiaire possible de l'agent) : kaspatest:qpnmlyxx4nnq6fgnj4zulg8qe87uj5fp508kj6tja3xcd0ux9fgcxz05vjkv3
+Une pièce : un achat à la fois ; au pire, l'agent sort un plafond d'achat d'un coup, puis au rythme du budget.
+Lignée du coffre : e8938bef6a03efa223307dfbf02ec8cedee0e12a46f228954a6200caadfc81eb
+Adresse de retour (reprise, fermeture) : kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz
+Transaction : https://tn10.kaspa.stream/transactions/3ad3c74cb660278dbb360e3af894fd0d4106de1c8822a1adf16ffeb89e6e9425
+Adresse de dépôt (sas), signée par le propriétaire : kaspatest:pre60sm5mvknrvff8s9pkg9zlryyjllglak58s6lw7zezdr0626vzz8qtvzc6
+  dépôt minimal versé automatiquement : 0.5035 TKAS
+
+$ vault-cli deployer --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --destinataire kaspatest:qze0r5lf2qsxdwjffqgv09djzcespa6fugx3qknschmpm8dpat6nsfexlt8m5 --etat testnet/etat-essai-b.json
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Error: "solde du propriétaire insuffisant : 3.0733567 TKAS, il en faut 5.015"
+(code de sortie 1)
+
+$ vault-cli pause 90
+(pause de 90 s)
+
+$ vault-cli ajouter 3500000000 --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-a.json
+Connecté au testnet-10 : wss://alpha-10.kaspa.stream/kaspa/testnet-10/wrpc/borsh
+Error: "solde du propriétaire insuffisant : 3.0733567 TKAS, il en faut 35.015"
+(code de sortie 1)
+
+$ vault-cli ajouter 3500000000 --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-b.json
+Error: "aucun coffre déployé"
+(code de sortie 1)
+
+$ vault-cli pause 60
+(pause de 60 s)
+
+$ vault-cli etat --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-a.json
+(nœud injoignable, essai 1/3 : réseau de test injoignable (aucun nœud n'a répondu en 20 s) : vérifiez votre connexion, ou indiquez un nœud avec NOEUD_WRPC ; nouvel essai)
+Connecté au testnet-10 : wss://alpha-10.kaspa.stream/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 650022994
+Solde du propriétaire : 943.6733567 TKAS (9456 UTXO)
+Coffre (cœur v0.11, à lignée, destinataire imposé) kaspatest:prgakdwt7ylx0ltgfsdr95kwvfxtfumqmkpz3gpq77yrt5j08zsuz9zqfyldh : 5 TKAS en 1 pièce(s)
+  destinataire imposé par le réseau (cœur v0.11 ; frais de chaque paiement au plus le quart du paiement) : kaspatest:qpnmlyxx4nnq6fgnj4zulg8qe87uj5fp508kj6tja3xcd0ux9fgcxz05vjkv3
+  lignée : e8938bef6a03efa223307dfbf02ec8cedee0e12a46f228954a6200caadfc81eb ; pièces d'un tiers à la même adresse (hors budget) : 0 (0 TKAS)
+  disponible maintenant : 0.17363406 TKAS ; pire cas sur 24 h : 5 TKAS
+  perte nette depuis la création : 0 TKAS (courbe promise : 0.17567567 TKAS)
+
+$ vault-cli etat --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-b.json
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 650023022
+Solde du propriétaire : 943.6733567 TKAS (9456 UTXO)
+Coffre : pas encore déployé
+
+$ vault-cli coffre-script --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-a.json
+{
+  "address": "kaspatest:prgakdwt7ylx0ltgfsdr95kwvfxtfumqmkpz3gpq77yrt5j08zsuz9zqfyldh",
+  "agent_xonly": "fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1",
+  "cap_per_payment_sompi": 50000000,
+  "lineage": "e8938bef6a03efa223307dfbf02ec8cedee0e12a46f228954a6200caadfc81eb",
+  "owner_xonly": "8b66653de8e1aef2335d69f963bbd781ba76b74558ccdddb0767e8e8295ea0ba",
+  "redeem_script_hex": "76046d66d856876375768201419d757620fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1ac690217140500000000019f0480f0fa0208ffffffffffffff7f02171496a19a69b3519cb4529c9a69b9bf51c378876900c378879169200000000000000000000000000000000000000000000000000000000000000000204f92ec713bf634f16ec04dca5470b6cc5c9292bb7a68b6fdf2bdce865043fe057887916300c3aa204f92ec713bf634f16ec04dca5470b6cc5c9292bb7a68b6fdf2bdce865043fe058769b9be51c29400c29476549500c2a16900d5527987697568b9cb519cb900cc519c9a69b9be51c294760480f0fa02a16976021714950480f0fa029351940480f0fa02967600050000000001a569b17575757551677604c9cea155876375768201419d7576208b66653de8e1aef2335d69f963bbd781ba76b74558ccdddb0767e8e8295ea0baac69b976b49f6976bf78be2000000000000000000000000000000000000000000000000000000000000000005379c3537987635379cb519c547900cc55799c9a695379c252799f63b3519cb4529c9a6951c3aa2056b7c9b0b216da784b688960ff8d718e66314a7c89bab5148a02ea39975fd5c5876951d57887697800c29451c294760480f0fa02a1690217140500000000019f0480f0fa0208ffffffffffffff7f02171496a19a6976021714950480f0fa029351940480f0fa02967600050000000001a569b17568675379c3aa2056b7c9b0b216da784b688960ff8d718e66314a7c89bab5148a02ea39975fd5c587695379c252790480f0fa0294a2695379cb009c695379d578876968757575757551677604e9bc8920876375b976b49f690480f0fa0200a06976c378bf876976c278be0480f0fa0293a26976cb519c7800cc52799c9a697551676a686868",
+  "refill_period_daa": 5143,
+  "return_address": "kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz"
+}
+
+$ vault-cli coffre-script --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-b.json
+{
+  "address": "kaspatest:pqudyawqeep3v804n0l2c8fzqhk48hmgsmv87ssfg60w7r3ld4qcxtt9qvv7w",
+  "agent_xonly": "fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1",
+  "cap_per_payment_sompi": 50000000,
+  "lineage": null,
+  "owner_xonly": "8b66653de8e1aef2335d69f963bbd781ba76b74558ccdddb0767e8e8295ea0ba",
+  "redeem_script_hex": "76046d66d856876375768201419d757620fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1ac690217140500000000019f0480f0fa0208ffffffffffffff7f02171496a19a69b3519cb4529c9a69b9bf51c378876900c378879169b9be51c294760480f0fa02a16976021714950480f0fa029351940480f0fa02967600050000000001a569b175757551677604c9cea155876375768201419d7576208b66653de8e1aef2335d69f963bbd781ba76b74558ccdddb0767e8e8295ea0baac69b976b49f6976bf78be5279c3527987635279c278a269675279c3aa2056b7c9b0b216da784b688960ff8d718e66314a7c89bab5148a02ea39975fd5c587695279c2780480f0fa0294a269687575757551676a6868",
+  "refill_period_daa": 5143,
+  "return_address": "kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz"
+}
+
+```
