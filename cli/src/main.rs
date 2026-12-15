@@ -1287,6 +1287,9 @@ async fn main() -> Res<()> {
         for name in ["OWNER_SK", "AGENT_SK"] {
             let k = Keypair::new(secp256k1::SECP256K1, &mut secp256k1::rand::thread_rng());
             println!("{name}={}", hex::encode(k.secret_bytes()));
+            // Public half only: what an outside tester sends us (never the line above).
+            println!("# {name} x-only public key: {}", hex::encode(xonly(&k)));
+            println!("# {name} testnet address: {}", Address::new(Prefix::Testnet, Version::PubKey, &xonly(&k)));
         }
         return Ok(());
     }
