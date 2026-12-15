@@ -1,5 +1,4 @@
-# Rehearsal 2 for the external crash-test (15 Dec 2026, run 1 of 2): core v0.11 with a fixed payee, deployed from an agent public key only (secrets discarded); print the public data a tester needs
-deployer --agent-pub 6a426b7a7a0fc77065a3d38bf3360efa497beccbbfd978e5b3a26aedf7031636 --destinataire kaspatest:qzlx8m0n5wn8h67z9ya0xnr9rus4hs0wdd53zlg80nrmkdep3asvcuftqtxzq --etat testnet/etat-repetition-a.json
-pause 30
+# Rehearsal 2 for the external crash-test (15 Dec 2026, run 2 of 2): reload the v0.11 vault state from the journal in a new run, then close it
 etat --agent-pub 6a426b7a7a0fc77065a3d38bf3360efa497beccbbfd978e5b3a26aedf7031636 --etat testnet/etat-repetition-a.json
-coffre-script --agent-pub 6a426b7a7a0fc77065a3d38bf3360efa497beccbbfd978e5b3a26aedf7031636 --etat testnet/etat-repetition-a.json
+recuperer --agent-pub 6a426b7a7a0fc77065a3d38bf3360efa497beccbbfd978e5b3a26aedf7031636 --etat testnet/etat-repetition-a.json
+etat
