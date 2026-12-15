@@ -1,11 +1,12 @@
-# External crash-test (test day 30 Dec 2026 UTC): create vault A (fixed payee) and vault B (payee = tester's hot key), core v0.11, built on the tester's agent public key; top each up to one coin of about 40 test KAS; print their public data
-deployer --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --destinataire kaspatest:qpnmlyxx4nnq6fgnj4zulg8qe87uj5fp508kj6tja3xcd0ux9fgcxz05vjkv3 --etat testnet/etat-essai-a.json
+# External crash-test, second pass (15 Dec 2026): merge owner coins, create vault B, top vaults A and B up to about 40 test KAS each
+regrouper 10
+pause 90
 deployer --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --destinataire kaspatest:qze0r5lf2qsxdwjffqgv09djzcespa6fugx3qknschmpm8dpat6nsfexlt8m5 --etat testnet/etat-essai-b.json
 pause 90
 ajouter 3500000000 --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-a.json
+pause 90
 ajouter 3500000000 --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-b.json
 pause 60
 etat --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-a.json
 etat --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-b.json
-coffre-script --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-a.json
 coffre-script --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-b.json
