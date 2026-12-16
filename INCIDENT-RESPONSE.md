@@ -28,7 +28,7 @@ plan applies as written to testnet and becomes mandatory before any mainnet pilo
 - A contract flaw cannot be patched in place: existing vaults keep their script. The fix is a new contract
   version; owners close old vaults and open new ones.
 - Advisory in `spec/advisories/` (what, who is affected, how to check, what to do), GitHub security advisory,
-  credit to the reporter, bounty according to `BUG-BOUNTY.md`.
+  credit to the reporter (no bounty at this time, see `BUG-BOUNTY.md`).
 - Post-mortem published with the advisory: root cause, real impact (within the documented bound or not), fix and how it was checked.
 - Disclosure: as soon as users are protected, at most 30 days after the report (`SECURITY.md`).
 

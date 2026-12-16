@@ -29,7 +29,7 @@ Périmètre : le cœur v0.9.2 et le sas v0.2.1, les affirmations de la preuve de
 coffre par un tiers, la console et la passerelle (gestion des clés), la vérification côté vendeur du profil
 x402. Réseau de test seulement : **prototype non audité, à ne jamais utiliser avec de vrais fonds.**
 
-Rules, out-of-scope items and the planned bounty: see [`BUG-BOUNTY.md`](BUG-BOUNTY.md).
+No bug bounty at this time: see [`BUG-BOUNTY.md`](BUG-BOUNTY.md).
 Threat model: [`spec/threat-model.md`](spec/threat-model.md). Pre-audit package: [`spec/pre-audit.md`](spec/pre-audit.md).
 
 ## What the network enforces / Ce que le réseau impose
