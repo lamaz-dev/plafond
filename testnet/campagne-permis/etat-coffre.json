@@ -240,6 +240,21 @@
       "txid": "de329705a4c0e3ac11971dd44df2974f6519c160278d29c76cc0bc7c585378da",
       "sompi": 990375989,
       "daa": 651551552
+    },
+    {
+      "txid": "f12477797a0ae0b7ac1c3b6ae62a4aab04bd710aacd810c9fd267b1ea0d311e3",
+      "sompi": 990377353,
+      "daa": 651804814
+    },
+    {
+      "txid": "0c1246a078a9fe7395142408d47bf2354dd990a90c0242aa791eebf9a1f1b9f4",
+      "sompi": 990379336,
+      "daa": 651809504
+    },
+    {
+      "txid": "e3545e2d42d39786ba57a4ca7bfb968b5aa43ae2062167de701da40425bccb5d",
+      "sompi": 990380195,
+      "daa": 651814001
     }
   ],
   "vues": [],
