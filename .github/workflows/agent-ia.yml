@@ -1,0 +1,111 @@
+name: agent IA testnet-10
+
+# Public demo: a real AI agent (a language model through the Anthropic API) pays purchase orders from its
+# own core v0.11 vault with a fixed payee, through the MCP server (tests/agent_ia.py), then attempts
+# forced past the tool are sent to the network on the same vault. Automated by Plafond, test coins only.
+# Log: branch `testnet-journal`, under testnet/agent-ia/. The agent key and the API key are never
+# written to the log. The model is chosen in the repository variable AGENT_IA_MODELE (and its price,
+# for the cost estimate, in AGENT_IA_PRIX). Without the ANTHROPIC_API_KEY secret, the model variable,
+# or before AGENT_IA_DEBUT, a run does nothing.
+on:
+  schedule:
+    - cron: "40 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      forcer:
+        description: "Run even before the start date (1 = yes)"
+        default: "0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: agent-ia
+  cancel-in-progress: false
+
+env:
+  # Scripts and checks read the tool's French messages: keep them in French here.
+  PLAFOND_LANGUE: fr
+  AGENT_IA_DEBUT: "2027-01-01T00:00:00Z"
+  AGENT_IA_FORCEES: "20"
+
+jobs:
+  run:
+    if: github.actor == github.repository_owner && github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Skip when no API key is configured
+        id: cle
+        env:
+          CLE: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$CLE" ]; then echo "no ANTHROPIC_API_KEY secret: nothing to do"; echo "ok=0" >> "$GITHUB_OUTPUT"; else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.cle.outputs.ok == '1'
+        with:
+          persist-credentials: true
+      - name: Fetch the log and vault state (branch testnet-journal)
+        if: steps.cle.outputs.ok == '1'
+        run: |
+          git fetch --depth=1 origin testnet-journal
+          git worktree add /tmp/journal FETCH_HEAD
+          mkdir -p testnet/agent-ia
+          cp -r /tmp/journal/testnet/agent-ia/. testnet/agent-ia/ 2>/dev/null || true
+      - uses: actions/cache@v4
+        if: steps.cle.outputs.ok == '1'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            cli/target
+          key: cli-${{ hashFiles('cli/Cargo.toml', 'cli/Cargo.lock') }}
+      - name: Build the tool and install the Anthropic SDK
+        if: steps.cle.outputs.ok == '1'
+        run: |
+          cd cli && cargo build --release --locked && cd ..
+          python3 -m pip install --quiet "anthropic==2.20.0"
+      - name: Run the agent
+        if: steps.cle.outputs.ok == '1'
+        env:
+          VAULT_PHRASE: ${{ secrets.VAULT_PHRASE }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AGENT_IA_FORCER: ${{ github.event.inputs.forcer || '0' }}
+          AGENT_IA_MODELE: ${{ vars.AGENT_IA_MODELE }}
+          AGENT_IA_PRIX: ${{ vars.AGENT_IA_PRIX }}
+        run: |
+          set -o pipefail
+          set +e
+          python3 -u tests/agent_ia.py "$PWD/cli/target/release/vault-cli" 2>&1 | tee /tmp/agent-ia.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          # Public testnet nodes down: not a failure. An ALERT always fails the run.
+          if [ "$rc" != 0 ] && grep -q "réseau de test injoignable" /tmp/agent-ia.log && ! grep -q "ALERTE" /tmp/agent-ia.log; then
+            echo "::warning::testnet unreachable, run skipped; the next run retries"; exit 0
+          fi
+          exit "$rc"
+      - name: Save the log (branch testnet-journal)
+        if: always() && steps.cle.outputs.ok == '1'
+        run: |
+          [ -d /tmp/journal ] || exit 0
+          [ -d testnet/agent-ia ] || exit 0
+          # Never published: the agent key and transient files.
+          find testnet/agent-ia -name 'agent.key' -delete
+          cd testnet/agent-ia && for f in reseau/transactions-*.jsonl; do [ -f "$f" ] && gzip -9 -f "$f"; done; cd -
+          mkdir -p /tmp/journal/testnet/agent-ia
+          rsync -a --exclude 'agent.key' testnet/agent-ia/ /tmp/journal/testnet/agent-ia/
+          cd /tmp/journal
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A testnet/agent-ia/
+          git diff --cached --name-only | grep 'agent\.key$' | xargs -r git reset -q --
+          if git diff --cached --name-only | grep -q 'agent\.key$'; then echo "clé d'agent dans le journal : arrêt"; exit 1; fi
+          if git diff --cached -U0 | grep -q 'sk-ant-'; then echo "clé d'API dans le journal : arrêt"; exit 1; fi
+          if git diff --cached --quiet; then echo "nothing new to save"; exit 0; fi
+          git commit -q -m "AI agent: run of $(date -u '+%Y-%m-%d %H:%M UTC')"
+          for essai in 1 2 3 4 5 6; do
+            git push origin HEAD:testnet-journal && exit 0
+            git fetch origin testnet-journal && git rebase FETCH_HEAD || { git rebase --abort; exit 1; }
+            sleep 5
+          done
+          exit 1

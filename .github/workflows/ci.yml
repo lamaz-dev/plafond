@@ -79,6 +79,8 @@ jobs:
         run: node tools/verifier-simulateur.js
       - name: SDK Python (tests contre un faux routeur)
         run: cd sdk/python && python3 -m unittest discover -s tests -v
+      - name: Agent IA de démo (hors ligne, sans clé d'API)
+        run: python3 -m unittest tests/test_agent_ia.py -v
       - name: Relais vers Kaspa x402 (juge et bout en bout, hors ligne)
         run: |
           cd tests/juge-kaspa-x402 && npm ci --ignore-scripts
