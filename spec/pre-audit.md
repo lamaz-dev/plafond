@@ -1,6 +1,6 @@
 # Dossier de pré-audit — Plafond (anciennement kaspa-agent-vault)
 
-*Pour l'auditeur externe et les participants à la prime aux bugs. Tout ce qui est affirmé ici est vérifiable dans le dépôt, avec la commande ou le test indiqué.*
+*Pour l'auditeur externe et les personnes qui signalent une faille. Tout ce qui est affirmé ici est vérifiable dans le dépôt, avec la commande ou le test indiqué.*
 
 ## 1. Périmètre
 

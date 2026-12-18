@@ -1,7 +1,7 @@
 # Modèle de menace — AgentBudget v0.3 et profil x402 « covenant-budget »
 
 Statut : brouillon, prototype non audité, testnet-10 uniquement. Ce document sert de cahier
-des charges aux tests antagonistes et au périmètre de la prime aux bugs (`BUG-BOUNTY.md`).
+des charges aux tests antagonistes et au périmètre des signalements de sécurité (`SECURITY.md`).
 
 ## 1. Ce qu'on protège
 

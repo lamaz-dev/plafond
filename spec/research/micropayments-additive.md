@@ -1,6 +1,6 @@
 # Research note: micropayments by adding to the vendor's UTXO (KIP-9 mutual transactions, KIP-10 additive addresses)
 
-*Status: research, not implemented. Planned after the public review and the bug bounty, so the reviewed contract does not change during review.*
+*Status: research, not implemented. Planned after the public review, so the reviewed contract does not change during review.*
 
 ## Problem
 
