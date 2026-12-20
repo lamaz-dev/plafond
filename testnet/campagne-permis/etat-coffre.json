@@ -345,6 +345,21 @@
       "txid": "7608398024ef166e06e23ddb09a96a78bb188a6238592b81c763cc1dc4a9e477",
       "sompi": 990352211,
       "daa": 654363485
+    },
+    {
+      "txid": "1054dc7b16a13f1aac34781481d2837439a9974a2f1d0ed7eb0eabed21cbb388",
+      "sompi": 990351400,
+      "daa": 654571229
+    },
+    {
+      "txid": "1a0bd37195ca3fb8a933c4915b63f08c9decc00382bffdc27ccfea2b74c37665",
+      "sompi": 990350590,
+      "daa": 654576279
+    },
+    {
+      "txid": "c239edfe39d0a544fec15bb075fe102b88927dc2be5353799321a27c67fe19e3",
+      "sompi": 990349800,
+      "daa": 654580686
     }
   ],
   "vues": [],
