@@ -310,6 +310,31 @@
       "txid": "e8a96975db4716988f6e83e7a61c0efe8db21c74a2a1eac3e04f479c18ddc6a7",
       "sompi": 990395765,
       "daa": 653878964
+    },
+    {
+      "txid": "45f2188e53b26aa2f150a692643057cf51df07d031193adfb3f5cfcf0b73e6a1",
+      "sompi": 990365562,
+      "daa": 654099765
+    },
+    {
+      "txid": "a2abb0a7fc493cbba7cb68be2813a910f25e5da385d31fb38bd6143d08a81693",
+      "sompi": 990356260,
+      "daa": 654104368
+    },
+    {
+      "txid": "b70933ea7ae29b07e3ed49b83cf9e21587b63d6f0986d8a53c13f28d8382841b",
+      "sompi": 990355455,
+      "daa": 654108642
+    },
+    {
+      "txid": "208f32bf5d9954bc675d25aef33f702c7e14c0570f75f637fd43254e5e20d57f",
+      "sompi": 990354640,
+      "daa": 654112860
+    },
+    {
+      "txid": "0b7608054d4c4e60bc5e84da208e690322e12af123d2631a03865eae677324ce",
+      "sompi": 990353834,
+      "daa": 654117280
     }
   ],
   "vues": [],
