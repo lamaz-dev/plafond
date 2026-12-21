@@ -191,8 +191,17 @@ pub fn ecrire_prive(chemin: &Path, contenu: &[u8]) -> std::io::Result<()> {
 }
 
 /// Verrou exclusif entre processus (relâché à la fermeture du fichier, même après un arrêt brutal).
+/// Ouvert en lecture-écriture, sans mode ajout : sous Windows, un fichier ouvert en ajout seul n'a pas
+/// le droit d'écriture complet que LockFileEx exige, et le verrou échouerait toujours.
 fn verrouiller(chemin: &Path) -> std::io::Result<std::fs::File> {
-    let f = ouvrir_prive(chemin, true)?;
+    let mut o = std::fs::OpenOptions::new();
+    o.create(true).read(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    let f = o.open(chemin)?;
     f.lock()?;
     Ok(f)
 }

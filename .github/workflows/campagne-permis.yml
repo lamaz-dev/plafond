@@ -90,7 +90,7 @@ jobs:
           # Public testnet nodes down: not a failure of the campaign, the next run retries.
           if ! $V etat > /tmp/etat.txt 2>&1; then
             cat /tmp/etat.txt
-            if grep -q "réseau de test injoignable" /tmp/etat.txt; then echo "::warning::testnet unreachable, batch skipped; the next run retries"; exit 0; fi
+            if grep -qE "réseau de test injoignable|WebSocket disconnected" /tmp/etat.txt; then echo "::warning::testnet unreachable, batch skipped; the next run retries"; exit 0; fi
             exit 1
           fi
           solde=$(sed -n 's/^Coffre .*: \([0-9.]*\) TKAS en .*/\1/p' /tmp/etat.txt | head -1)
@@ -110,7 +110,7 @@ jobs:
           set -e
           if [ "$rc" = 124 ]; then echo "batch stopped after 95 minutes; the next run resumes"; exit 0; fi
           # Public testnet nodes down: not a failure of the campaign, the next run retries.
-          if [ "$rc" != 0 ] && grep -q "réseau de test injoignable" /tmp/campagne-permis.log; then
+          if [ "$rc" != 0 ] && grep -qE "réseau de test injoignable|WebSocket disconnected" /tmp/campagne-permis.log; then
             echo "::warning::testnet unreachable, batch skipped; the next run retries"; exit 0
           fi
           exit "$rc"
