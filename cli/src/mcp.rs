@@ -29,10 +29,13 @@ pub const VERROU: &str = "mcp-journal.lock";
 pub const LIGNE_MAX: usize = 1 << 20;
 /// Frais comptés dans la capacité d'un paiement (même valeur que l'outil).
 const FRAIS: u64 = 1_500_000;
+/// Message d'un paiement en doute : la voie de résolution, sans jamais inciter à changer de clé.
+const DOUTE: &str = "the payment outcome is unknown; call plafond_pay again with the SAME idempotency_key to resolve it (it never signs a second payment for the same key); never use a new key for this payment";
 const OU_LA_LIMITE: &str = "Kaspa network (covenant vault): the cap holds even if this server, the agent or its key is compromised. This server's checks come first and only add restrictions.";
 
 /// Politique locale du serveur, écrite par le propriétaire. Sans fichier : aucun destinataire autorisé.
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct Politique {
     /// Adresses autorisées (réseau de test), telles quelles.
     #[serde(default)]
@@ -46,8 +49,15 @@ pub struct Politique {
 }
 
 impl Politique {
-    pub fn charger(dossier: &Path) -> Politique {
-        std::fs::read_to_string(dossier.join(POLITIQUE)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    /// Fichier absent : aucun destinataire autorisé (fail-closed). Fichier présent mais illisible,
+    /// mal formé ou avec un champ inconnu (faute de frappe) : erreur, le serveur ne démarre pas, plutôt
+    /// que de perdre en silence une restriction.
+    pub fn charger(dossier: &Path) -> Result<Politique, String> {
+        match std::fs::read_to_string(dossier.join(POLITIQUE)) {
+            Ok(s) => serde_json::from_str(&s).map_err(|e| format!("{POLITIQUE} : fichier invalide ({e}) ; le serveur ne démarre pas")),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Politique::default()),
+            Err(e) => Err(format!("{POLITIQUE} : lecture impossible ({e}) ; le serveur ne démarre pas")),
+        }
     }
 }
 
@@ -138,21 +148,57 @@ fn maintenant() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-/// Dernière ligne connue pour une clé.
-pub fn derniere(journal: &Path, cle: &str) -> Option<Ligne> {
-    let s = std::fs::read_to_string(journal).ok()?;
-    s.lines().filter_map(|l| serde_json::from_str::<Ligne>(l).ok()).filter(|l| l.cle == cle).last()
+/// Dernière ligne connue pour une clé. Journal absent : aucune ligne. Journal illisible, ou une seule
+/// ligne non vide corrompue : erreur (fail-closed), sinon une clé déjà payée paraîtrait neuve.
+pub fn derniere(journal: &Path, cle: &str) -> Result<Option<Ligne>, ()> {
+    let s = match std::fs::read(journal) {
+        Ok(o) => String::from_utf8(o).map_err(|_| ())?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(()),
+    };
+    let mut d = None;
+    for l in s.lines().filter(|l| !l.trim().is_empty()) {
+        let l: Ligne = serde_json::from_str(l).map_err(|_| ())?;
+        if l.cle == cle {
+            d = Some(l);
+        }
+    }
+    Ok(d)
+}
+
+/// Fichier créé lisible par son seul propriétaire (0600 sous Unix) : journal, verrou, registre.
+pub fn ouvrir_prive(chemin: &Path, ajout: bool) -> std::io::Result<std::fs::File> {
+    let mut o = std::fs::OpenOptions::new();
+    o.create(true).write(true);
+    if ajout {
+        o.append(true);
+    } else {
+        o.truncate(true);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    o.open(chemin)
+}
+
+/// Écrit un fichier privé en entier (0600 sous Unix), puis le force sur le disque.
+pub fn ecrire_prive(chemin: &Path, contenu: &[u8]) -> std::io::Result<()> {
+    let mut f = ouvrir_prive(chemin, false)?;
+    f.write_all(contenu)?;
+    f.sync_all()
 }
 
 /// Verrou exclusif entre processus (relâché à la fermeture du fichier, même après un arrêt brutal).
 fn verrouiller(chemin: &Path) -> std::io::Result<std::fs::File> {
-    let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(chemin)?;
+    let f = ouvrir_prive(chemin, true)?;
     f.lock()?;
     Ok(f)
 }
 
 fn ecrire(journal: &Path, l: &Ligne) -> std::io::Result<()> {
-    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(journal)?;
+    let mut f = ouvrir_prive(journal, true)?;
     writeln!(f, "{}", serde_json::to_string(l).unwrap_or_default())?;
     f.sync_all()
 }
@@ -251,22 +297,28 @@ impl<E: Executeur> Serveur<E> {
             Err(_) => return refus_json(&refus("journal_unavailable", "the server cannot lock its payment journal, so it does not send the payment")),
         };
         let journal = self.journal();
-        if let Some(l) = derniere(&journal, &d.cle) {
-            if l.empreinte != d.empreinte() {
+        let precedente = match derniere(&journal, &d.cle) {
+            Ok(p) => p,
+            Err(()) => return refus_json(&refus("journal_unavailable", "the server cannot read its payment journal, so it does not send the payment")),
+        };
+        // Une ligne « en cours » : la même clé relance l'outil, qui ne signe JAMAIS un second paiement
+        // pour la même clé (registre des paiements signés) : il constate l'inscription, rediffuse le
+        // paiement déjà signé, ou paie une fois si rien n'avait été signé. C'est la voie de résolution
+        // d'un doute ; une NOUVELLE clé, elle, pourrait payer une seconde fois.
+        let reprise = match &precedente {
+            Some(l) if l.empreinte != d.empreinte() => {
                 return refus_json(&refus("idempotency_key_reused", "this idempotency_key was already used for a different payee or amount; use a new key"));
             }
-            match l.etat.as_str() {
-                "fait" => {
-                    return resultat(json!({ "ok": true, "status": "already_paid", "replayed": true, "txid": l.txid, "explorer": l.txid.as_ref().map(|t| format!("https://tn10.kaspa.stream/transactions/{t}")), "amount_sompi": d.montant, "to": d.destinataire }), false);
-                }
-                "en_cours" => {
-                    return refus_json(&refus("payment_in_doubt", "a payment with this idempotency_key was started and its outcome is unknown; it is not retried automatically, check the vault before using a new key"));
-                }
-                _ => {} // échec constaté avant toute inscription : une nouvelle tentative ne fait au plus qu'un paiement
+            Some(l) if l.etat == "fait" && l.txid.as_deref().is_some_and(txid_valide) => {
+                let t = l.txid.clone().unwrap_or_default();
+                return resultat(json!({ "ok": true, "status": "already_paid", "replayed": true, "txid": t, "explorer": format!("https://tn10.kaspa.stream/transactions/{t}"), "amount_sompi": d.montant, "to": d.destinataire }), false);
             }
-        }
+            Some(l) if l.etat == "fait" => return refus_json(&refus("journal_unavailable", "the payment journal holds an invalid entry for this idempotency_key; nothing is sent")),
+            Some(l) => l.etat == "en_cours",
+            None => false,
+        };
         let base = Ligne { cle: d.cle.clone(), empreinte: d.empreinte(), etat: "en_cours".into(), txid: None, code: None, instant: maintenant() };
-        if ecrire(&journal, &base).is_err() {
+        if !reprise && ecrire(&journal, &base).is_err() {
             return refus_json(&refus("journal_unavailable", "the server cannot record the payment before sending it, so it does not send it"));
         }
         match self.exe.payer(&d.destinataire, d.montant, &d.cle) {
@@ -276,7 +328,7 @@ impl<E: Executeur> Serveur<E> {
             }
             Ok(_) => {
                 // Réponse incompréhensible : on ne sait pas si le paiement est parti, la clé reste « en cours ».
-                refus_json(&refus("payment_in_doubt", "the payment outcome could not be read; it is not retried automatically"))
+                refus_json(&refus("payment_in_doubt", DOUTE))
             }
             Err(r) if r.code == "payment_in_doubt" => refus_json(&r), // la clé reste « en cours » : jamais de relance automatique
             Err(r) => {
@@ -366,6 +418,16 @@ impl Outil {
     }
 }
 
+/// Variables transmises à l'outil qui signe (système, nœud, réglages non secrets) ; toutes les autres
+/// sont retirées.
+const ENV_TRANSMIS: &[&str] = &["PATH", "HOME", "USERPROFILE", "SystemRoot", "SYSTEMROOT", "windir", "TEMP", "TMP", "TMPDIR", "LANG", "NOEUD_WRPC", "KASPA_REST", "PLAFOND_PRIORITE", "PLAFOND_MEMOIRE_MO"];
+
+/// Clé publique x-only de l'agent notée par le kit (33 octets compressés, en hexadécimal).
+fn agent_pk_publique(meta: &Value) -> Option<Vec<u8>> {
+    let b = hex::decode(meta["publique"].as_str()?).ok()?;
+    (b.len() == 33 && (b[0] == 2 || b[0] == 3)).then(|| b[1..].to_vec())
+}
+
 /// Code de sortie de `agent-payer` quand le réseau a refusé la transaction (voir main.rs).
 const SORTIE_REFUS_RESEAU: i32 = 2;
 
@@ -378,12 +440,12 @@ const SORTIE_REFUS_RESEAU: i32 = 2;
 /// sortie et le DÉBUT du message d'erreur final, écrit par l'outil lui-même. Tout le reste est une issue
 /// inconnue : la clé reste « en cours » et n'est jamais relancée.
 pub fn lire_sortie_payer(code: Option<i32>, sortie: &str, erreurs: &str) -> Result<String, Refus> {
-    let doute = || refus("payment_in_doubt", "the payment outcome is unknown; it is not retried automatically, check the vault before using a new key");
+    let doute = || refus("payment_in_doubt", DOUTE);
     if code == Some(0) {
         if let Some(t) = sortie.lines().filter(|l| l.starts_with("Paiement accepté")).flat_map(|l| l.split(|c: char| !c.is_ascii_hexdigit())).find(|m| txid_valide(m)) {
             return Ok(t.to_lowercase());
         }
-        return Err(refus("payment_in_doubt", "the payment outcome could not be read; it is not retried automatically"));
+        return Err(refus("payment_in_doubt", DOUTE));
     }
     if code == Some(SORTIE_REFUS_RESEAU) {
         return if sortie.lines().any(|l| l.starts_with("Paiement REFUSÉ par le réseau")) {
@@ -413,7 +475,17 @@ pub fn lire_sortie_payer(code: Option<i32>, sortie: &str, erreurs: &str) -> Resu
 impl Executeur for Outil {
     fn payer(&self, destinataire: &str, montant: u64, cle: &str) -> Result<String, Refus> {
         let exe = std::env::current_exe().map_err(|_| refus("payment_failed", "the tool cannot start itself"))?;
-        let r = std::process::Command::new(exe)
+        // Revue (moindre privilège) : l'outil qui signe démarre avec un environnement vidé, sauf la liste
+        // ci-dessous. Aucun autre secret de la machine (clés de cloud, agent SSH, clés d'API, clé du
+        // propriétaire) ne lui est transmis.
+        let mut cmd = std::process::Command::new(exe);
+        cmd.env_clear();
+        for v in ENV_TRANSMIS {
+            if let Some(x) = std::env::var_os(v) {
+                cmd.env(v, x);
+            }
+        }
+        let r = cmd
             .arg("agent-payer")
             .arg(destinataire)
             .arg(montant.to_string())
@@ -442,10 +514,17 @@ impl Executeur for Outil {
         let meta = self.meta().ok_or_else(indispo)?;
         let owner_pk = hex::decode(meta["proprietaire"].as_str().unwrap_or("")).map_err(|_| indispo())?;
         let regles: Option<crate::Regles> = serde_json::from_value(meta["regles"].clone()).unwrap_or(None);
-        // Seule la clé PUBLIQUE de l'agent sert ici ; la clé privée lue est effacée aussitôt.
-        let hexa = zeroize::Zeroizing::new(std::fs::read_to_string(self.dossier.join("agent.key")).map_err(|_| indispo())?);
-        let k = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &zeroize::Zeroizing::new(hex::decode(hexa.trim()).map_err(|_| indispo())?)).map_err(|_| indispo())?;
-        let agent_pk = crate::xonly(&k);
+        // Seule la clé PUBLIQUE de l'agent sert ici. Revue de sécurité L6 : le processus du serveur ne lit plus
+        // la clé privée quand le kit a noté la clé publique (agent.json, champ « publique ») ; seul
+        // l'outil qui signe, processus enfant, la lit. Ancien dossier sans ce champ : lue puis effacée.
+        let agent_pk = match agent_pk_publique(&meta) {
+            Some(pk) => pk,
+            None => {
+                let hexa = zeroize::Zeroizing::new(std::fs::read_to_string(self.dossier.join("agent.key")).map_err(|_| indispo())?);
+                let k = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &zeroize::Zeroizing::new(hex::decode(hexa.trim()).map_err(|_| indispo())?)).map_err(|_| indispo())?;
+                crate::xonly(&k)
+            }
+        };
         let etat = self.dossier.join("etat-coffre.json").to_string_lossy().into_owned();
         let v = crate::avec_coffre(&etat, regles, None, || {
             tokio::task::block_in_place(|| {
@@ -475,7 +554,7 @@ pub fn lancer(dossier: &str) -> crate::Res<()> {
     if !d.join("agent.json").exists() {
         return Err(format!("agent non installé dans {dossier}/ (installez le kit de connexion : plafond agent-installer)").into());
     }
-    let s = Serveur { politique: Politique::charger(&d), dossier: d.clone(), exe: Outil { dossier: d } };
+    let s = Serveur { politique: Politique::charger(&d)?, dossier: d.clone(), exe: Outil { dossier: d } };
     eprintln!("Plafond MCP : prêt (stdio). Politique : {} destinataire(s) autorisé(s){}.", s.politique.destinataires.len(), if s.politique.tout_destinataire { ", tout destinataire" } else { "" });
     s.servir(std::io::stdin().lock(), std::io::stdout().lock())?;
     Ok(())
@@ -567,11 +646,16 @@ mod tests {
         let r = appel(&s, json!({ "to": adr(7), "amount_sompi": 30_000_000, "idempotency_key": "commande-0001" }));
         assert_eq!(r["structuredContent"]["code"], "idempotency_key_reused");
         assert_eq!(*s.exe.paiements.borrow(), 1);
-        // Issue inconnue (paiement parti, réponse perdue) : jamais de nouvelle tentative avec cette clé.
+        // Issue inconnue (serveur arrêté entre l'envoi et son journal) : la MÊME clé relance l'outil, qui ne
+        // signe jamais un second paiement pour cette clé (registre des paiements signés, coffre.rs) : il
+        // constate l'inscription et rend le même txid. Ensuite, la clé est « faite » : plus aucun appel.
         ecrire(&s.journal(), &Ligne { cle: "commande-0002".into(), empreinte: format!("{}|20000000", adr(7)), etat: "en_cours".into(), txid: None, code: None, instant: 1 }).unwrap();
         let r = appel(&s, json!({ "to": adr(7), "amount_sompi": 20_000_000, "idempotency_key": "commande-0002" }));
-        assert_eq!(r["structuredContent"]["code"], "payment_in_doubt");
-        assert_eq!(*s.exe.paiements.borrow(), 1);
+        assert_eq!(r["structuredContent"]["status"], "paid", "résolution du doute par la même clé");
+        assert_eq!(*s.exe.paiements.borrow(), 2, "l'outil est relancé une fois, avec la même clé");
+        let r = appel(&s, json!({ "to": adr(7), "amount_sompi": 20_000_000, "idempotency_key": "commande-0002" }));
+        assert_eq!(r["structuredContent"]["status"], "already_paid");
+        assert_eq!(*s.exe.paiements.borrow(), 2);
     }
 
     #[test]
@@ -682,14 +766,58 @@ mod tests {
         for texte in [&inconnue, &attente] {
             assert_eq!(lire_sortie_payer(Some(1), "", texte).unwrap_err().code, "payment_in_doubt", "{texte}");
         }
-        // Conséquence côté serveur : une relance avec la même clé ne doit pas relancer de paiement.
+        // Conséquence côté serveur : la clé reste « en cours », jamais « échec » ; une relance avec la même
+        // clé repasse par l'outil (qui ne signe jamais un second paiement pour elle) et reste en doute.
         let base = serveur(pol());
         let s = Serveur { dossier: base.dossier.clone(), politique: pol(), exe: Sortie { paiements: RefCell::new(0), texte: inconnue } };
         let args = json!({ "to": adr(7), "amount_sompi": 20_000_000, "idempotency_key": "commande-doute" });
         for _ in 0..2 {
-            appel_g(&s, args.clone());
+            assert_eq!(appel_g(&s, args.clone())["structuredContent"]["code"], "payment_in_doubt");
         }
-        assert_eq!(*s.exe.paiements.borrow(), 1, "issue inconnue : la même clé ne relance jamais l'outil");
+        assert_eq!(*s.exe.paiements.borrow(), 2);
+        assert_eq!(derniere(&s.journal(), "commande-doute").unwrap().unwrap().etat, "en_cours", "jamais classée « échec »");
+    }
+
+    /// Revue de sécurité H1 : un journal illisible ou corrompu ne fait jamais paraître neuve une clé déjà payée.
+    #[test]
+    fn revue_journal_corrompu_refuse_sans_payer() {
+        let s = serveur(pol());
+        let args = json!({ "to": adr(7), "amount_sompi": 20_000_000, "idempotency_key": "commande-0003" });
+        assert_eq!(appel(&s, args.clone())["structuredContent"]["status"], "paid");
+        // une ligne corrompue
+        let mut f = std::fs::OpenOptions::new().append(true).open(s.journal()).unwrap();
+        writeln!(f, "{{pas du json").unwrap();
+        assert_eq!(appel(&s, args.clone())["structuredContent"]["code"], "journal_unavailable");
+        // un octet hors UTF-8
+        std::fs::write(s.journal(), [0xff, b'\n']).unwrap();
+        assert_eq!(appel(&s, args)["structuredContent"]["code"], "journal_unavailable");
+        assert_eq!(*s.exe.paiements.borrow(), 1, "aucun second paiement");
+    }
+
+    /// Revue de sécurité M4 : une politique mal formée ou avec un champ inconnu arrête le serveur ; absente, rien
+    /// n'est autorisé.
+    #[test]
+    fn revue_politique_stricte() {
+        let d = serveur(pol()).dossier;
+        assert_eq!(Politique::charger(&d).unwrap(), Politique::default(), "absente : aucun destinataire");
+        std::fs::write(d.join(POLITIQUE), r#"{"destinataires":[],"montant_max_sompii":1}"#).unwrap();
+        assert!(Politique::charger(&d).is_err(), "faute de frappe : refus de démarrer");
+        std::fs::write(d.join(POLITIQUE), "{").unwrap();
+        assert!(Politique::charger(&d).is_err());
+        std::fs::write(d.join(POLITIQUE), r#"{"destinataires":["kaspatest:x"],"montant_max_sompi":5}"#).unwrap();
+        assert_eq!(Politique::charger(&d).unwrap().montant_max_sompi, Some(5));
+    }
+
+    /// Revue de sécurité L5 : journal et verrou lisibles par leur seul propriétaire.
+    #[cfg(unix)]
+    #[test]
+    fn revue_fichiers_prives() {
+        use std::os::unix::fs::PermissionsExt;
+        let s = serveur(pol());
+        appel(&s, json!({ "to": adr(7), "amount_sompi": 20_000_000, "idempotency_key": "commande-0004" }));
+        for f in [s.journal(), s.dossier.join(VERROU)] {
+            assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600, "{f:?}");
+        }
     }
 
     fn appel_g<E: Executeur>(s: &Serveur<E>, args: Value) -> Value {
