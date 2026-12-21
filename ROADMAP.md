@@ -24,6 +24,8 @@ open an issue, or report vulnerabilities privately as described in [SECURITY.md]
 
 ## Next
 
+- **Core v0.12, vendor list (in progress, `v0.12-dev` branch, testnet only).** The owner fixes a list of up to 256 vendors at creation (one Merkle root in the vault); the agent can pay only those, at the vault's pace. Worst-case loss unchanged, as long as the vault's rules hold. Design note: [docs/design/v0.12.md](docs/design/v0.12.md). Core v0.11 stays as is.
+
 1. **Gateway, enterprise track** (security first):
    - pay public kaspa-x402 `exact` vendors through the gateway itself, not only through the relay;
    - anchor the head of the audit chain on Kaspa at regular intervals, so the log is tamper-evident
