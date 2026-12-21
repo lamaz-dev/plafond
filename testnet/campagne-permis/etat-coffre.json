@@ -375,6 +375,16 @@
       "txid": "08a6a9f4d39677e43c4332aa0e17f4704fc3f5b9854d7b8e7243988674d435a7",
       "sompi": 990347365,
       "daa": 654764667
+    },
+    {
+      "txid": "923d71dd5e4b392107ecfa559ddf9ce873b52a3baa5aaedb95cc75191e38ba7e",
+      "sompi": 990346560,
+      "daa": 654991931
+    },
+    {
+      "txid": "d32063eab9a6823cc6f2e5e1a2882043ce1311cd5bf4abd0a5cba2fcde9a7877",
+      "sompi": 990345744,
+      "daa": 654996363
     }
   ],
   "vues": [],
