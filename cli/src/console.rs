@@ -1418,7 +1418,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                     for a in &liste {
                         let Ok(k) = agents::cle(a, &agent_principal) else { continue };
                         let t = avec_coffre(&a.etat, a.regles, agents::xonly_pub(a, &agent_principal), || handle.block_on(tableau(&owner, &k, c.clone())));
-                        let mut ligne = json!({ "id": a.id, "nom": a.nom, "identifiant": agents::xonly_pub(a, &agent_principal).map(hex::encode), "connexion": connexion_json(a), "echeance": a.echeance, "retour": a.retour });
+                        let mut ligne = json!({ "id": a.id, "nom": a.nom, "identifiant": agents::xonly_pub(a, &agent_principal).map(hex::encode), "connexion": connexion_json(a), "echeance": a.echeance, "retour": a.retour, "role": a.role });
                         match t {
                             Ok(t) => {
                                 // Échéance du mandat atteinte : révocation automatique (les fonds reviennent en
@@ -1475,6 +1475,56 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                         "risque": crate::risque::rapport(&couloirs, &[], instant, crate::JOUR_DAA), "cours": c, "tarif_reference_sompi": tarif_reference(),
                         "compte": { "mode": if cle_ch.is_some() { "fichier_chiffre" } else { "cles_de_test" }, "essai": est_essai(), "sauvegarde_faite": compte.sauvegarde_faite, "double_auth": garde.double_auth_reelle.unwrap_or(compte.double_auth) },
                     }))
+                }
+                // Attestation de plafond (spec/attestation-plafond.md) : tous les budgets à lignée, relus
+                // sur deux nœuds comme le fera le destinataire. Lecture seule : rien n'est signé ni envoyé,
+                // et le fichier ne donne aucun pouvoir sur les budgets.
+                ("GET", "/api/attestation") => {
+                    let mut fiches = vec![];
+                    let mut ecartes = vec![];
+                    for a in &liste {
+                        let Some(pk) = agents::xonly_pub(a, &agent_principal) else {
+                            ecartes.push(json!({ "nom": a.nom, "raison": "clé publique de l'agent introuvable" }));
+                            continue;
+                        };
+                        match avec_coffre(&a.etat, a.regles, Some(pk), || crate::coffre092::fiche(&xonly(&owner), &pk).map_err(|e| e.to_string())) {
+                            Ok(f) => fiches.push((a.nom.clone(), f)),
+                            Err(e) => ecartes.push(json!({ "nom": a.nom, "raison": e })),
+                        }
+                    }
+                    let mut budgets = vec![];
+                    for (nom, f) in fiches {
+                        match handle.block_on(crate::attestation::constater(nom.clone(), f)) {
+                            Ok(b) => budgets.push(b),
+                            Err(e) => ecartes.push(json!({ "nom": nom, "raison": e })),
+                        }
+                    }
+                    if budgets.is_empty() {
+                        json_rep(409, json!({ "erreur": "aucun budget attestable pour l'instant (il faut un budget ouvert, dont l'ouverture est confirmée par le réseau)", "ecartes": ecartes }))
+                    } else {
+                        json_rep(200, json!({ "attestation": crate::attestation::emettre(budgets, crate::attestation::maintenant()), "ecartes": ecartes }))
+                    }
+                }
+                // Preuve de sinistre (src/sinistre.rs) : relevé complet des paiements de chaque budget,
+                // imprimable, chaque transaction à recouper sur le registre. Lecture seule.
+                ("GET", "/api/preuve-sinistre") => {
+                    let mut rapports = vec![];
+                    let t = crate::attestation::maintenant() * 1000;
+                    for a in &liste {
+                        let pk = agents::xonly_pub(a, &agent_principal);
+                        let lu = avec_coffre(&a.etat, a.regles, pk, || {
+                            let fiche = pk.and_then(|pk| crate::coffre092::fiche(&xonly(&owner), &pk).ok());
+                            crate::coffre::charger().map(|e| (e, fiche))
+                        });
+                        if let Some((e, fiche)) = lu {
+                            rapports.push(crate::sinistre::rapport(&a.nom, &e, fiche, &crate::sinistre::lire(&a.etat, &e), t));
+                        }
+                    }
+                    if rapports.is_empty() {
+                        json_rep(409, json!({ "erreur": "aucun budget ouvert : rien à relever" }))
+                    } else {
+                        json_rep(200, json!({ "html": crate::sinistre::html(&rapports), "rapports": rapports }))
+                    }
                 }
                 // ---- Acheter, revendre, envoyer (src/financement.rs). Des liens vers des plateformes
                 // régulées et une simple fonction de portefeuille : aucun échange entre utilisateurs.
@@ -1625,7 +1675,26 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                 // Créer un agent = l'inscrire (clé neuve) puis ouvrir son coffre. Si l'ouverture échoue
                 // (trésorerie vide), l'agent reste inscrit et son coffre pourra être ouvert ensuite.
                 ("POST", "/api/agents") => {
-                    if v["confirmation"].as_str() != Some("CREER") {
+                    // Deux étages : un seul coffre principal ; un agent créé sans adresse de retour prend
+                    // celle du coffre principal (son coffre de secours), pour garder le circuit fermé.
+                    let principal = agents::coffre_principal(&liste).cloned();
+                    let role_principal = v["role"].as_str() == Some(agents::ROLE_COFFRE_PRINCIPAL);
+                    let v = {
+                        let mut w = v.clone();
+                        let saisie = w["retour"].as_str().map(str::to_string);
+                        if !role_principal && let Some(r) = agents::retour_par_defaut(&liste, saisie.as_deref()).filter(|_| saisie.as_deref().map(str::trim).unwrap_or("").is_empty()) {
+                            w["retour"] = json!(r);
+                            if let Some(o) = w.as_object_mut() {
+                                o.remove("retour_profil");
+                            }
+                        }
+                        w
+                    };
+                    if role_principal && principal.is_some() {
+                        json_rep(409, json!({ "erreur": "un coffre principal existe déjà : fermez-le avant d'en créer un autre", "motif": "principal_existe" }))
+                    } else if role_principal && v["retour"].as_str().map(str::trim).unwrap_or("").is_empty() {
+                        json_rep(400, json!({ "erreur": "le coffre principal a besoin d'une adresse de coffre de secours (adresse de retour)", "motif": "secours_manquant" }))
+                    } else if v["confirmation"].as_str() != Some("CREER") {
                         json_rep(400, json!({ "erreur": crate::langue::tr("confirmation requise", "confirmation required") }))
                     } else if let Some(refus) = (cle_ch.is_some() && retour_hors_ordinateur(&v, &address(&owner).to_string())).then(|| garde.ouvrir(cle_ch, &owner, &v, true).err()).flatten() {
                         // P2 : l'adresse de retour est la destination des fonds à la fermeture. Sur un compte
@@ -1656,6 +1725,10 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                         match retour.and_then(|ret| mandat.and_then(|(r, _)| agents::nouveau(&defaut, v["nom"].as_str().unwrap_or(""), Some(r), enveloppe.as_ref())).map(|a| (a, ret))) {
                             Err(e) => json_rep(400, json!({ "erreur": e.to_string() })),
                             Ok((mut a, ret)) => {
+                                if role_principal {
+                                    let _ = agents::fixer_role_principal(&defaut, &a.id);
+                                    a.role = Some(agents::ROLE_COFFRE_PRINCIPAL.into());
+                                }
                                 if let Some(j) = duree {
                                     let _ = agents::fixer_echeance(&defaut, &a.id, Some(crate::double_auth::maintenant() + j as u64 * 86_400));
                                 }
@@ -1966,6 +2039,57 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                     },
                 },
                 // Verser dans le coffre les dépôts en attente à son adresse de dépôt (sans clé).
+                // Deux étages : le coffre principal alimente un agent. Paiement du coffre principal (clé de
+                // distribution, au débit de ses règles) vers l'adresse de dépôt de l'agent, puis versement
+                // sans clé du dépôt dans le coffre de l'agent. Le réseau borne le débit total, quoi qu'il arrive.
+                ("POST", "/api/principal/alimenter") => {
+                    let principal = agents::coffre_principal(&liste).cloned();
+                    let montant = v["montant_sompi"].as_u64().filter(|m| (1..=100_000_000_000).contains(m));
+                    match (principal, &cible, montant) {
+                        (None, _, _) => json_rep(409, json!({ "erreur": "aucun coffre principal : créez-le d'abord", "motif": "pas_de_principal" })),
+                        (_, None, _) => json_rep(404, json!({ "erreur": "agent inconnu" })),
+                        (Some(p), Some(a), _) if p.id == a.id => json_rep(400, json!({ "erreur": "le coffre principal ne s'alimente pas lui-même" })),
+                        (_, Some(a), _) if a.ferme.is_some() => json_rep(409, json!({ "erreur": "ce coffre d'agent est fermé", "motif": "ferme" })),
+                        (_, _, None) => json_rep(400, json!({ "erreur": "montant invalide" })),
+                        (Some(p), Some(a), Some(m)) => {
+                            let pk_agent = agents::xonly_pub(a, &agent_principal);
+                            let depot = match pk_agent {
+                                Some(pk) => avec_coffre(&a.etat, a.regles, Some(pk), || crate::coffre092::adresse_depot_courante(&xonly(&owner), &pk)),
+                                None => Err("clé publique de l'agent illisible".into()),
+                            };
+                            match (depot, agents::cle(&p, &agent_principal)) {
+                                (Err(e), _) => json_rep(400, json!({ "erreur": e.to_string() })),
+                                (Ok((_, min)), _) if m < min => json_rep(400, json!({ "erreur": format!("au moins {} KAS par versement (la capacité de l'agent plus les frais)", min as f64 / 1e8), "motif": "sous_le_minimum", "minimum_sompi": min })),
+                                (Ok(_), _) if p.regles.is_some_and(|r| (m + crate::FEE) as i64 > r.capacite) => json_rep(400, json!({
+                                    "erreur": "versement trop gros pour le coffre principal : sa capacité par paiement (frais compris) est dépassée ; versez moins, en plusieurs fois",
+                                    "motif": "capacite_principal", "capacite_sompi": p.regles.map(|r| r.capacite),
+                                })),
+                                (_, Err(e)) => json_rep(500, json!({ "erreur": format!("clé de distribution du coffre principal illisible : {e}") })),
+                                (Ok((adr, _)), Ok(kp)) => {
+                                    let paiement = avec_coffre(&p.etat, p.regles, agents::xonly_pub(&p, &agent_principal), || {
+                                        handle.block_on(crate::coffre::payer(&xonly(&owner), &kp, m, kaspa_txscript::pay_to_address_script(&adr), false, 60))
+                                    });
+                                    journal(json!({ "principal_alimente": a.id, "sompi": m, "resultat": paiement.as_ref().map_err(|e| e.to_string()) }));
+                                    match paiement {
+                                        Err(e) => json_rep(400, json!({ "erreur": e.to_string() })),
+                                        Ok(txid) => {
+                                            // Le dépôt peut ne pas être encore visible : la console le versera au
+                                            // prochain passage (même geste que « Verser les dépôts »).
+                                            let verse = avec_coffre(&a.etat, a.regles, pk_agent, || handle.block_on(crate::coffre092::verser_depots(&xonly(&owner), &pk_agent.unwrap_or_default())));
+                                            agents::noter(&defaut, &a.id, "alimente_par_principal", Some(m as i64));
+                                            json_rep(200, json!({
+                                                "ok": true,
+                                                "paiement": explorer(&txid),
+                                                "verses": verse.as_ref().map(|t| t.len()).unwrap_or(0),
+                                                "versement_en_attente": verse.as_ref().map(|t| t.is_empty()).unwrap_or(true),
+                                            }))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 ("POST", "/api/depot/verser") => match (&cible, cle_cible) {
                     (Some(a), Some(Ok(k))) => {
                         let r = avec_coffre(&a.etat, a.regles, agents::xonly_pub(a, &agent_principal), || handle.block_on(crate::coffre092::verser_depots(&xonly(&owner), &crate::agent_pk(&k))));

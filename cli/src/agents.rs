@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub const PRINCIPAL: &str = "principal";
+/// Rôle du mandat qui sert de coffre principal (architecture à deux étages) : sa clé d'agent est la clé
+/// de distribution gardée par la console ; il alimente les coffres des agents, au débit de ses règles.
+pub const ROLE_COFFRE_PRINCIPAL: &str = "coffre-principal";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Agent {
@@ -47,6 +50,35 @@ pub struct Agent {
     /// en devise elle suit le cours ; la page affiche l'écart depuis la création (cycle 1, 29 nov.).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cours_creation_usd: Option<f64>,
+    /// Rôle du mandat : absent pour un agent ordinaire, `ROLE_COFFRE_PRINCIPAL` pour le coffre principal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+}
+
+/// Le coffre principal du compte (deux étages), s'il existe et n'est pas fermé. Un seul à la fois.
+pub fn coffre_principal(agents: &[Agent]) -> Option<&Agent> {
+    agents.iter().find(|a| a.role.as_deref() == Some(ROLE_COFFRE_PRINCIPAL) && a.ferme.is_none())
+}
+
+/// Adresse de retour par défaut d'un nouvel agent : sans adresse saisie, celle du coffre principal
+/// (son coffre de secours), pour que tout solde renvoyé reste dans le circuit fermé.
+pub fn retour_par_defaut(agents: &[Agent], saisie: Option<&str>) -> Option<String> {
+    let saisie = saisie.map(str::trim).filter(|s| !s.is_empty());
+    match saisie {
+        Some(s) => Some(s.to_string()),
+        None => coffre_principal(agents).and_then(|p| p.retour.clone()),
+    }
+}
+
+/// Marque un mandat comme coffre principal (refusé s'il en existe déjà un).
+pub fn fixer_role_principal(etat_defaut: &str, id: &str) -> Res<()> {
+    let mut agents = charger(etat_defaut);
+    if coffre_principal(&agents).is_some_and(|p| p.id != id) {
+        return Err("un coffre principal existe déjà : fermez-le avant d'en créer un autre".into());
+    }
+    let a = agents.iter_mut().find(|a| a.id == id).ok_or("mandat inconnu")?;
+    a.role = Some(ROLE_COFFRE_PRINCIPAL.into());
+    enregistrer(etat_defaut, &agents)
 }
 
 /// Fermeture d'un coffre, telle que la console l'a faite (preuves publiques sur le registre).
@@ -152,7 +184,7 @@ pub fn charger(etat_defaut: &str) -> Vec<Agent> {
     let lu: Option<Vec<Agent>> = std::fs::read_to_string(chemin_registre(etat_defaut)).ok().and_then(|t| serde_json::from_str(&t).ok());
     match lu {
         Some(v) if !v.is_empty() => v,
-        _ => vec![Agent { id: PRINCIPAL.into(), nom: "Agent principal".into(), regles: None, etat: etat_defaut.into(), cle: "env".into(), cree_le: 0, publique: None, connecte_le: None, echeance: None, retour: None, ferme: None, cours_creation_usd: None }],
+        _ => vec![Agent { id: PRINCIPAL.into(), nom: "Agent principal".into(), regles: None, etat: etat_defaut.into(), cle: "env".into(), cree_le: 0, publique: None, connecte_le: None, echeance: None, retour: None, ferme: None, cours_creation_usd: None, role: None }],
     }
 }
 
@@ -202,6 +234,7 @@ pub fn nouveau(etat_defaut: &str, nom: &str, regles: Option<crate::Regles>, enve
         retour: None,
         ferme: None,
         cours_creation_usd: None,
+        role: None,
     };
     agents.push(a.clone());
     enregistrer(etat_defaut, &agents)?;
@@ -417,6 +450,48 @@ pub fn cle(a: &Agent, principal: &Principal) -> Res<Keypair> {
 mod tests {
     use super::*;
     use crate::{JOUR_DAA, Regles};
+
+    fn agent_essai(id: &str, role: Option<&str>, retour: Option<&str>, ferme: bool) -> Agent {
+        Agent {
+            id: id.into(), nom: id.into(), regles: None, etat: format!("{id}.json"), cle: "env".into(), cree_le: 0, publique: None,
+            connecte_le: None, echeance: None, retour: retour.map(Into::into),
+            ferme: ferme.then(|| Fermeture { le: 1, transactions: vec![], retour: None, automatique: false }),
+            cours_creation_usd: None, role: role.map(Into::into),
+        }
+    }
+
+    #[test]
+    fn deux_etages_coffre_principal_et_retour_par_defaut() {
+        let secours = "kaspatest:qq0secours";
+        let sans = vec![agent_essai("a", None, Some("kaspatest:qqtresor"), false)];
+        assert!(coffre_principal(&sans).is_none(), "pas de coffre principal par défaut");
+        assert_eq!(retour_par_defaut(&sans, None), None, "sans coffre principal : rien d'imposé (la trésorerie)");
+        let avec = vec![sans[0].clone(), agent_essai("p", Some(ROLE_COFFRE_PRINCIPAL), Some(secours), false)];
+        assert_eq!(coffre_principal(&avec).map(|a| a.id.as_str()), Some("p"));
+        assert_eq!(retour_par_defaut(&avec, None).as_deref(), Some(secours), "nouvel agent : le coffre de secours du principal");
+        assert_eq!(retour_par_defaut(&avec, Some("  ")).as_deref(), Some(secours), "saisie vide = défaut");
+        assert_eq!(retour_par_defaut(&avec, Some("kaspatest:qqautre")).as_deref(), Some("kaspatest:qqautre"), "une adresse saisie l'emporte");
+        let ferme = vec![agent_essai("p", Some(ROLE_COFFRE_PRINCIPAL), Some(secours), true)];
+        assert!(coffre_principal(&ferme).is_none(), "un coffre principal fermé ne compte plus");
+        // Le rôle est facultatif dans le registre : un ancien registre se relit, et le rôle se relit.
+        let json = serde_json::to_string(&avec).unwrap();
+        let relu: Vec<Agent> = serde_json::from_str(&json).unwrap();
+        assert_eq!(relu, avec);
+        assert!(!serde_json::to_string(&sans).unwrap().contains("role"), "rôle absent : rien d'écrit");
+    }
+
+    #[test]
+    fn un_seul_coffre_principal() {
+        let d = std::env::temp_dir().join(format!("plafond-principal-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let etat = d.join("etat-coffre.json").to_string_lossy().into_owned();
+        enregistrer(&etat, &[agent_essai("p1", None, Some("kaspatest:qqs"), false), agent_essai("p2", None, Some("kaspatest:qqs"), false)]).unwrap();
+        fixer_role_principal(&etat, "p1").unwrap();
+        fixer_role_principal(&etat, "p1").unwrap(); // idempotent
+        assert!(fixer_role_principal(&etat, "p2").is_err(), "un deuxième coffre principal est refusé");
+        assert_eq!(coffre_principal(&charger(&etat)).map(|a| a.id.clone()).as_deref(), Some("p1"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     #[test]
     fn evenements_du_direct_dans_l_ordre_et_bornes() {

@@ -66,6 +66,8 @@ mod retour;
 mod verification;
 mod course;
 mod risque;
+mod attestation;
+mod sinistre;
 mod sobriete;
 
 /// Mémoire plafonnée (voir sobriete.rs) ; les tests n'y sont pas soumis.
@@ -1256,6 +1258,21 @@ async fn main() -> Res<()> {
         println!("Cet ordinateur n'a rien gardé. Effacez l'écran de ce terminal (les mots y sont encore visibles).");
         return Ok(());
     }
+    if cmd == "attestation-verifier" {
+        // CÔTÉ ASSUREUR OU AUDITEUR, sans aucune clé : relit chaque budget d'une attestation de
+        // plafond sur deux nœuds indépendants et recalcule sa perte maximale.
+        let source = args.get(2).ok_or("attestation manquante (fichier JSON, ou - pour l'entrée standard)")?;
+        let texte = if source == "-" { std::io::read_to_string(std::io::stdin())? } else { fs::read_to_string(source)? };
+        let a: attestation::Attestation = serde_json::from_str(&texte).map_err(|e| format!("attestation illisible : {e}"))?;
+        if let Some(attendu) = args.iter().position(|x| x == "--proprietaire").and_then(|i| args.get(i + 1)) {
+            if let Some(b) = a.budgets.iter().find(|b| !attendu.eq_ignore_ascii_case(&b.fiche.coffre.owner)) {
+                return Err(format!("REFUSÉ : le budget « {} » appartient à un autre propriétaire ({}) que celui que vous attendez", b.nom, b.fiche.coffre.owner).into());
+            }
+        }
+        let v = attestation::verifier_en_ligne(&a).await?;
+        println!("{}", attestation::texte(&a, &v));
+        return Ok(());
+    }
     if cmd == "sas-verifier" {
         // CÔTÉ PAYEUR, sans aucune clé : vérifie une fiche de dépôt avant d'y envoyer de l'argent.
         let source = args.get(2).ok_or("fiche de dépôt manquante (fichier JSON, ou - pour l'entrée standard)")?;
@@ -2011,6 +2028,17 @@ async fn main() -> Res<()> {
                 "return_address": coffre::adresse_retour(e.as_ref(), &xonly(&owner))?.to_string(),
             }))?);
         }
+        "attestation" => {
+            // Attestation de plafond du budget en cours (spec/attestation-plafond.md) : à transmettre
+            // à un assureur, qui la vérifie avec `attestation-verifier`. Rien de secret.
+            let f = coffre092::fiche(&xonly(&owner), &agent_pk(&agent))?;
+            let b = attestation::constater(args.get(3).cloned().unwrap_or_else(|| "agent".into()), f).await?;
+            let a = attestation::emettre(vec![b], attestation::maintenant());
+            let chemin = args.get(2).ok_or("fichier de sortie manquant")?;
+            fs::write(chemin, serde_json::to_string_pretty(&a)?)?;
+            println!("Attestation écrite dans {chemin}. Perte maximale : tout de suite {} sompi, sur 30 jours {} sompi, sur toute la vie du budget {} sompi.", a.total.immediate_sompi, a.total.fenetre_sompi, a.total.mandat_sompi);
+            println!("Celui qui la reçoit la vérifie lui-même, sans clé : vault-cli attestation-verifier {chemin}");
+        }
         "sas-fiche" => {
             // Écrit la fiche de dépôt dans un fichier, pour la transmettre à un payeur (ou la garder en copie).
             let f = coffre092::fiche(&xonly(&owner), &agent_pk(&agent))?;
@@ -2042,7 +2070,7 @@ async fn main() -> Res<()> {
             x402::demo(&owner, &agent).await?;
         }
         _ => {
-            println!("Commandes : cles | adresses | etat | deployer [adresse_retour] | payer <sompi> [--sans-verif] | ajouter <sompi> | reprendre <sompi> | recuperer (fermer) | sas | sas-verser | sas-verifier <fiche.json> [--proprietaire <clé>] [--hors-ligne] | coffre-reconstruire <fiche.json> [adresse_retour] | sas-retour <archive> | sas-retour-petits [archive] | ardoise-ouvrir <sompi> | ardoise-bon <sompi> | ardoise-clore | ardoise-rembourser | demo-x402");
+            println!("Commandes : cles | adresses | etat | deployer [adresse_retour] | payer <sompi> [--sans-verif] | ajouter <sompi> | reprendre <sompi> | recuperer (fermer) | sas | sas-verser | sas-verifier <fiche.json> [--proprietaire <clé>] [--hors-ligne] | attestation <sortie.json> [nom] | attestation-verifier <attestation.json> [--proprietaire <clé>] | coffre-reconstruire <fiche.json> [adresse_retour] | sas-retour <archive> | sas-retour-petits [archive] | ardoise-ouvrir <sompi> | ardoise-bon <sompi> | ardoise-clore | ardoise-rembourser | demo-x402");
         }
     }
     Ok(())

@@ -77,6 +77,11 @@ jobs:
           node-version: 22
       - name: "Simulateur web : mêmes bornes que la console"
         run: node tools/verifier-simulateur.js
+      - name: "Page de vérification d'attestation : mêmes résultats que le code Rust (vecteurs régénérés)"
+        run: |
+          cd cli && cargo test --release --locked --quiet vecteurs_web -- --ignored --nocapture 2>/dev/null | python3 -c "import sys,json;t=sys.stdin.read();print(json.dumps(json.loads(t[t.index('['):t.rindex(']')+1])))" > /tmp/vecteurs.json && cd ..
+          python3 -c "import json;a=json.load(open('/tmp/vecteurs.json'));b=json.load(open('docs/attestation/vecteurs.json'));assert a==b,'vecteurs de la page à régénérer'"
+          node tests/attestation_web.mjs
       - name: SDK Python (tests contre un faux routeur)
         run: cd sdk/python && python3 -m unittest discover -s tests -v
       - name: Agent IA de démo (hors ligne, sans clé d'API)

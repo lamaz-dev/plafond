@@ -259,6 +259,8 @@ pub fn suivre(e: &mut EtatCoeur, pieces: &[Piece], now: u64) -> bool {
 /// Enregistre l'état suivi (achats reconnus) ; erreur ignorée : ce n'est qu'un affichage.
 pub fn memoriser(e: &EtatCoeur) {
     let _ = enregistrer(e);
+    // Journal complet des paiements (preuve de sinistre) : l'état n'en garde que les 50 derniers.
+    crate::sinistre::journaliser(&state_path(), e);
 }
 
 pub fn charger() -> Option<EtatCoeur> {

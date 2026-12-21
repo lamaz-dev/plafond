@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plafond · Vérifier une attestation de plafond</title>
+<link rel="icon" type="image/svg+xml" href="../assets/plafond-icone.svg">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https: wss: ws:; base-uri 'none'; form-action 'none'">
+<style>
+:root{--nuit:#06080B;--carte:#0D1217;--ligne:#1B242C;--craie:#F5F7F8;--doux:#9AA6B1;--menthe:#3DDBB4;--menthe-f:#0E7F67;--ambre:#F0B44C;--rouge:#FF7A66}
+*{box-sizing:border-box}
+body{margin:0;background:var(--nuit);color:var(--craie);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:920px;margin:0 auto;padding:28px 20px 60px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:22px}
+.marque{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;color:var(--craie);text-decoration:none}
+.marque img{width:26px;height:26px}
+select,input,textarea,button{font:inherit;color:var(--craie);background:#0A0F14;border:1px solid var(--ligne);border-radius:10px}
+select{padding:6px 10px}
+h1{font-size:28px;line-height:1.25;margin:4px 0 8px}
+.chapeau{color:var(--doux);margin:0 0 22px;max-width:720px}
+.carte{background:var(--carte);border:1px solid var(--ligne);border-radius:14px;padding:20px;margin:16px 0}
+.carte h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--doux);margin:0 0 12px}
+textarea{width:100%;min-height:110px;padding:10px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace}
+.rang{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+input[type=text]{flex:1;min-width:240px;padding:8px 10px;font:13px ui-monospace,Menlo,Consolas,monospace}
+button{cursor:pointer;padding:9px 16px}
+button.prim{background:var(--menthe);color:#04110D;border-color:var(--menthe);font-weight:700}
+button:disabled{opacity:.5;cursor:default}
+label{cursor:pointer}
+.note{color:var(--doux);font-size:14px}
+.verdict{border-radius:14px;padding:18px 20px;margin:20px 0 6px;font-weight:700;font-size:19px}
+.v-ok{background:rgba(61,219,180,.12);border:1px solid var(--menthe-f);color:var(--menthe)}
+.v-ko{background:rgba(255,122,102,.1);border:1px solid #7a3a30;color:var(--rouge)}
+.v-att{background:rgba(240,180,76,.1);border:1px solid #7a5a20;color:var(--ambre)}
+.chiffres{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.chiffres div{background:#0A0F14;border:1px solid var(--ligne);border-radius:10px;padding:10px 12px}
+.chiffres b{display:block;font-size:20px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.chiffres span{color:var(--doux);font-size:13px}
+.badge{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;margin-left:8px;vertical-align:middle}
+.b-ok{background:var(--menthe-f);color:#E6FFF8}.b-dep{background:#7a5a20;color:#FFF3DC}.b-ko{background:#7a3a30;color:#FFE9E5}
+.mono{font:12.5px ui-monospace,Menlo,Consolas,monospace;color:var(--doux);word-break:break-all}
+ul{margin:8px 0 0;padding-left:20px}li{margin:3px 0}
+.err{color:var(--rouge)}
+footer{color:var(--doux);font-size:13px;margin-top:30px;border-top:1px solid var(--ligne);padding-top:14px}
+a{color:var(--menthe)}
+@media(max-width:620px){.chiffres{grid-template-columns:1fr}h1{font-size:23px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <a class="marque" href="../"><img src="../assets/plafond-icone.svg" alt=""> plafond</a>
+  <select id="langue" aria-label="Langue / Language"><option value="fr">Français</option><option value="en">English</option></select>
+</header>
+
+<h1 data-t="titre">Vérifier une attestation de plafond</h1>
+<p class="chapeau" data-t="chapeau">Une attestation indique la perte maximale de chaque budget donné à des agents IA. Cette page la vérifie elle-même, sans faire confiance à celui qui vous l'a envoyée : elle recalcule chaque budget et relit son état sur deux nœuds indépendants du réseau public.</p>
+
+<section class="carte">
+  <h2 data-t="etape1">1. L'attestation</h2>
+  <div class="rang"><input type="file" id="fichier" accept=".json,application/json"> <button id="exemple" data-t="exemple">Exemple : l'agent public</button></div>
+  <p class="note" data-t="ou_coller">Ou collez son contenu :</p>
+  <textarea id="texte" spellcheck="false" placeholder='{"format": "attestation-plafond-v0", …}'></textarea>
+</section>
+
+<section class="carte">
+  <h2 data-t="etape2">2. Les nœuds interrogés</h2>
+  <label><input type="radio" name="noeuds" value="publics" checked> <span data-t="n_publics">Deux nœuds publics, choisis au hasard</span></label><br>
+  <label><input type="radio" name="noeuds" value="miens"> <span data-t="n_miens">Mes nœuds (adresses wRPC, encodage JSON)</span></label>
+  <div class="rang" id="mes-noeuds" hidden>
+    <input type="text" id="n1" placeholder="wss://…">
+    <input type="text" id="n2" placeholder="wss://…">
+  </div>
+  <p class="note" data-t="n_note">Les deux nœuds doivent voir exactement les mêmes pièces. Pour ne dépendre de personne, indiquez votre propre nœud.</p>
+</section>
+
+<div class="rang"><button class="prim" id="verifier" data-t="verifier">Vérifier</button> <span class="note" id="etat"></span></div>
+
+<div id="resultat"></div>
+
+<footer>
+  <span data-t="pied">Cette page ne contacte que les nœuds choisis (et, pour les nœuds publics, un annuaire qui les désigne). Elle n'envoie votre attestation nulle part. Le même contrôle existe en ligne de commande :</span>
+  <span class="mono">vault-cli attestation-verifier attestation.json</span><br>
+  <a href="https://github.com/lamaz-dev/plafond/blob/main/spec/attestation-plafond.md" data-t="spec">Spécification ouverte du format</a> · <span data-t="testnet">Réseau de test : les montants n'ont pas de valeur.</span>
+</footer>
+</main>
+<script type="module" src="page.js"></script>
+</body>
+</html>

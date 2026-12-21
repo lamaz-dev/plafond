@@ -1,0 +1,154 @@
+{
+  "attestation": {
+    "budgets": [
+      {
+        "ferme": false,
+        "fiche": {
+          "adresse_coffre": "kaspatest:przeu2m7943slu62czfyh4uezhftsrm82fjq4enw02pll4vgshygka73wrtlp",
+          "adresse_depot": "kaspatest:pqvj7n3m0uy9d5058lds8q09hn7f8nrdsqztz67jzxmxd2zez9zvx9ps7k4ga",
+          "attestation": "6833e7b8fd783368fd1757c21441396d78087e9d7c7ae87302494cbaf5436b0e6c84a5bcff078fc23c5ba9f903bf27fe83d10e427f93ab4e63c8e474fe3ecd82",
+          "coffre": {
+            "agent": "9c5530e4385ebc41cdaf8257edf9a2baaf8506a4099103211e6ed7382103ed67",
+            "capacite": 50000000,
+            "lignee": "736f1600992036464c5301069d5fe0d7996b0962391b75dbb057d2d90f9cd2e7",
+            "owner": "71102fc86b5c576c72f411e083cc03eb83d1b55065406ba2a483208dbb5074ab",
+            "periode": 864000,
+            "retour": "10e3068f74fc69eb5412f7384a6863b914c3451e7368e4fbd1578b2b9cb52e68"
+          },
+          "depot_minimal_sompi": 50000000,
+          "genese": {
+            "entree_index": 0,
+            "entree_txid": "0101010101010101010101010101010101010101010101010101010101010101",
+            "txid": "0000000000000000000000000000000000000000000000000000000000000000",
+            "valeurs": [
+              2000000000
+            ]
+          },
+          "lignee": "736f1600992036464c5301069d5fe0d7996b0962391b75dbb057d2d90f9cd2e7",
+          "max_frais_sompi": 1000000,
+          "version": "coeur-v0.9.2"
+        },
+        "nom": "Agent de recherche",
+        "perte_max": {
+          "fenetre_sompi": "1550000000",
+          "immediate_sompi": "50000000",
+          "mandat_sompi": "2000000000"
+        },
+        "pieces_vivantes": 1,
+        "valeur_sompi": "2000000000"
+      },
+      {
+        "ferme": false,
+        "fiche": {
+          "adresse_coffre": "kaspatest:ppvlqy62n3vfxvuv589a5kkea6uj4zwx0tfwwdcexl7hfxqfz4937vn2s4fhu",
+          "adresse_depot": "kaspatest:pp0lva2uesswljhlpl4pf2phj3kw9zqks2hw0e5fq6qky4evq8jtsh6shzg27",
+          "attestation": "f56154a5823b8ab2888d16bff5319c218da1eec8f3ab9d431c4a5789d8595c24c933e4e857513ce7e792fd15092d7ffe327af3b20dd0db49ab865838a18d44fd",
+          "coffre": {
+            "agent": "1fd22aba903a3ee542ba62dca598bd19da4e0af9001ff0d5cefbb3878b2aaaf4",
+            "capacite": 200000000,
+            "lignee": "d9d9fa68e553aa5319d4ff296677f0fd236bfe5bab8903207ca88a599ce04a4c",
+            "owner": "71102fc86b5c576c72f411e083cc03eb83d1b55065406ba2a483208dbb5074ab",
+            "periode": 864000,
+            "retour": "b5047fda7262d168db4fefd93f8f174adb012e69580a70c1e005a9ac0222d313"
+          },
+          "depot_minimal_sompi": 200000000,
+          "genese": {
+            "entree_index": 0,
+            "entree_txid": "0202020202020202020202020202020202020202020202020202020202020202",
+            "txid": "0000000000000000000000000000000000000000000000000000000000000000",
+            "valeurs": [
+              2500000000,
+              2500000000
+            ]
+          },
+          "lignee": "d9d9fa68e553aa5319d4ff296677f0fd236bfe5bab8903207ca88a599ce04a4c",
+          "max_frais_sompi": 1000000,
+          "version": "coeur-v0.9.2"
+        },
+        "nom": "Agent d'achats fournisseurs",
+        "perte_max": {
+          "fenetre_sompi": "5000000000",
+          "immediate_sompi": "400000000",
+          "mandat_sompi": "5000000000"
+        },
+        "pieces_vivantes": 2,
+        "valeur_sompi": "5000000000"
+      },
+      {
+        "ferme": false,
+        "fiche": {
+          "adresse_coffre": "kaspatest:pz0fh56raclvh6sm28hfjscfzuwzn5ewh3nmz4gs3wzfns84s42q5aernw6r8",
+          "adresse_depot": "kaspatest:pq2ak29w6jww6j84zf2k4d5l50ftyt7faraf6uarkh4v8auqg3zhstz8638sa",
+          "attestation": "72af9af7fd820c53cb40c46c6f79faf5aeb6ce46a26ea6b56f7aa3133a05d410c935b10c113adf9f4889f69963b8c2d3130adf365889b1a7e91c925183b7d378",
+          "coffre": {
+            "agent": "474c9c627ad19d0ae5c70050703dc62ebbee99885d054623f59f8f79a277904e",
+            "capacite": 20000000,
+            "lignee": "31b1b0b1f975087292ac097ddde4ccfed7c59d9dc89a014490d42ed253ab4509",
+            "owner": "71102fc86b5c576c72f411e083cc03eb83d1b55065406ba2a483208dbb5074ab",
+            "periode": 432000,
+            "retour": "31fc273f06ce5621b26f46b29a3a9954b360fff805a438a833113589d7e54c93"
+          },
+          "depot_minimal_sompi": 20000000,
+          "genese": {
+            "entree_index": 0,
+            "entree_txid": "0303030303030303030303030303030303030303030303030303030303030303",
+            "txid": "0000000000000000000000000000000000000000000000000000000000000000",
+            "valeurs": [
+              600000000
+            ]
+          },
+          "lignee": "31b1b0b1f975087292ac097ddde4ccfed7c59d9dc89a014490d42ed253ab4509",
+          "max_frais_sompi": 1000000,
+          "version": "coeur-v0.9.2"
+        },
+        "nom": "Agent support client",
+        "perte_max": {
+          "fenetre_sompi": "600000000",
+          "immediate_sompi": "20000000",
+          "mandat_sompi": "600000000"
+        },
+        "pieces_vivantes": 1,
+        "valeur_sompi": "600000000"
+      }
+    ],
+    "emise_le": 1796200000,
+    "fenetre_daa": "25920000",
+    "format": "attestation-plafond-v0",
+    "non_couvert": [
+      "fonds hors des budgets Plafond (portefeuille ordinaire donné à un agent)",
+      "factures envoyées directement par les fournisseurs (abonnements, cloud) : seuls les paiements faits par l'agent depuis son budget sont bornés",
+      "clé du propriétaire compromise : elle ne peut renvoyer l'argent d'un budget que vers son adresse de retour (au plus C par pièce ailleurs, une fois, lors d'une fermeture)",
+      "vendeurs : le réseau ne limite pas qui l'agent peut payer, seulement combien",
+      "budgets créés ou rechargés après l'émission : vérifiez l'attestation, ne la gardez pas",
+      "contre-valeur en devise : la borne est exacte en KAS ; sa valeur en euros varie avec le cours"
+    ],
+    "reseau": "kaspa-testnet-10",
+    "total": {
+      "fenetre_sompi": "7150000000",
+      "immediate_sompi": "470000000",
+      "mandat_sompi": "7600000000"
+    },
+    "unite": "sompi (1 KAS = 100 000 000 sompi)"
+  },
+  "pieces": {
+    "kaspatest:ppvlqy62n3vfxvuv589a5kkea6uj4zwx0tfwwdcexl7hfxqfz4937vn2s4fhu": {
+      "lignee": "d9d9fa68e553aa5319d4ff296677f0fd236bfe5bab8903207ca88a599ce04a4c",
+      "valeurs": [
+        2500000000,
+        2500000000
+      ]
+    },
+    "kaspatest:przeu2m7943slu62czfyh4uezhftsrm82fjq4enw02pll4vgshygka73wrtlp": {
+      "lignee": "736f1600992036464c5301069d5fe0d7996b0962391b75dbb057d2d90f9cd2e7",
+      "valeurs": [
+        2000000000
+      ]
+    },
+    "kaspatest:pz0fh56raclvh6sm28hfjscfzuwzn5ewh3nmz4gs3wzfns84s42q5aernw6r8": {
+      "lignee": "31b1b0b1f975087292ac097ddde4ccfed7c59d9dc89a014490d42ed253ab4509",
+      "valeurs": [
+        600000000
+      ]
+    }
+  }
+}

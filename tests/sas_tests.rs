@@ -240,3 +240,46 @@ fn exporter_baseline_recharge() {
     let fichier = serde_json::json!({ "format": "kaspa-redteam/baseline/1", "daaScore": 10_000_000u64, "keys": [cle_proprietaire], "transactions": honnetes });
     std::fs::write(&sortie, serde_json::to_string_pretty(&fichier).unwrap()).unwrap();
 }
+
+/// Deux étages (note d'usage « the vault core used at two tiers ») : le MÊME contrat sert de coffre
+/// principal (clé de distribution 3, capacité Cm) et de coffre d'agent (clé 2, capacité C). Le coffre
+/// principal paie l'adresse de dépôt (sas) de l'agent au rythme permis ; le sas verse sans clé dans le
+/// coffre de l'agent ; rien ne sort du coffre principal plus vite que son débit.
+#[test]
+fn deux_etages_le_coffre_principal_alimente_un_agent() {
+    const LIGNEE_P: Hash = Hash::from_bytes([0xC3; 32]);
+    const CM: i64 = 2 * C; // capacité du coffre principal : au moins un versement minimal d'agent + frais
+    let principal = compile_contract(COEUR, &[x(1).into(), x(3).into(), CM.into(), R.into(), spk_hash(&p2pk(11)).into(), vec![0u8; 32].into()], CompileOptions::default()).unwrap();
+    let agent = coffre(2);
+    let s = sas(&agent);
+    let (mp, ma, ms) = (spk(&principal), spk(&agent), spk(&s));
+    // Paiement du coffre principal avec une `sequence` donnée (verrou relatif) : vrai si accepté.
+    let payer = |versement: u64, frais: u64, seq: u64, signe: u8| -> bool {
+        let inputs = vec![TransactionInput::new_with_compute_budget(TransactionOutpoint::new(TransactionId::from_bytes([4; 32]), 0), vec![], seq, 1000)];
+        let outputs = vec![libre(versement, ms.clone()), liee(V - versement - frais, mp.clone(), LIGNEE_P, 0)];
+        let mut tx = Transaction::new(1, inputs, outputs, 0, Default::default(), 0, vec![]);
+        let utxos = vec![UtxoEntry::new(V, mp.clone(), 0, false, Some(LIGNEE_P))];
+        let r = SigHashReusedValuesUnsync::new();
+        let h = calc_schnorr_signature_hash(&PopulatedTransaction::new(&tx, utxos.clone()), 0, SIG_HASH_ALL, &r);
+        let mut sig = kp(signe).sign_schnorr(Message::from_digest_slice(h.as_bytes().as_slice()).unwrap()).as_ref().to_vec();
+        sig.push(SIG_HASH_ALL.to_u8());
+        let mut ss = encode_entry_sig_script(&principal, "pay", &[ArtifactValue::from(sig)]).unwrap();
+        ss.extend(push_redeem_script(&bytecode(&principal)));
+        tx.inputs[0].signature_script = ss;
+        execute_input_with_covenants(tx, utxos, 0).is_ok()
+    };
+    let attente = |depense: u64| (depense * R as u64).div_ceil(CM as u64);
+    // 1. Versement minimal d'agent (capacité de l'agent + frais du sas) : accepté au rythme du coffre principal.
+    let versement = C as u64 + FEE;
+    assert!(payer(versement, FEE, attente(versement + FEE), 3), "coffre principal → sas de l'agent, au rythme permis : accepté");
+    // 2. Le débit est tenu : un instant trop tôt, refusé ; au-delà de la capacité, refusé ; sans la clé de distribution, refusé.
+    assert!(!payer(versement, FEE, attente(versement + FEE) - 1, 3), "un instant trop tôt : refusé");
+    assert!(!payer(CM as u64, FEE, R as u64, 3), "au-delà de la capacité du coffre principal : refusé");
+    assert!(!payer(versement, FEE, attente(versement + FEE), 2), "signé par la clé d'un agent : refusé");
+    // 3. Le sas de l'agent verse ce dépôt dans le coffre de l'agent, sans clé.
+    assert!(passe(&[(&agent, V, "absorb", None), (&s, versement, "recharger", None)], vec![(V + C as u64, ma.clone())]), "dépôt venu du coffre principal versé dans le coffre de l'agent : accepté");
+    // 4. Un coffre principal trop petit (capacité = celle de l'agent) ne peut pas faire un versement minimal.
+    let trop_petit = compile_contract(COEUR, &[x(1).into(), x(3).into(), C.into(), R.into(), spk_hash(&p2pk(11)).into(), vec![0u8; 32].into()], CompileOptions::default()).unwrap();
+    assert!(spk(&trop_petit) != mp);
+    assert!(versement + FEE > C as u64, "capacité principale = capacité d'agent : versement minimal + frais hors d'atteinte");
+}
