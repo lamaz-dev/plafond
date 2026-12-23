@@ -53,6 +53,10 @@ pub struct Agent {
     /// Rôle du mandat : absent pour un agent ordinaire, `ROLE_COFFRE_PRINCIPAL` pour le coffre principal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
+    /// Coffre principal seulement : l'agent dont il est le SEUL destinataire possible (cœur v0.11 à
+    /// destinataire imposé : l'adresse de dépôt de cet agent). Le réseau refuse tout autre paiement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alimente: Option<String>,
 }
 
 /// Le coffre principal du compte (deux étages), s'il existe et n'est pas fermé. Un seul à la fois.
@@ -78,6 +82,14 @@ pub fn fixer_role_principal(etat_defaut: &str, id: &str) -> Res<()> {
     }
     let a = agents.iter_mut().find(|a| a.id == id).ok_or("mandat inconnu")?;
     a.role = Some(ROLE_COFFRE_PRINCIPAL.into());
+    enregistrer(etat_defaut, &agents)
+}
+
+/// Note l'agent que le coffre principal alimente (son seul destinataire, imposé par le réseau).
+pub fn fixer_alimente(etat_defaut: &str, id: &str, agent: &str) -> Res<()> {
+    let mut agents = charger(etat_defaut);
+    let a = agents.iter_mut().find(|a| a.id == id).ok_or("mandat inconnu")?;
+    a.alimente = Some(agent.to_string());
     enregistrer(etat_defaut, &agents)
 }
 
@@ -184,7 +196,7 @@ pub fn charger(etat_defaut: &str) -> Vec<Agent> {
     let lu: Option<Vec<Agent>> = std::fs::read_to_string(chemin_registre(etat_defaut)).ok().and_then(|t| serde_json::from_str(&t).ok());
     match lu {
         Some(v) if !v.is_empty() => v,
-        _ => vec![Agent { id: PRINCIPAL.into(), nom: "Agent principal".into(), regles: None, etat: etat_defaut.into(), cle: "env".into(), cree_le: 0, publique: None, connecte_le: None, echeance: None, retour: None, ferme: None, cours_creation_usd: None, role: None }],
+        _ => vec![Agent { id: PRINCIPAL.into(), nom: "Agent principal".into(), regles: None, etat: etat_defaut.into(), cle: "env".into(), cree_le: 0, publique: None, connecte_le: None, echeance: None, retour: None, ferme: None, cours_creation_usd: None, role: None, alimente: None }],
     }
 }
 
@@ -235,6 +247,7 @@ pub fn nouveau(etat_defaut: &str, nom: &str, regles: Option<crate::Regles>, enve
         ferme: None,
         cours_creation_usd: None,
         role: None,
+        alimente: None,
     };
     agents.push(a.clone());
     enregistrer(etat_defaut, &agents)?;
@@ -456,7 +469,7 @@ mod tests {
             id: id.into(), nom: id.into(), regles: None, etat: format!("{id}.json"), cle: "env".into(), cree_le: 0, publique: None,
             connecte_le: None, echeance: None, retour: retour.map(Into::into),
             ferme: ferme.then(|| Fermeture { le: 1, transactions: vec![], retour: None, automatique: false }),
-            cours_creation_usd: None, role: role.map(Into::into),
+            cours_creation_usd: None, role: role.map(Into::into), alimente: None,
         }
     }
 

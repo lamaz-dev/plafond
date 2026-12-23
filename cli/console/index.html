@@ -495,7 +495,8 @@ input[type=radio],input[type=checkbox]{width:auto!important;margin:0;flex:none;a
       </div></details>
     </div>
     <div class="champ"><input id="a-nom" maxlength="40" autocomplete="off" style="width:100%" aria-label="Nom"></div>
-    <label class="champ" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="a-principal" style="margin-top:4px"><span><b data-t="p_case">Coffre principal</b><br><small class="note" data-t="p_case_note">Il alimente vos autres agents, au débit de ses règles. Son adresse de retour est votre coffre de secours.</small></span></label>
+    <label class="champ" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="a-principal" style="margin-top:4px"><span><b data-t="p_case">Coffre principal</b><br><small class="note" data-t="p_case_note">Il alimente un seul agent, au débit de ses règles : le réseau refuse tout autre destinataire. Son gel, comme celui de l'agent, va à votre coffre de secours.</small></span></label>
+    <div class="champ" id="a-alim-bloc" hidden><label for="a-alimente" data-t="p_choix">Agent alimenté (même coffre de secours)</label><select id="a-alimente" style="width:100%"></select></div>
     <div class="rapides" id="a-formules"></div>
     <div class="reglage"><label for="a-budget" data-t="r_combien">Combien l'agent peut dépenser</label><div class="champ"><input id="a-budget" type="number" min="1" max="1000000" step="1" inputmode="numeric"><span data-t="reqN">requêtes</span>
       <select id="a-periode" class="sel" aria-label="Période"><option value="36000" data-t="par_heure">par heure</option><option value="864000" data-t="par_jour" selected>par jour</option><option value="6048000" data-t="par_semaine">par semaine</option><option value="25920000" data-t="par_mois">par mois</option></select></div></div>
@@ -735,7 +736,7 @@ const T={
   aucun_txt:"Ouvrez ce budget : l'agent pourra payer seul, dans les limites ci-dessous, tenues par le réseau hors de votre infrastructure.",creer:"Ouvrir le budget",
   tenu_reserve:"Tant que les règles du coffre tiennent. Prototype non audité : réseau de test uniquement.",budget:"Budget par période, tenu par le réseau",depense:"Dépensé depuis l'ouverture",exposition:"Dépensable au pire, maintenant",exposition_txt:"Ce qu'un agent compromis pourrait dépenser à l'instant, au plus.",
   solde:"Mis de côté, restant",solde_txt:"Jamais plus ne peut être perdu.",plafond:"Au plus par paiement",periode:"Période",derniers:"Derniers achats de l'agent",
-  mod_bouton:"Modifier",mod_titre:"Modifier « {n} » ?",mod_txt:"Un coffre ne change jamais de limites en silence. Le coffre actuel est fermé (tout revient à {a}), puis vous ouvrez un nouveau coffre avec les réglages de votre choix.",mod_txt_principal:"Le coffre principal actuel est fermé (tout revient à {a}), puis vous en ouvrez un nouveau. Si vous augmentez son débit, transmettez un nouveau certificat à votre assureur.",mod_btn:"Fermer et modifier",p_case:"Coffre principal",p_case_note:"Il alimente vos autres agents, au débit de ses règles. Son adresse de retour est votre coffre de secours.",p_badge:"Coffre principal",p_role:"Alimente vos agents ; ne paie aucun service.",p_alimenter:"Alimenter depuis le coffre principal",p_montant:"Montant",p_envoyer:"Envoyer",p_attente:"Versé au coffre principal ; il entrera dans le coffre de l'agent au prochain passage.",p_fait:"Agent alimenté depuis le coffre principal.",
+  mod_bouton:"Modifier",mod_titre:"Modifier « {n} » ?",mod_txt:"Un coffre ne change jamais de limites en silence. Le coffre actuel est fermé (tout revient à {a}), puis vous ouvrez un nouveau coffre avec les réglages de votre choix.",mod_txt_principal:"Le coffre principal actuel est fermé (tout revient à {a}), puis vous en ouvrez un nouveau. Si vous augmentez son débit, transmettez un nouveau certificat à votre assureur.",mod_btn:"Fermer et modifier",p_case:"Coffre principal",p_case_note:"Il alimente un seul agent, au débit de ses règles : le réseau refuse tout autre destinataire. Son gel, comme celui de l'agent, va à votre coffre de secours.",p_choix:"Agent alimenté (même coffre de secours)",p_badge:"Coffre principal",p_role:"Alimente vos agents ; ne paie aucun service.",p_alimenter:"Alimenter depuis le coffre principal",p_montant:"Montant",p_envoyer:"Envoyer",p_attente:"Versé au coffre principal ; il entrera dans le coffre de l'agent au prochain passage.",p_fait:"Agent alimenté depuis le coffre principal.",
   ajouter_fonds:"Ajouter de l'argent",solde_dispo:"Solde disponible",manque:"Manque",ajouter_coffre:"Ajouter de l'argent",approvisionner_lien:"Ajouter de l'argent",
   apercu:"+ {n} ajoutées",apercu_insuffisant:"Pas assez d'argent disponible pour ce montant.",
   tresorerie_titre:"Ajouter de l'argent",raison_manque:"Il manque {m} dans votre argent disponible pour ajouter {x} à ce budget.",libre:"Montant libre",
@@ -775,7 +776,7 @@ const T={
   aucun_txt:"Create a vault: the agent will pay on its own, within the limits below, enforced outside your infrastructure.",creer:"Create the vault",
   tenu_reserve:"As long as the vault's rules hold. Unaudited prototype: testnet only.",budget:"Budget per period, enforced by the network",depense:"Spent since creation",exposition:"Worst case spendable now",exposition_txt:"The most a compromised agent could spend right now.",
   solde:"Funds in the vault",solde_txt:"Never more can be lost.",plafond:"Cap per purchase",periode:"Period",derniers:"Latest agent purchases",
-  mod_bouton:"Change",mod_titre:"Change “{n}”?",mod_txt:"A vault never changes its limits silently. The current vault is closed (everything returns to {a}), then you open a new vault with the settings you choose.",mod_txt_principal:"The current main vault is closed (everything returns to {a}), then you open a new one. If you raise its rate, send a new certificate to your insurer.",mod_btn:"Close and change",p_case:"Main vault",p_case_note:"It funds your other agents, at the rate of its rules. Its return address is your rescue vault.",p_badge:"Main vault",p_role:"Funds your agents; pays no service.",p_alimenter:"Fund from the main vault",p_montant:"Amount",p_envoyer:"Send",p_attente:"Sent from the main vault; it will enter the agent's vault on the next pass.",p_fait:"Agent funded from the main vault.",
+  mod_bouton:"Change",mod_titre:"Change “{n}”?",mod_txt:"A vault never changes its limits silently. The current vault is closed (everything returns to {a}), then you open a new vault with the settings you choose.",mod_txt_principal:"The current main vault is closed (everything returns to {a}), then you open a new one. If you raise its rate, send a new certificate to your insurer.",mod_btn:"Close and change",p_case:"Main vault",p_case_note:"It funds one agent, at the rate of its rules: the network refuses any other payee. Its freeze, like the agent's, goes to your rescue vault.",p_choix:"Agent funded (same rescue vault)",p_badge:"Main vault",p_role:"Funds your agents; pays no service.",p_alimenter:"Fund from the main vault",p_montant:"Amount",p_envoyer:"Send",p_attente:"Sent from the main vault; it will enter the agent's vault on the next pass.",p_fait:"Agent funded from the main vault.",
   ajouter_fonds:"Add funds",solde_dispo:"Available balance",manque:"Missing",ajouter_coffre:"Add to the vault",approvisionner_lien:"Add funds to your treasury",
   apercu:"+ {n} added",apercu_insuffisant:"Not enough in your treasury for this amount.",
   tresorerie_titre:"Add funds to your treasury",raison_manque:"Your treasury is short of {m} to add {x} to the vault.",libre:"Custom amount",
@@ -815,7 +816,7 @@ const T={
   aucun_txt:"金庫を作成すると、エージェントは以下の上限内で単独で支払えます。上限はお客様のインフラの外でネットワークが守らせます。",creer:"金庫を作成",
   tenu_reserve:"金庫のルールが守られる限り。監査前のプロトタイプ：テストネットのみ。",budget:"期間ごとの予算（ネットワークが守らせる）",depense:"作成以降の支出",exposition:"現時点で支出されうる最大額",exposition_txt:"侵害されたエージェントが今この瞬間に使える最大額。",
   solde:"金庫内の資金",solde_txt:"これ以上を失うことはありません。",plafond:"1回あたりの上限",periode:"期間",derniers:"エージェントの最近の購入",
-  mod_bouton:"変更",mod_titre:"「{n}」を変更しますか？",mod_txt:"金庫の上限が黙って変わることはありません。現在の金庫を閉じ（すべて {a} に戻ります）、新しい設定で新しい金庫を開きます。",mod_txt_principal:"現在のメイン金庫を閉じ（すべて {a} に戻ります）、新しく開きます。供給量を上げる場合は、保険会社に新しい証明書を送ってください。",mod_btn:"閉じて変更",p_case:"メイン金庫",p_case_note:"他のエージェントに資金を供給します。返却先は予備の金庫です。",p_badge:"メイン金庫",p_role:"エージェントに資金を供給（支払いはしません）。",p_alimenter:"メイン金庫から供給",p_montant:"金額",p_envoyer:"送信",p_attente:"メイン金庫から送信しました。次回エージェントの金庫に入ります。",p_fait:"メイン金庫から供給しました。",
+  mod_bouton:"変更",mod_titre:"「{n}」を変更しますか？",mod_txt:"金庫の上限が黙って変わることはありません。現在の金庫を閉じ（すべて {a} に戻ります）、新しい設定で新しい金庫を開きます。",mod_txt_principal:"現在のメイン金庫を閉じ（すべて {a} に戻ります）、新しく開きます。供給量を上げる場合は、保険会社に新しい証明書を送ってください。",mod_btn:"閉じて変更",p_case:"メイン金庫",p_case_note:"1つのエージェントだけに資金を供給します。他の宛先はネットワークが拒否します。凍結時は予備の金庫に戻ります。",p_choix:"資金を供給するエージェント（同じ予備の金庫）",p_badge:"メイン金庫",p_role:"エージェントに資金を供給（支払いはしません）。",p_alimenter:"メイン金庫から供給",p_montant:"金額",p_envoyer:"送信",p_attente:"メイン金庫から送信しました。次回エージェントの金庫に入ります。",p_fait:"メイン金庫から供給しました。",
   ajouter_fonds:"資金を追加",solde_dispo:"利用可能残高",manque:"不足額",ajouter_coffre:"金庫に追加",approvisionner_lien:"資金管理口座に入金",
   apercu:"+ {n} 追加",apercu_insuffisant:"この金額には資金管理口座の残高が不足しています。",
   tresorerie_titre:"資金管理口座に入金",raison_manque:"金庫に {x} を追加するには、資金管理口座に {m} が不足しています。",libre:"任意の金額",
@@ -1028,7 +1029,7 @@ function carteAgent(a){
   if(estPrincipal)carte.insertBefore(el("div",{class:"sous",style:"color:var(--accent);font-weight:600"},t("p_badge")+" · "+t("p_role")),carte.children[1]||null);
   const act=el("div",{class:"actions"},el("button",{class:"btn sec petit",onclick:()=>voirAgent(a.id)},t("details")));
   const principal=((etat.vue&&etat.vue.agents)||[]).find(x=>x.role==="coffre-principal"&&!x.fermeture);
-  if(!estPrincipal&&principal&&actif(principal)&&actif(a))act.append(el("button",{class:"btn sec petit",onclick:()=>alimenterDepuisPrincipal(a,carte)},t("p_alimenter")));
+  if(!estPrincipal&&principal&&(!principal.alimente||principal.alimente===a.id)&&actif(principal)&&actif(a))act.append(el("button",{class:"btn sec petit",onclick:()=>alimenterDepuisPrincipal(a,carte)},t("p_alimenter")));
   if(actif(a))act.append(el("button",{class:"btn sec petit",onclick:()=>modifierAgent(a)},t("mod_bouton")));
   if(actif(a))act.append(el("button",{class:"btn petit",onclick:()=>ouvrirFonds(a.id)},"+ "+t("ajouter_fonds")),el("button",{class:"btn rouge petit",onclick:()=>arreterAgent(a)},t("arreter")));
   else if(a.sante==="fermeture");// en attente du réseau : aucune action
@@ -1037,6 +1038,17 @@ function carteAgent(a){
   carte.append(act);return carte;
 }
 
+// Deux étages, variante A : le coffre principal n'a qu'un destinataire, l'agent choisi ici ; on reprend
+// son coffre de secours comme adresse de retour du principal.
+function majAlimente(choisi){
+  const bloc=$("a-alim-bloc"),sel=$("a-alimente");if(!bloc||!sel)return;
+  const on=$("a-principal")&&$("a-principal").checked;bloc.hidden=!on;
+  const ag=((etat.vue&&etat.vue.agents)||[]).filter(x=>x.role!=="coffre-principal"&&!x.fermeture);
+  sel.replaceChildren(...ag.map(x=>el("option",{value:x.id},x.nom)));
+  if(choisi)sel.value=choisi;
+  const x=ag.find(y=>y.id===sel.value);if(on&&x&&x.retour)$("a-retour").value=x.retour;
+}
+document.addEventListener("change",e=>{if(e.target&&(e.target.id==="a-principal"||e.target.id==="a-alimente"))majAlimente()});
 // Deux étages : verser du coffre principal vers le coffre d'un agent (le réseau borne le débit total).
 function alimenterDepuisPrincipal(a,carte){
   if(carte.querySelector(".p-form"))return;
@@ -1520,6 +1532,7 @@ function ouvrirCreation(pre){
   if(r&&r.budget_sompi){$("a-budget").value=Math.max(1,Math.round(r.budget_sompi/tarif()));if(PERIODES[r.periode_daa])$("a-periode").value=String(r.periode_daa);$("a-plafond").value=Math.max(0.05,Math.round(100*r.plafond_par_achat_sompi/tarif())/100)}
   etat.depart=null;etat.regles=null;
   if($("a-principal"))$("a-principal").checked=!!(pre&&pre.principal);
+  majAlimente(pre&&pre.alimente);
   if(pre&&pre.retour){$("a-retour").value=pre.retour}
   const essai=etat.vue&&etat.vue.adresse_retour_test;$("rt-essai").hidden=!essai;
   $("a-msg").replaceChildren();$("a-creer").disabled=false;$("m-agent").classList.add("ouverte");$("a-nom").focus();majAuthMandat();calculerRegles();
@@ -1592,7 +1605,7 @@ async function creerAgent(){
   const rt=retourSaisi();if(rt.erreur){message("rt-msg","err",rt.erreur);return}
   $("a-creer").disabled=true;message("a-msg","ok",t("en_cours"));
   const auth=$("a-auth").hidden?{}:{mot_de_passe:$("a-mdp").value,code:$("a-code").value};
-  try{const r=await api("/api/agents",Object.assign({nom,confirmation:"CREER"},rt,q,auth,$("a-principal")&&$("a-principal").checked?{role:"coffre-principal"}:{}));$("a-mdp").value="";$("a-code").value="";
+  try{const r=await api("/api/agents",Object.assign({nom,confirmation:"CREER"},rt,q,auth,$("a-principal")&&$("a-principal").checked?{role:"coffre-principal",alimente:$("a-alimente").value}:{}));$("a-mdp").value="";$("a-code").value="";
     if(r.coffre_ouvert===false)message("a-msg","info",t("agent_sans_coffre").replace("{d}",r.detail||""));
     else message("a-msg","ok",t("agent_cree"),r.explorateur);
     bientot();await chargerVue();
@@ -1621,7 +1634,7 @@ async function modifierAgent(a){
   const principal=a.role==="coffre-principal";
   if(!await confirmer(t("mod_titre").replace("{n}",a.nom),t(principal?"mod_txt_principal":"mod_txt").replace("{a}",a.retour||t("adr_tresorerie")),t("mod_btn"),true))return;
   try{await api("/api/geler",{agent:a.id,confirmation:"GELER"});etat.fermeturesEnCours=etat.fermeturesEnCours||{};etat.fermeturesEnCours[a.id]=Date.now();
-    const r=a.regles||null;ouvrirCreation({nom:(a.nom||"").slice(0,40),regles:r,principal,retour:a.retour||""});bientot();chargerVue()}
+    const r=a.regles||null;ouvrirCreation({nom:(a.nom||"").slice(0,40),regles:r,principal,retour:a.retour||"",alimente:a.alimente});bientot();chargerVue()}
   catch(e){$("erreur").hidden=false;$("erreur").textContent=e.message}
 }
 // Après une fermeture : un nouveau mandat (nouveau coffre), avec les mêmes réglages à vérifier.

@@ -1347,6 +1347,27 @@ fn resultat(r: Res<String>) -> Rep {
 /// encore en clair sont chiffrées aussitôt ; celles de l'ancien format (mot de passe) le sont à la
 /// première action qui demande le mot de passe. Sans fichier de clé (clés de test), il n'y a pas de
 /// compte à mot de passe : les clés d'agent restent en clair, protégées par les seuls droits du fichier.
+/// Deux étages, variante A : l'agent que le futur coffre principal alimentera (`alimente` dans la
+/// demande). Il doit exister, être ouvert, ne pas être lui-même principal, et avoir le MÊME coffre de
+/// secours que le principal : tout gel, d'un étage ou de l'autre, va alors au même endroit.
+fn match_alimente(liste: &[agents::Agent], v: &Value) -> Result<agents::Agent, tiny_http::Response<std::io::Cursor<Vec<u8>>>> {
+    let id = v["alimente"].as_str().map(str::trim).filter(|s| !s.is_empty());
+    let Some(id) = id else {
+        return Err(json_rep(400, json!({ "erreur": "choisissez l'agent que le coffre principal alimentera : ce sera son seul destinataire possible", "motif": "agent_manquant" })));
+    };
+    let Some(t) = liste.iter().find(|a| a.id == id) else {
+        return Err(json_rep(404, json!({ "erreur": "agent inconnu", "motif": "agent_inconnu" })));
+    };
+    if t.ferme.is_some() || t.role.as_deref() == Some(agents::ROLE_COFFRE_PRINCIPAL) {
+        return Err(json_rep(409, json!({ "erreur": "cet agent est fermé ou est déjà un coffre principal", "motif": "agent_invalide" })));
+    }
+    let secours = v["retour"].as_str().map(str::trim).unwrap_or("");
+    if t.retour.as_deref().map(str::trim) != Some(secours) {
+        return Err(json_rep(409, json!({ "erreur": "l'agent alimenté doit avoir le même coffre de secours (adresse de retour) que le coffre principal", "motif": "secours_different" })));
+    }
+    Ok(t.clone())
+}
+
 pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, owner: Keypair, agent_principal: impl Into<agents::Principal>, chemin_cle: Option<String>, enveloppe: Option<cle::Enveloppe>) {
     let agent_principal: agents::Principal = agent_principal.into();
     let port = serveur.server_addr().to_ip().map(|a| a.port()).unwrap_or(PORT);
@@ -1418,7 +1439,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                     for a in &liste {
                         let Ok(k) = agents::cle(a, &agent_principal) else { continue };
                         let t = avec_coffre(&a.etat, a.regles, agents::xonly_pub(a, &agent_principal), || handle.block_on(tableau(&owner, &k, c.clone())));
-                        let mut ligne = json!({ "id": a.id, "nom": a.nom, "identifiant": agents::xonly_pub(a, &agent_principal).map(hex::encode), "connexion": connexion_json(a), "echeance": a.echeance, "retour": a.retour, "role": a.role });
+                        let mut ligne = json!({ "id": a.id, "nom": a.nom, "identifiant": agents::xonly_pub(a, &agent_principal).map(hex::encode), "connexion": connexion_json(a), "echeance": a.echeance, "retour": a.retour, "role": a.role, "alimente": a.alimente });
                         match t {
                             Ok(t) => {
                                 // Échéance du mandat atteinte : révocation automatique (les fonds reviennent en
@@ -1694,6 +1715,8 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                         json_rep(409, json!({ "erreur": "un coffre principal existe déjà : fermez-le avant d'en créer un autre", "motif": "principal_existe" }))
                     } else if role_principal && v["retour"].as_str().map(str::trim).unwrap_or("").is_empty() {
                         json_rep(400, json!({ "erreur": "le coffre principal a besoin d'une adresse de coffre de secours (adresse de retour)", "motif": "secours_manquant" }))
+                    } else if let Some(refus) = role_principal.then(|| match_alimente(&liste, &v).err()).flatten() {
+                        refus
                     } else if v["confirmation"].as_str() != Some("CREER") {
                         json_rep(400, json!({ "erreur": crate::langue::tr("confirmation requise", "confirmation required") }))
                     } else if let Some(refus) = (cle_ch.is_some() && retour_hors_ordinateur(&v, &address(&owner).to_string())).then(|| garde.ouvrir(cle_ch, &owner, &v, true).err()).flatten() {
@@ -1737,11 +1760,28 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                                     let _ = agents::noter_cours(&defaut, &a.id, cours.lire().and_then(|c| c["usd"].as_f64()));
                                     a.retour = ret;
                                 }
-                                let r = agents::cle(&a, &agent_principal).and_then(|k| {
+                                // Deux étages, variante A (23 déc.) : le coffre principal ne peut payer
+                                // QUE l'adresse de dépôt de son agent (destinataire imposé, cœur v0.11) ; son gel,
+                                // comme celui de l'agent, va au coffre de secours.
+                                let cible_principal = if role_principal { match_alimente(&liste, &v).ok() } else { None };
+                                let depot_cible: Res<Option<String>> = match &cible_principal {
+                                    None => Ok(None),
+                                    Some(t) => match agents::xonly_pub(t, &agent_principal) {
+                                        Some(pk) => avec_coffre(&t.etat, t.regles, Some(pk), || crate::coffre092::adresse_depot_courante(&xonly(&owner), &pk)).map(|(adr, _)| Some(adr.to_string())),
+                                        None => Err("clé publique de l'agent alimenté illisible".into()),
+                                    },
+                                };
+                                let r = depot_cible.and_then(|depot| agents::cle(&a, &agent_principal).and_then(|k| {
                                     avec_coffre(&a.etat, a.regles, agents::xonly_pub(&a, &agent_principal), || {
-                                        handle.block_on(crate::coffre::deployer_vers(&owner, &k, a.retour.as_deref()))
+                                        *crate::coffre::DESTINATAIRE_COURANT.lock().unwrap_or_else(|e| e.into_inner()) = depot.clone();
+                                        let r = handle.block_on(crate::coffre::deployer_vers(&owner, &k, a.retour.as_deref()));
+                                        *crate::coffre::DESTINATAIRE_COURANT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                                        r
                                     })
-                                });
+                                }));
+                                if let (Some(t), true) = (&cible_principal, r.is_ok()) {
+                                    let _ = agents::fixer_alimente(&defaut, &a.id, &t.id);
+                                }
                                 journal(json!({ "nouvel_agent": a.id, "coffre": r.as_ref().map_err(|e| e.to_string()) }));
                                 match r {
                                     Ok(txid) => json_rep(200, json!({ "agent": a.id, "transaction": txid, "explorateur": explorer(&txid) })),
@@ -2050,6 +2090,7 @@ pub fn servir(serveur: &tiny_http::Server, session: &Session, handle: Handle, ow
                         (_, None, _) => json_rep(404, json!({ "erreur": "agent inconnu" })),
                         (Some(p), Some(a), _) if p.id == a.id => json_rep(400, json!({ "erreur": "le coffre principal ne s'alimente pas lui-même" })),
                         (_, Some(a), _) if a.ferme.is_some() => json_rep(409, json!({ "erreur": "ce coffre d'agent est fermé", "motif": "ferme" })),
+                        (Some(p), Some(a), _) if p.alimente.as_deref().is_some_and(|x| x != a.id) => json_rep(409, json!({ "erreur": "le coffre principal ne peut payer que l'agent choisi à sa création : le réseau refuserait tout autre versement", "motif": "pas_son_agent" })),
                         (_, _, None) => json_rep(400, json!({ "erreur": "montant invalide" })),
                         (Some(p), Some(a), Some(m)) => {
                             let pk_agent = agents::xonly_pub(a, &agent_principal);

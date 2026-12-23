@@ -1283,3 +1283,25 @@ fn p21_remplacer_un_secret_exige_mot_de_passe_et_code() {
     let _ = std::fs::remove_file(&ch);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// Deux étages, variante A (23 déc. 2026) : le coffre principal n'a qu'un destinataire, un
+/// agent ouvert qui partage son coffre de secours ; tout autre choix est refusé avant toute création.
+#[test]
+fn variante_a_le_principal_n_alimente_qu_un_agent_au_meme_secours() {
+    let ag = |id: &str, retour: Option<&str>, role: Option<&str>| agents::Agent {
+        id: id.into(), nom: id.into(), regles: None, etat: String::new(), cle: "env".into(), cree_le: 0, publique: None,
+        connecte_le: None, echeance: None, retour: retour.map(str::to_string), ferme: None, cours_creation_usd: None,
+        role: role.map(str::to_string), alimente: None,
+    };
+    let secours = "kaspatest:qpsecours";
+    let liste = vec![ag("a1", Some(secours), None), ag("a2", Some("kaspatest:qpautre"), None), ag("p0", Some(secours), Some(agents::ROLE_COFFRE_PRINCIPAL))];
+    let statut = |r: Result<agents::Agent, tiny_http::Response<std::io::Cursor<Vec<u8>>>>| r.map(|a| a.id).map_err(|e| e.status_code().0);
+    assert_eq!(statut(match_alimente(&liste, &json!({ "retour": secours, "alimente": "a1" }))), Ok("a1".into()));
+    assert_eq!(statut(match_alimente(&liste, &json!({ "retour": secours }))), Err(400), "sans agent choisi : refusé");
+    assert_eq!(statut(match_alimente(&liste, &json!({ "retour": secours, "alimente": "zz" }))), Err(404), "agent inconnu");
+    assert_eq!(statut(match_alimente(&liste, &json!({ "retour": secours, "alimente": "a2" }))), Err(409), "coffre de secours différent : refusé");
+    assert_eq!(statut(match_alimente(&liste, &json!({ "retour": secours, "alimente": "p0" }))), Err(409), "un principal n'alimente pas un principal");
+    // La page n'envoie le choix que pour un coffre principal, et ne propose « Alimenter » que vers son agent.
+    assert!(PAGE.contains(r#"{role:"coffre-principal",alimente:$("a-alimente").value}"#));
+    assert!(PAGE.contains("principal.alimente===a.id"));
+}
