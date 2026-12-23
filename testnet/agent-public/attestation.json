@@ -1,0 +1,58 @@
+{
+  "budgets": [
+    {
+      "ferme": false,
+      "fiche": {
+        "adresse_coffre": "kaspatest:pp5kf6a8e303gk43tpanyfpxne8h2xgs0ehdv8z83djxehrcqydvcwz8l9tdx",
+        "adresse_depot": "kaspatest:pq3t99tcpr3kft5fja3ejavxq9hkzj2f24c8ymmdakpfnfedezw5seahvtw5t",
+        "attestation": "cef76536120ede95822d9e52b7a9365d68fb01940708ab3e0e6da6d10b934078de70e5bf37e44799d486bd12e955cc1b408a2e69f71cc67a6067530ac906e649",
+        "coffre": {
+          "agent": "d1c11678ab04c62cb3afe710947aed9fcb5746b8df0b512f9ca474e0204b5b32",
+          "capacite": 50000000,
+          "owner": "8b66653de8e1aef2335d69f963bbd781ba76b74558ccdddb0767e8e8295ea0ba",
+          "periode": 96000,
+          "retour": "56b7c9b0b216da784b688960ff8d718e66314a7c89bab5148a02ea39975fd5c5"
+        },
+        "depot_minimal_sompi": 50350000,
+        "genese": {
+          "entree_index": 0,
+          "entree_txid": "7bbb44467a4e2e0795f79686b9ec514a94766552bc5202dee3ab4dba55f037ba",
+          "repere": "088750d0939261c89746235d4b52a9bf6cbcdacf44cd04fb4271d598bae96157",
+          "txid": "d55612b0febee7b18a3a2fb06883cb6a96ed1b583e3b4bb7f99e1f7e36a8e330",
+          "valeurs": [
+            500000000
+          ]
+        },
+        "lignee": "ee76f1a8f94c5049c88b53940c7ac31180973c70fc8ad5026382dde3c248a243",
+        "max_frais_sompi": 1000000,
+        "version": "coeur-v0.9.2"
+      },
+      "nom": "Agent public",
+      "perte_max": {
+        "fenetre_sompi": "3810500000",
+        "immediate_sompi": "50000000",
+        "mandat_sompi": "3810500000"
+      },
+      "pieces_vivantes": 1,
+      "valeur_sompi": "3810500000"
+    }
+  ],
+  "emise_le": 1797998353,
+  "fenetre_daa": "25920000",
+  "format": "attestation-plafond-v0",
+  "non_couvert": [
+    "fonds hors des budgets Plafond (portefeuille ordinaire donné à un agent)",
+    "factures envoyées directement par les fournisseurs (abonnements, cloud) : seuls les paiements faits par l'agent depuis son budget sont bornés",
+    "clé du propriétaire compromise : elle ne peut renvoyer l'argent d'un budget que vers son adresse de retour (au plus C par pièce ailleurs, une fois, lors d'une fermeture)",
+    "vendeurs : le réseau ne limite pas qui l'agent peut payer, seulement combien",
+    "budgets créés ou rechargés après l'émission : vérifiez l'attestation, ne la gardez pas",
+    "contre-valeur en devise : la borne est exacte en KAS ; sa valeur en euros varie avec le cours"
+  ],
+  "reseau": "kaspa-testnet-10",
+  "total": {
+    "fenetre_sompi": "3810500000",
+    "immediate_sompi": "50000000",
+    "mandat_sompi": "3810500000"
+  },
+  "unite": "sompi (1 KAS = 100 000 000 sompi)"
+}
