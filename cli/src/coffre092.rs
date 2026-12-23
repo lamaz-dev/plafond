@@ -150,13 +150,22 @@ pub fn sas_de(coeur: &Coeur, e: &EtatCoeur) -> Res<Sas> {
     Sas::pour(coeur, x, e.sas_max_frais.unwrap_or(lignee::FRAIS_MAX_DEFAUT))
 }
 
+/// Adresse de dépôt (sas) du coffre courant (`avec_coffre`), recalculée depuis son état : c'est là que le
+/// coffre principal verse pour alimenter un agent (architecture à deux étages).
+pub fn adresse_depot_courante(owner_pk: &[u8], agent_pk: &[u8]) -> Res<(Address, u64)> {
+    let e = coffre::charger().ok_or("aucun coffre pour cet agent : créez-le d'abord")?;
+    let coeur = coffre::coeur_de(owner_pk, agent_pk)?;
+    let sas = sas_de(&coeur, &e)?;
+    Ok((adresse_de(&vault_spk(&sas.artifact()?))?, Sas::depot_minimal(&coeur, lignee::FRAIS_RECHARGE)))
+}
+
 fn adresse_de(spk: &ScriptPublicKey) -> Res<Address> {
     Ok(extract_script_pub_key_address(spk, Prefix::Testnet).map_err(|_| "adresse invalide")?)
 }
 
 /// Ce que le propriétaire signe : « pour le coffre à cette adresse et de cette lignée, l'adresse de
 /// dépôt est celle-ci ». Étiquette de domaine : la signature ne peut servir à rien d'autre.
-fn message_depot(coffre: &Address, lignee: &Hash, depot: &Address) -> Message {
+pub(crate) fn message_depot(coffre: &Address, lignee: &Hash, depot: &Address) -> Message {
     let h = blake2b_simd::Params::new()
         .hash_length(32)
         .personal(b"PlafondDepotV1")

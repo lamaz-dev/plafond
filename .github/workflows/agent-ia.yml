@@ -80,7 +80,7 @@ jobs:
           rc=${PIPESTATUS[0]}
           set -e
           # Public testnet nodes down: not a failure. An ALERT always fails the run.
-          if [ "$rc" != 0 ] && grep -q "réseau de test injoignable" /tmp/agent-ia.log && ! grep -q "ALERTE" /tmp/agent-ia.log; then
+          if [ "$rc" != 0 ] && grep -qE "réseau de test injoignable|WebSocket disconnected" /tmp/agent-ia.log && ! grep -q "ALERTE" /tmp/agent-ia.log; then
             echo "::warning::testnet unreachable, run skipped; the next run retries"; exit 0
           fi
           exit "$rc"

@@ -259,6 +259,8 @@ pub fn suivre(e: &mut EtatCoeur, pieces: &[Piece], now: u64) -> bool {
 /// Enregistre l'état suivi (achats reconnus) ; erreur ignorée : ce n'est qu'un affichage.
 pub fn memoriser(e: &EtatCoeur) {
     let _ = enregistrer(e);
+    // Journal complet des paiements (preuve de sinistre) : l'état n'en garde que les 50 derniers.
+    crate::sinistre::journaliser(&state_path(), e);
 }
 
 pub fn charger() -> Option<EtatCoeur> {
@@ -813,26 +815,47 @@ pub fn en_cours_lire(chemin: &str) -> Vec<EnCours> {
     fs::read_to_string(chemin).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
+/// Lecture stricte, avant de signer un paiement : un fichier absent veut dire « rien en cours » ; un
+/// fichier présent mais illisible ou corrompu est une erreur. Sinon un paiement signé pour cette
+/// demande serait oublié et un second paiement signé (fail-closed).
+pub fn en_cours_lire_strict(chemin: &str) -> Res<Vec<EnCours>> {
+    match fs::read_to_string(chemin) {
+        Ok(t) => serde_json::from_str(&t).map_err(|_| crate::langue::tr("registre des paiements en cours illisible : aucun paiement n'est signé", "pending payments registry unreadable: no payment is signed").into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Err(_) => Err(crate::langue::tr("registre des paiements en cours illisible : aucun paiement n'est signé", "pending payments registry unreadable: no payment is signed").into()),
+    }
+}
+
+/// Mode serveur MCP (clé d'idempotence fournie) : un paiement signé reste noté même après son
+/// succès ou une issue inconnue, pour qu'une reprise avec la même clé ne signe jamais un second
+/// paiement (le serveur peut s'arrêter entre le succès et son propre journal).
+fn mode_demande() -> bool {
+    std::env::var("PLAFOND_DEMANDE").is_ok_and(|k| !k.is_empty())
+}
+
 fn en_cours_ecrire(chemin: &str, v: &[EnCours]) -> Res<()> {
     if v.is_empty() {
         let _ = fs::remove_file(chemin);
         return Ok(());
     }
     let tmp = format!("{chemin}.tmp");
-    fs::write(&tmp, serde_json::to_string_pretty(v)?)?;
+    crate::mcp::ecrire_prive(std::path::Path::new(&tmp), serde_json::to_string_pretty(v)?.as_bytes())?;
     fs::rename(&tmp, chemin)?;
     Ok(())
 }
 
 /// Note un paiement AVANT de le remettre au réseau ou au vendeur (un arrêt brutal entre les deux
 /// ne doit pas le faire oublier). Une demande n'a qu'un paiement en cours ; 20 demandes au plus.
+/// Paiements gardés au registre (les plus anciens sortent en premier).
+pub const EN_COURS_MAX: usize = 1000;
+
 pub fn en_cours_noter(chemin: &str, e: EnCours) -> Res<()> {
-    let mut v = en_cours_lire(chemin);
+    let mut v = en_cours_lire_strict(chemin)?;
     v.retain(|x| x.requete != e.requete);
     v.push(e);
     let n = v.len();
-    if n > 20 {
-        v.drain(..n - 20);
+    if n > EN_COURS_MAX {
+        v.drain(..n - EN_COURS_MAX);
     }
     en_cours_ecrire(chemin, &v)
 }
@@ -903,12 +926,13 @@ pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptP
     let requete = requete_payer(&dest, montant);
     let chemin = chemin_en_cours();
     if !forcer {
-        if let Some(rec) = en_cours_lire(&chemin).into_iter().find(|r| r.requete == requete) {
+        if let Some(rec) = en_cours_lire_strict(&chemin)?.into_iter().find(|r| r.requete == requete) {
             let ps = du_coffre(pieces(&c, &art).await?, lignee).0;
             let sort = sort_de(&rec, &ps);
             let r = reprendre(&c, &rec, sort).await;
             // Tant qu'il peut encore être inscrit et que le nœud ne l'a pas pris, il reste noté.
-            if r.is_ok() || sort != Sort::EnAttente {
+            // Mode serveur MCP : toujours noté (une issue inconnue reste en doute, jamais repayée).
+            if !mode_demande() && (r.is_ok() || sort != Sort::EnAttente) {
                 en_cours_oublier(&chemin, &requete);
             }
             liberer(&c).await?;
@@ -967,17 +991,34 @@ pub async fn payer(owner_pk: &[u8], agent: &Keypair, montant: u64, dest: ScriptP
     let r = c.submit_transaction(garde_diffusion(&tx)?, false).await;
     liberer(&c).await?;
     match r {
-        Ok(id) => {
-            en_cours_oublier(&chemin, &requete);
-            Ok(id.to_string())
+        // Revue de sécurité M5 : l'identifiant annoncé est celui calculé ici, et le nœud doit répondre le même.
+        Ok(id) if id != tx.id() => Err(format!("ISSUE INCONNUE à l'envoi : le nœud annonce la transaction {id}, différente de celle signée {} (gardée : relancer la même demande constatera son inscription, sans signer de second paiement)", tx.id()).into()),
+        Ok(_) => {
+            if !mode_demande() {
+                en_cours_oublier(&chemin, &requete);
+            }
+            Ok(tx.id().to_string())
         }
         Err(err) if forcer => Err(crate::langue::trf(format!("REFUSÉ par le réseau : {err}"), format!("REFUSED by the network: {err}")).into()),
+        // Seul un refus qui nomme CETTE transaction est un refus du réseau. Toute autre erreur (connexion
+        // perdue, délai, réponse inattendue) peut suivre une diffusion réussie : issue inconnue, jamais
+        // annoncée comme un refus (sinon une nouvelle demande pourrait payer une seconde fois).
+        Err(err) if !refus_de(&err.to_string(), &tx.id().to_string()) => Err(format!(
+            "ISSUE INCONNUE à l'envoi : {err} (transaction {} gardée : relancer la même demande la rediffusera ou constatera son inscription, sans signer de second paiement)",
+            tx.id()
+        )
+        .into()),
         Err(err) => Err(format!(
             "REFUSÉ par le réseau : {err} (transaction {} gardée : relancer la même demande la rediffusera ou constatera son inscription, sans signer de second paiement)",
             tx.id()
         )
         .into()),
     }
+}
+
+/// Le nœud a-t-il refusé CETTE transaction ? (erreur RpcError::RejectedTransaction, qui la nomme.)
+pub fn refus_de(erreur: &str, txid: &str) -> bool {
+    erreur.contains(&format!("Rejected transaction {txid}"))
 }
 
 /// Une demande identique à un paiement resté sans issue connue : on n'en signe pas un autre.
@@ -2180,16 +2221,22 @@ mod chaos_reseau {
         en_cours_noter(&f, rec.clone()).unwrap();
         en_cours_noter(&f, EnCours { txid: "autre".into(), ..rec.clone() }).unwrap();
         assert_eq!(en_cours_lire(&f).len(), 1, "une seule entrée par demande");
-        for i in 0..30 {
+        for i in 0..EN_COURS_MAX + 10 {
             en_cours_noter(&f, EnCours { requete: format!("r{i}"), ..rec.clone() }).unwrap();
         }
         let v20 = en_cours_lire(&f);
-        assert_eq!(v20.len(), 20);
+        assert_eq!(v20.len(), EN_COURS_MAX);
         assert!(!v20.iter().any(|x| x.requete == rec.requete), "les plus anciennes sortent d'abord");
         for x in &v20 {
             en_cours_oublier(&f, &x.requete);
         }
         assert!(!std::path::Path::new(&f).exists(), "registre vide : fichier retiré");
+        // Revue de sécurité : registre corrompu = refus de signer (fail-closed), jamais « rien en cours ».
+        std::fs::write(&f, "{corrompu").unwrap();
+        assert!(en_cours_lire_strict(&f).is_err());
+        assert!(en_cours_noter(&f, rec.clone()).is_err());
+        let _ = std::fs::remove_file(&f);
+        assert!(en_cours_lire_strict(&f).unwrap().is_empty(), "absent : rien en cours");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2207,4 +2254,16 @@ mod chaos_reseau {
         // Réorganisation de plus de GEL_STABLE : le gel est défait, la pièce revient.
         assert_eq!(suivi.observer(std::slice::from_ref(&piece), 1_004), EtatGel::ARapatrier, "le suivi, lui, ne reste pas sur « terminé »");
     }
+
+    /// Revue de sécurité M1 : seul un refus qui nomme CETTE transaction est un refus du réseau ; une erreur de
+    /// connexion à l'envoi est une issue inconnue.
+    #[test]
+    fn revue_refus_seulement_s_il_nomme_la_transaction() {
+        let t = "ab".repeat(32);
+        assert!(refus_de(&format!("Rejected transaction {t}: failed to verify the signature"), &t));
+        assert!(!refus_de(&format!("Rejected transaction {}: x", "cd".repeat(32)), &t), "autre transaction");
+        assert!(!refus_de("WebSocket disconnected", &t));
+        assert!(!refus_de("RPC request timeout", &t));
+    }
+
 }

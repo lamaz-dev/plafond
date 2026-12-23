@@ -249,6 +249,24 @@ def recharger(jeton, e, t):
         note(f"coffre rechargé par le propriétaire : +{RECHARGE} sompi ({s})")
 
 
+def attester(jeton):
+    """Attestation de plafond (spec/attestation-plafond.md), publiée à chaque passage et revérifiée
+    par la commande que lancerait un assureur. Un échec est noté, sans marquer le passage en anomalie :
+    il peut venir d'un nœud public en retard."""
+    s, r = appel("GET", "/api/attestation", jeton)
+    if s != 200 or not isinstance(r, dict) or "attestation" not in r:
+        L["attestation"] = {"emise": False, "detail": court(r, 200)}
+        note(f"attestation non émise ({s})")
+        return
+    chemin = os.path.join(DOSSIER, "attestation.json")
+    ecrire_json(chemin, r["attestation"])
+    p = subprocess.run([CLI, "attestation-verifier", chemin], capture_output=True, text=True, timeout=600)
+    sortie = (p.stdout or "") + (p.stderr or "")
+    L["attestation"] = {"emise": True, "total": r["attestation"].get("total"), "verifiee": p.returncode == 0 and "ATTESTATION VÉRIFIÉE" in sortie,
+                        "conforme": "DÉPASSE" not in sortie and "NON VÉRIFIÉ" not in sortie, "detail": court(sortie.splitlines()[0] if sortie else "", 200)}
+    note(f"attestation émise et revérifiée : {L['attestation']['detail']}")
+
+
 def main():
     if not CLI or not os.path.exists(CLI):
         sys.exit("usage : agent_public.py <vault-cli>")
@@ -268,6 +286,7 @@ def main():
         time.sleep(10)
         t = mesurer(jeton, e)
         recharger(jeton, e, t)
+        attester(jeton)
     except Exception as x:
         anomalie(f"{type(x).__name__}: {x}")
     finally:

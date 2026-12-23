@@ -92,7 +92,7 @@ jobs:
           { $V etat && $V campagne "$lot" 1000 testnet/campagne $(( n + 1 )); } 2>&1 | tee /tmp/campagne.log
           rc=${PIPESTATUS[0]}
           set -e
-          if [ "$rc" != 0 ] && grep -q "réseau de test injoignable" /tmp/campagne.log && ! grep -q "ALERTE" /tmp/campagne.log; then
+          if [ "$rc" != 0 ] && grep -qE "réseau de test injoignable|WebSocket disconnected" /tmp/campagne.log && ! grep -q "ALERTE" /tmp/campagne.log; then
             echo "::warning::testnet unreachable, batch skipped; the next run retries"; exit 0
           fi
           exit "$rc"

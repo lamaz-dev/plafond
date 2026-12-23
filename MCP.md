@@ -27,7 +27,9 @@ The commands below use `vault-cli` (`vault-cli.exe` on Windows), the program ins
 ```
 
 `montant_max_sompi` is optional (a server cap, lower than the vault's). `"tout_destinataire": true`
-allows any payee; not recommended.
+allows any payee; not recommended. The file is strict: invalid JSON or an unknown field (a typo) stops
+the server at startup instead of silently dropping a restriction. It is read once: restart the server
+after editing it.
 
 3. Add the server to your MCP client:
 
@@ -56,8 +58,13 @@ allows any payee; not recommended.
 
 - **No double payment.** A retry with the same `idempotency_key` returns the first result
   (`already_paid`, same `txid`) and pays nothing. The same key with another payee or amount is refused
-  (`idempotency_key_reused`). If a payment's outcome is unknown, the key stays blocked
-  (`payment_in_doubt`) and is never retried automatically.
+  (`idempotency_key_reused`). If a payment's outcome is unknown (`payment_in_doubt`), call `plafond_pay`
+  again with the **same** key: the tool never signs a second payment for a key, so the retry finds the
+  payment on the network, re-sends the one already signed, or pays once if nothing was signed. Never use
+  a new key for a payment in doubt: that one could pay twice.
+- **Fail-closed journal.** If the payment journal cannot be read, or holds a corrupted line, no payment
+  is sent (`journal_unavailable`). A connection error while sending is reported as `payment_in_doubt`,
+  never as a rejection: only a node answer that names the transaction counts as `rejected_by_network`.
 - **Validation before execution.** Invalid or non-integer amounts (`invalid_amount`), other assets
   (`invalid_asset`), amounts above the server cap (`over_server_cap`) or the vault cap
   (`over_vault_cap`) are refused before anything is sent.
@@ -65,14 +72,25 @@ allows any payee; not recommended.
   addresses: mainnet and other networks are refused (`network_not_allowed`).
 - **No untrusted text in results.** Results contain only fields written by the server: no message from
   a node, a vendor or an error is passed through to the model.
-- **No secrets in results or logs.** The agent key is read only to derive its public key; the server's
-  journal (`agent/mcp-journal.jsonl`) holds idempotency keys, amounts, codes and transaction ids only.
+- **No secrets in results or logs.** The agent key signs payments and is never returned or logged. The
+  server's journal (`agent/mcp-journal.jsonl`) holds idempotency keys, payee and amount, state, codes,
+  transaction ids and timestamps; it, the lock and the pending-payments registry are created readable by
+  their owner only (0600 on Linux and macOS).
 - **Transaction id in every successful result**, with an explorer link.
 
-Refusal codes: `invalid_idempotency_key`, `invalid_asset`, `invalid_address`, `network_not_allowed`,
+Refusal codes: `refused_by_vault_rules`, `invalid_idempotency_key`, `invalid_asset`, `invalid_address`, `network_not_allowed`,
 `payee_not_allowed`, `invalid_amount`, `over_server_cap`, `over_vault_cap`, `idempotency_key_reused`,
 `payment_in_doubt`, `rejected_by_network`, `not_yet_available`, `payment_failed`, `vault_unavailable`,
 `journal_unavailable`.
+
+## Limits
+
+- **Local files.** The allow list, the journal and the agent key live in the agent folder. A model that
+  also has file or shell tools on that folder can bypass the server's checks (allow list, server cap,
+  idempotency). What still holds is the vault's on-chain cap. Do not give the model write access to the
+  agent folder.
+- **One node.** `paid` means a Kaspa node accepted the transaction; the transaction id is computed
+  locally and checked against the node's answer. A node that lies can still delay or hide a payment.
 
 ## Tests
 

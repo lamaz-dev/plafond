@@ -17,6 +17,7 @@ Most documents are in French; each current one is summarised here in English.
 | [`coeur-bytecode.md`](coeur-bytecode.md) | Earlier byte-by-byte reading (core v0.6) and version deltas. |
 | [`threat-model.md`](threat-model.md) | Threat model: actors, assumptions (consensus, pinned compiler, network cadence R6), what is covered and what is not. |
 | [`moteur-de-risque.md`](moteur-de-risque.md) | The risk engine: how the console computes the maximum loss now, over 24 h, per agent and per vendor. |
+| [`attestation-plafond.md`](attestation-plafond.md) | **For insurers and auditors** (English): the spend-cap attestation, a file stating the maximum loss of each budget that the recipient re-checks on the ledger by itself (format, formulas, verification, what it does not cover). |
 | [`kaspa-covenant-budget-v0.md`](kaspa-covenant-budget-v0.md) | The x402 `covenant-budget` payment profile (draft, in English). |
 | [`pre-audit.md`](pre-audit.md) | Pre-audit file for an external auditor: scope, transaction layouts, consensus assumptions, open questions. |
 | [`questions-relecteurs.md`](questions-relecteurs.md) | Open questions for reviewers. |

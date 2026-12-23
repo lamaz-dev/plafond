@@ -147,6 +147,13 @@ fn id_tx(tx: &Transaction) -> String {
 /// NIVEAU 3. Rend un verdict à partir de la fiche et de ce que disent les nœuds interrogés.
 /// Fonction pure : c'est elle que les tests attaquent (nœud menteur, nœuds en désaccord).
 pub fn verdict(f: &Fiche, lectures: &[Lecture]) -> Result<Rapport, String> {
+    verdict_etat(f, lectures, false)
+}
+
+/// Comme `verdict`, mais un coffre fermé (aucune pièce vivante de sa lignée) peut être accepté :
+/// c'est le cas de l'attestation de plafond, pour qui un budget fermé est un budget qui ne peut
+/// plus rien perdre. Tous les autres contrôles sont identiques.
+pub fn verdict_etat(f: &Fiche, lectures: &[Lecture], accepter_ferme: bool) -> Result<Rapport, String> {
     // Niveau 1 : tout ce qui se recalcule, et la signature du propriétaire.
     coffre092::verifier_fiche(f).map_err(|e| e.to_string())?;
     let coeur = f.coffre.coeur().map_err(|e| e.to_string())?;
@@ -209,7 +216,7 @@ pub fn verdict(f: &Fiche, lectures: &[Lecture]) -> Result<Rapport, String> {
     if dans_x.len() > k {
         return Err(format!("REFUSÉ : {} pièces vivantes portent la lignée alors que la création n'en a ouvert que {k}", dans_x.len()));
     }
-    if dans_x.is_empty() {
+    if dans_x.is_empty() && !accepter_ferme {
         return Err("REFUSÉ : aucune pièce vivante de cette lignée à l'adresse du coffre. Le coffre est fermé (ou n'a jamais existé) : un dépôt à cette adresse ne serait versé nulle part et attendrait le propriétaire".into());
     }
     let etrangeres = premier.pieces.len() - dans_x.len();
@@ -317,6 +324,11 @@ pub async fn noeuds() -> Res<Vec<KaspaRpcClient>> {
 /// Vérification complète d'une fiche de dépôt, en ligne. Les nœuds sont relus jusqu'à trois fois
 /// s'ils ne sont pas d'accord (une pièce peut être en cours d'inscription) ; sans accord exact, refus.
 pub async fn verifier_en_ligne(f: &Fiche) -> Res<Rapport> {
+    verifier_en_ligne_etat(f, false).await
+}
+
+/// `verifier_en_ligne`, en acceptant un coffre fermé (voir `verdict_etat`).
+pub async fn verifier_en_ligne_etat(f: &Fiche, accepter_ferme: bool) -> Res<Rapport> {
     coffre092::verifier_fiche(f)?;
     let clients = noeuds().await?;
     let mut dernier: Result<Rapport, String> = Err("aucune lecture".into());
@@ -338,7 +350,7 @@ pub async fn verifier_en_ligne(f: &Fiche) -> Res<Rapport> {
         if lectures.is_empty() {
             continue;
         }
-        dernier = verdict(f, &lectures);
+        dernier = verdict_etat(f, &lectures, accepter_ferme);
         // Seul un désaccord entre nœuds mérite un nouvel essai ; les autres refus sont définitifs.
         if !matches!(&dernier, Err(e) if e.contains("ne voient pas les mêmes pièces") || e.contains("ne la trouve pas")) {
             break;
