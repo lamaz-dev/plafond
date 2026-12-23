@@ -1,0 +1,57 @@
+pragma silverscript ^0.1.0;
+
+// Sas v0.12 : le sas v0.11 (contracts/sas.sil), à l'identique, plus une entrée `regrouper`.
+// Prototype non audité, réseau de test uniquement. Les « pire cas » ci-dessous décrivent les règles voulues ; l'audit devra les vérifier.
+//
+// Pourquoi : dans la boucle complète (contracts/v012/principal.sil), ce qu'un agent gèle revient au
+// sas de son coffre principal. Le principal n'accepte un versement sans clé (`absorb`) que s'il le
+// fait grossir d'au moins sa capacité : c'est le prix de la gêne, qu'on ne baisse pas. Les petits
+// montants attendent donc dans le sas. `regrouper` les fusionne, sans clé, en une seule pièce qui
+// RESTE dans ce sas, jusqu'à atteindre le seuil.
+//
+// Règles de `regrouper` (vérifiées par chaque pièce du sas dépensée) :
+//  - la sortie 0 est ce même sas, pièce ordinaire (aucune lignée) ;
+//  - elle reçoit AU MOINS la somme de toutes les pièces de ce sas dépensées dans la transaction :
+//    aucun frais n'est pris sur l'argent du sas, celui qui pousse paie les frais avec ses propres
+//    entrées. Un tiers ne peut donc ni détourner ni grignoter le sas ; il peut seulement lui donner.
+//  - deux pièces du sas à la fois (entrées 0 et 1), plus au plus une entrée qui paie les frais ;
+//    on répète pour regrouper davantage.
+// `recharger` et `retour` sont ceux de la v0.11, à l'identique.
+
+contract Sas(
+    byte[32] coffreSpkHash, // empreinte blake2b du script du coffre à recharger
+    byte[32] lignee,        // identifiant de covenant (KIP-20) de la lignée du coffre
+    byte[32] retourSpkHash, // empreinte blake2b du script de l'adresse de retour
+    pubkey ownerKey,        // propriétaire : ne peut que renvoyer le dépôt à l'adresse de retour
+    int maxFrais            // frais maximum prélevés sur un dépôt, en sompi
+) {
+    entry recharger() {
+        require(tx.inputs.length == 2 && tx.outputs.length == 1);
+        byte[] coffre = tx.inputs[0].scriptPubKey;
+        require(blake2b(coffre) == coffreSpkHash);
+        require(OpInputCovenantId(0) == lignee);
+        require(tx.outputs[0].scriptPubKey == coffre);
+        require(tx.outputs[0].value >= tx.inputs[0].value + tx.inputs[1].value - maxFrais);
+    }
+
+    entry retour(sig ownerSig) {
+        require(checkSig(ownerSig, ownerKey));
+        int i = this.activeInputIndex;
+        require(i < tx.outputs.length);
+        require(blake2b(tx.outputs[i].scriptPubKey) == retourSpkHash);
+        require(tx.outputs[i].value >= tx.inputs[i].value - maxFrais);
+        require(OpOutputCovenantId(i) == byte[32](0x0000000000000000000000000000000000000000000000000000000000000000));
+    }
+
+    entry regrouper() {
+        // Deux pièces de ce sas (entrées 0 et 1) fusionnent en une seule (sortie 0, ce même sas).
+        // Une troisième entrée, facultative, paie les frais ; la sortie 1, facultative, rend la monnaie.
+        byte[] moi = tx.inputs[this.activeInputIndex].scriptPubKey;
+        require(this.activeInputIndex < 2);
+        require(tx.inputs.length >= 2 && tx.inputs.length <= 3 && tx.outputs.length <= 2);
+        require(tx.inputs[0].scriptPubKey == moi && tx.inputs[1].scriptPubKey == moi);
+        require(tx.outputs[0].scriptPubKey == moi);
+        require(tx.outputs[0].value >= tx.inputs[0].value + tx.inputs[1].value);
+        require(OpOutputCovenantId(0) == byte[32](0x0000000000000000000000000000000000000000000000000000000000000000));
+    }
+}

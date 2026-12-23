@@ -109,4 +109,6 @@ jobs:
       - name: Lancer les tests des contrats
         run: |
           cp tests/*.rs contracts/*.sil /tmp/silverscript/silverscript-lang/tests/
-          cd /tmp/silverscript && cargo test --release -p silverscript-lang --test agent_budget_tests --test delivery_escrow_tests --test ardoise_tests --test coeur_tests --test sas_tests
+          cp contracts/v012/sas.sil /tmp/silverscript/silverscript-lang/tests/sas_v012.sil
+          cp contracts/v012/principal.sil /tmp/silverscript/silverscript-lang/tests/principal_v012.sil
+          cd /tmp/silverscript && cargo test --release -p silverscript-lang --test agent_budget_tests --test delivery_escrow_tests --test ardoise_tests --test coeur_tests --test sas_tests --test boucle_v012_tests

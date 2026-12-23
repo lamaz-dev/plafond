@@ -1,0 +1,131 @@
+pragma silverscript ^0.1.0;
+
+// Coffre principal v0.12 : la boucle complète.
+// Prototype non audité, réseau de test uniquement. Les « pire cas » ci-dessous décrivent les règles voulues ; l'audit devra les vérifier.
+//
+//   trésorerie → sas du principal → PRINCIPAL → sas d'un agent de la liste → coffre de l'agent (cœur v0.11)
+//   gel ou retrait de l'agent → sas du principal → PRINCIPAL
+//   gel ou retrait du principal → coffre de secours
+//
+// En v0.11, cette boucle était impossible : l'adresse du principal aurait dû contenir l'empreinte de
+// l'agent, et celle de l'agent l'empreinte du principal (code/architecture : « boucle d'empreintes »).
+// Ici, le principal ne contient PAS l'empreinte de ses agents. Il contient la racine d'une liste
+// (arbre de Merkle, profondeur 10, jusqu'à 1 024 agents) de FICHES : le script complet du coffre de
+// l'agent, découpé en trois morceaux autour des deux emplacements de son adresse de retour.
+// Au moment de payer, le principal recalcule lui-même, sur la chaîne :
+//   1. sa propre empreinte, lue dans la pièce qu'il dépense ;
+//   2. le script de son sas (sas v0.12 : son empreinte, sa lignée, le secours, le propriétaire) ;
+//   3. le script du coffre de l'agent : la fiche, avec l'empreinte du sas du principal dans les trous ;
+//   4. le script du sas de cet agent (retour : le sas du principal) ;
+// et exige que le paiement (sortie 0) aille exactement à ce dernier. Le principal est créé d'abord,
+// ses agents ensuite : plus rien ne tourne en rond.
+//
+// `distribuer` reprend toutes les règles de `pay` du cœur v0.11 avec un destinataire imposé : une
+// entrée, deux sorties, le reste au coffre dans la lignée, frais × 4 ≤ versement, pièce ordinaire,
+// et le rythme (âge ≥ dépense × période / capacité). Seul change le destinataire, recalculé.
+// `ownerControl` et `absorb` sont ceux du cœur v0.11, l'adresse de retour étant le coffre de secours.
+//
+// Pire cas : clé de distribution volée → l'argent ne fait que descendre vers les agents de la liste,
+// au rythme du principal (et le gel d'un agent le ramène au principal). Clé du propriétaire volée →
+// gel ou retrait vers le coffre de secours seulement. Aucune sortie vers un tiers, hors frais de réseau.
+// Niveau « Strict » (strict ≠ 0) : distribuer exige AUSSI la signature du propriétaire.
+//
+// Les morceaux du sas (sasT0..sasT3) et les fiches sont calculés par l'outil à partir des sources
+// compilées ; une erreur de l'outil ne peut que bloquer les paiements (le destinataire ne correspond
+// à aucun sas réel), jamais les envoyer ailleurs que vers un script de la liste.
+
+contract Principal(
+    pubkey ownerKey,          // propriétaire : gel, retrait, rechargement
+    pubkey distKey,           // clé de distribution : ne peut que verser aux agents de la liste
+    int capacity,             // versement maximal d'une seule distribution (frais compris), en sompi
+    int period,               // unités DAA pour regagner toute la capacité
+    byte[32] secoursSpkHash,  // empreinte blake2b du script du coffre de secours
+    byte[32] agentsRacine,    // racine de Merkle des fiches d'agents (profondeur 10)
+    int strict,               // ≠ 0 : la distribution exige aussi la signature du propriétaire
+    byte[] sasT0,             // sas v0.12 compilé, morceau avant l'empreinte du coffre
+    byte[] sasT1,             // entre l'empreinte du coffre et la lignée
+    byte[] sasT2,             // entre la lignée et l'adresse de retour (contient le propriétaire)
+    byte[] sasT3              // après l'adresse de retour (contient maxFrais)
+) {
+    entry distribuer(sig distSig, sig ownerSig, byte[] pre, byte[] mid, byte[] post, byte[32] ligneeAgent, byte[] preuve, int index) {
+        require(checkSig(distSig, distKey));
+        if (strict != 0) {
+            require(checkSig(ownerSig, ownerKey));
+        }
+        require(period < 4294967296 && capacity <= 9223372036854775807 / period);
+        require(tx.inputs.length == 1 && tx.outputs.length == 2);
+
+        int i = this.activeInputIndex;
+        byte[] moi = tx.inputs[i].scriptPubKey;
+        require(tx.outputs[1].scriptPubKey == moi);
+        require(OpAuthOutputCount(i) == 1 && OpAuthOutputIdx(i, 0) == 1);
+
+        // La fiche de l'agent est dans la liste (profondeur fixe : 10 empreintes de 32 octets).
+        require(preuve.length == 320 && index >= 0 && index < 1024);
+        byte[32] h = blake2b(byte[](blake2b(pre)) + byte[](blake2b(mid)) + byte[](blake2b(post)));
+        int bits = index;
+        for (k, 0, 10, 10) {
+            byte[] frere = preuve.slice(k * 32, k * 32 + 32);
+            if (bits % 2 == 1) {
+                h = blake2b(frere + byte[](h));
+            } else {
+                h = blake2b(byte[](h) + frere);
+            }
+            bits = bits / 2;
+        }
+        require(h == agentsRacine);
+
+        // Le destinataire, recalculé.
+        byte[32] aucune = byte[32](0x0000000000000000000000000000000000000000000000000000000000000000);
+        byte[32] hP = blake2b(moi);
+        byte[32] ligP = OpInputCovenantId(i);
+        byte[] sasP = sasT0 + byte[](hP) + sasT1 + byte[](ligP) + sasT2 + byte[](secoursSpkHash) + sasT3;
+        byte[32] hSasP = blake2b(byte[](new ScriptPubKeyP2SHFromRedeemScript(sasP)));
+        byte[] agent = pre + byte[](hSasP) + mid + byte[](hSasP) + post;
+        byte[32] hA = blake2b(byte[](new ScriptPubKeyP2SHFromRedeemScript(agent)));
+        byte[] sasA = sasT0 + byte[](hA) + sasT1 + byte[](ligneeAgent) + sasT2 + byte[](hSasP) + sasT3;
+        require(tx.outputs[0].scriptPubKey == byte[](new ScriptPubKeyP2SHFromRedeemScript(sasA)));
+        require(OpOutputCovenantId(0) == aucune);
+
+        int frais = tx.inputs[i].value - tx.outputs[1].value - tx.outputs[0].value;
+        require(frais * 4 <= tx.outputs[0].value);
+        int spent = tx.inputs[i].value - tx.outputs[1].value;
+        require(spent <= capacity);
+        require(this.ageDaa >= (spent * period + capacity - 1) / capacity);
+    }
+
+    entry ownerControl(sig ownerSig) {
+        require(checkSig(ownerSig, ownerKey));
+        int i = this.activeInputIndex;
+        require(i < tx.outputs.length);
+        byte[] moi = tx.inputs[i].scriptPubKey;
+        int valeur = tx.inputs[i].value;
+        byte[32] aucune = byte[32](0x0000000000000000000000000000000000000000000000000000000000000000);
+        if (tx.outputs[i].scriptPubKey == moi) {
+            require(OpAuthOutputCount(i) == 1 && OpAuthOutputIdx(i, 0) == i);
+            if (tx.outputs[i].value < valeur) {
+                require(tx.inputs.length == 1 && tx.outputs.length == 2);
+                require(blake2b(tx.outputs[1].scriptPubKey) == secoursSpkHash);
+                require(OpOutputCovenantId(1) == aucune);
+                int frais = valeur - tx.outputs[0].value - tx.outputs[1].value;
+                require(frais <= capacity);
+                require(period < 4294967296 && capacity <= 9223372036854775807 / period);
+                require(this.ageDaa >= (frais * period + capacity - 1) / capacity);
+            }
+        } else {
+            require(blake2b(tx.outputs[i].scriptPubKey) == secoursSpkHash);
+            require(tx.outputs[i].value >= valeur - capacity);
+            require(OpAuthOutputCount(i) == 0);
+            require(OpOutputCovenantId(i) == aucune);
+        }
+    }
+
+    entry absorb() {
+        int i = this.activeInputIndex;
+        require(i < tx.outputs.length);
+        require(capacity > 0);
+        require(tx.outputs[i].scriptPubKey == tx.inputs[i].scriptPubKey);
+        require(tx.outputs[i].value >= tx.inputs[i].value + capacity);
+        require(OpAuthOutputCount(i) == 1 && OpAuthOutputIdx(i, 0) == i);
+    }
+}
