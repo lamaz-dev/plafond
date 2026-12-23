@@ -29,15 +29,15 @@
       },
       "nom": "Agent public",
       "perte_max": {
-        "fenetre_sompi": "3810500000",
+        "fenetre_sompi": "3804000000",
         "immediate_sompi": "50000000",
-        "mandat_sompi": "3810500000"
+        "mandat_sompi": "3804000000"
       },
       "pieces_vivantes": 1,
-      "valeur_sompi": "3810500000"
+      "valeur_sompi": "3804000000"
     }
   ],
-  "emise_le": 1797998353,
+  "emise_le": 1798023613,
   "fenetre_daa": "25920000",
   "format": "attestation-plafond-v0",
   "non_couvert": [
@@ -50,9 +50,9 @@
   ],
   "reseau": "kaspa-testnet-10",
   "total": {
-    "fenetre_sompi": "3810500000",
+    "fenetre_sompi": "3804000000",
     "immediate_sompi": "50000000",
-    "mandat_sompi": "3810500000"
+    "mandat_sompi": "3804000000"
   },
   "unite": "sompi (1 KAS = 100 000 000 sompi)"
 }
