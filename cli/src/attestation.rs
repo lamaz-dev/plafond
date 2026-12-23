@@ -372,7 +372,9 @@ mod vecteurs {
             let Ok(sas) = Sas::pour(&coeur, x, max_frais) else { continue };
             let sas_script = crate::bytecode(&sas.artifact().unwrap());
             let depot = adr(&crate::vault_spk(&sas.artifact().unwrap()));
-            let sig = crate::coffre092::attester(&ko, &coffre, &x, &depot);
+            // Signature sans aléa auxiliaire : vecteurs reproductibles d'un passage à l'autre.
+            let sig = hex::encode(secp256k1::SECP256K1.sign_schnorr_no_aux_rand(&crate::coffre092::message_depot(&coffre, &x, &depot), &ko).as_ref());
+            assert!(crate::coffre092::attestation_valide(&coeur.owner, &coffre, &x, &depot, &sig));
             v.push(serde_json::json!({
                 "owner": hex::encode(&coeur.owner), "agent": hex::encode(&coeur.agent), "capacite": c, "periode": r,
                 "retour": hex::encode(&retour), "script_coffre": hex::encode(&script), "adresse_coffre": coffre.to_string(),

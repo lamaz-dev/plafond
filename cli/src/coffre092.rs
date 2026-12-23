@@ -165,7 +165,7 @@ fn adresse_de(spk: &ScriptPublicKey) -> Res<Address> {
 
 /// Ce que le propriétaire signe : « pour le coffre à cette adresse et de cette lignée, l'adresse de
 /// dépôt est celle-ci ». Étiquette de domaine : la signature ne peut servir à rien d'autre.
-fn message_depot(coffre: &Address, lignee: &Hash, depot: &Address) -> Message {
+pub(crate) fn message_depot(coffre: &Address, lignee: &Hash, depot: &Address) -> Message {
     let h = blake2b_simd::Params::new()
         .hash_length(32)
         .personal(b"PlafondDepotV1")
