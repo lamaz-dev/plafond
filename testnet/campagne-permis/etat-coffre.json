@@ -440,6 +440,11 @@
       "txid": "3ec60737ae2ac5cadb1ce7c37c8c1a1c125cc325da0646ce456b9323ebb76cab",
       "sompi": 990336811,
       "daa": 657190214
+    },
+    {
+      "txid": "535ca0510216a84cca68718f13fb8763727333c66b00ac4fab855908a4c2b659",
+      "sompi": 990336000,
+      "daa": 657696761
     }
   ],
   "vues": [],
