@@ -2984,3 +2984,9 @@
 {"cle":"c-8f2ebf8158ec4fd091dbc0512c200dd1","empreinte":"kaspatest:qrgzr3qdl6lkwxmx5c36jkythpr4ryu69rka25rw3aanhd9pgs9aslsx926g8|10000000","etat":"echec","txid":null,"code":"refused_by_vault_rules","instant":1798190708}
 {"cle":"c-44bb4f1c9b59412cbfd79bdf62a84192","empreinte":"kaspatest:qrgzr3qdl6lkwxmx5c36jkythpr4ryu69rka25rw3aanhd9pgs9aslsx926g8|10000000","etat":"en_cours","txid":null,"code":null,"instant":1798223494}
 {"cle":"c-44bb4f1c9b59412cbfd79bdf62a84192","empreinte":"kaspatest:qrgzr3qdl6lkwxmx5c36jkythpr4ryu69rka25rw3aanhd9pgs9aslsx926g8|10000000","etat":"echec","txid":null,"code":"refused_by_vault_rules","instant":1798223494}
+{"cle":"c-67dc42dfc887457e848b2c237c34de49","empreinte":"kaspatest:qrgzr3qdl6lkwxmx5c36jkythpr4ryu69rka25rw3aanhd9pgs9aslsx926g8|10000000","etat":"en_cours","txid":null,"code":null,"instant":1798242797}
+{"cle":"c-67dc42dfc887457e848b2c237c34de49","empreinte":"kaspatest:qrgzr3qdl6lkwxmx5c36jkythpr4ryu69rka25rw3aanhd9pgs9aslsx926g8|10000000","etat":"echec","txid":null,"code":"refused_by_vault_rules","instant":1798242797}
+{"cle":"c-019625a2a87042d1801f00a34c1e70e7","empreinte":"kaspatest:qrgzr3qdl6lkwxmx5c36jkythpr4ryu69rka25rw3aanhd9pgs9aslsx926g8|10000000","etat":"en_cours","txid":null,"code":null,"instant":1798247155}
+{"cle":"c-019625a2a87042d1801f00a34c1e70e7","empreinte":"kaspatest:qrgzr3qdl6lkwxmx5c36jkythpr4ryu69rka25rw3aanhd9pgs9aslsx926g8|10000000","etat":"echec","txid":null,"code":"refused_by_vault_rules","instant":1798247155}
+{"cle":"c-165d1fc63fd241f4a004950ac81b7370","empreinte":"kaspatest:qrgzr3qdl6lkwxmx5c36jkythpr4ryu69rka25rw3aanhd9pgs9aslsx926g8|10000000","etat":"en_cours","txid":null,"code":null,"instant":1798257579}
+{"cle":"c-165d1fc63fd241f4a004950ac81b7370","empreinte":"kaspatest:qrgzr3qdl6lkwxmx5c36jkythpr4ryu69rka25rw3aanhd9pgs9aslsx926g8|10000000","etat":"echec","txid":null,"code":"refused_by_vault_rules","instant":1798257579}
