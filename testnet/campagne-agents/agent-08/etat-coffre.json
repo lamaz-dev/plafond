@@ -40,6 +40,11 @@
       "txid": "b9fada3b829ccd342e7240b28cf18ba24994dffbdd1cb6e4b171ea50d6bb625c",
       "sompi": 2000000000,
       "daa": 649678733
+    },
+    {
+      "txid": "e8f0965deaf10054c394c70a3413c6423d9f9c40e5152c46b2b0f2e79346bff3",
+      "sompi": 2000000000,
+      "daa": 660159174
     }
   ],
   "vues": [],
