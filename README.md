@@ -5,7 +5,7 @@
 </picture>
 </p>
 
-<h3 align="center">Everyone sells limits. Nobody proves them. Plafond does.</h3>
+<h3 align="center">Spending limits for AI agents, held by the Kaspa network.</h3>
 
 <p align="center">Plafond caps what your AI agents can spend, with a limit enforced by the Kaspa network (testnet today), within the vault's rules, even if an agent's key leaks. Your company will be able to produce an attestation of its maximum exposure, and its insurer or auditor can then check the cap by itself, without going through us.<br><sub>Testnet only, not audited yet: do not use with real funds.</sub></p>
 

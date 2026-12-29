@@ -5,7 +5,7 @@
 </picture>
 </p>
 
-<h3 align="center">Tout le monde vend des limites. Personne ne les prouve. Plafond prouve.</h3>
+<h3 align="center">Des limites de dépense pour agents IA, tenues par le réseau Kaspa.</h3>
 
 <p align="center">Plafond limite ce que vos agents IA peuvent dépenser, avec une limite imposée par le réseau Kaspa (aujourd'hui son réseau de test), dans les règles du coffre, même si la clé d'un agent fuit. Votre entreprise pourra produire une attestation de son exposition maximale, que son assureur ou son auditeur pourra vérifier par lui-même, sans passer par nous.<br><sub>Réseau de test seulement, pas encore audité : n'utilisez pas de vrais fonds.</sub></p>
 
