@@ -1,3 +1,3 @@
-# External crash-test day (30 Dec 2026): read-only status of vaults A and B, check 4 (16:30 UTC)
+# External crash-test day (30 Dec 2026): read-only status of vaults A and B, check 5 (evening)
 etat --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-a.json
 etat --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-b.json
