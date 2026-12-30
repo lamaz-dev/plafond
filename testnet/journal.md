@@ -2774,3 +2774,28 @@ $ vault-cli coffre-script --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d
 }
 
 ```
+
+## 2026-12-30 06:32 UTC
+
+```
+$ vault-cli etat --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-a.json
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 662743550
+Solde du propriétaire : 944.6339657 TKAS (9413 UTXO)
+Coffre (cœur v0.11, à lignée, destinataire imposé) kaspatest:prgakdwt7ylx0ltgfsdr95kwvfxtfumqmkpz3gpq77yrt5j08zsuz9zqfyldh : 40 TKAS en 1 pièce(s)
+  destinataire imposé par le réseau (cœur v0.11 ; frais de chaque paiement au plus le quart du paiement) : kaspatest:qpnmlyxx4nnq6fgnj4zulg8qe87uj5fp508kj6tja3xcd0ux9fgcxz05vjkv3
+  lignée : e8938bef6a03efa223307dfbf02ec8cedee0e12a46f228954a6200caadfc81eb ; pièces d'un tiers à la même adresse (hors budget) : 0 (0 TKAS)
+  disponible maintenant : 0.5 TKAS ; pire cas sur 24 h : 40 TKAS
+  perte nette depuis la création : 0 TKAS (courbe promise : 40 TKAS)
+
+$ vault-cli etat --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-b.json
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 662743565
+Solde du propriétaire : 944.6339657 TKAS (9413 UTXO)
+Coffre (cœur v0.11, à lignée, destinataire imposé) kaspatest:pq0jtmct8t9seaywwvr0jz8e0rpps2yn3l9exygl8j83h6qr9xnzvyj6upd67 : 40 TKAS en 1 pièce(s)
+  destinataire imposé par le réseau (cœur v0.11 ; frais de chaque paiement au plus le quart du paiement) : kaspatest:qze0r5lf2qsxdwjffqgv09djzcespa6fugx3qknschmpm8dpat6nsfexlt8m5
+  lignée : 0a8d64ccffa6f423750ef19fbcf2e5d68f352ec957ce42d7dde5e029585e9d10 ; pièces d'un tiers à la même adresse (hors budget) : 0 (0 TKAS)
+  disponible maintenant : 0.5 TKAS ; pire cas sur 24 h : 40 TKAS
+  perte nette depuis la création : 0 TKAS (courbe promise : 40 TKAS)
+
+```
