@@ -2824,3 +2824,28 @@ Coffre (cœur v0.11, à lignée, destinataire imposé) kaspatest:pq0jtmct8t9seay
   perte nette depuis la création : 0 TKAS (courbe promise : 40 TKAS)
 
 ```
+
+## 2026-12-30 13:35 UTC
+
+```
+$ vault-cli etat --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-a.json
+Connecté au testnet-10 : wss://boson-10.kaspa.red/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 662997713
+Solde du propriétaire : 944.5939657 TKAS (9414 UTXO)
+Coffre (cœur v0.11, à lignée, destinataire imposé) kaspatest:prgakdwt7ylx0ltgfsdr95kwvfxtfumqmkpz3gpq77yrt5j08zsuz9zqfyldh : 39.734 TKAS en 1 pièce(s)
+  destinataire imposé par le réseau (cœur v0.11 ; frais de chaque paiement au plus le quart du paiement) : kaspatest:qpnmlyxx4nnq6fgnj4zulg8qe87uj5fp508kj6tja3xcd0ux9fgcxz05vjkv3
+  lignée : e8938bef6a03efa223307dfbf02ec8cedee0e12a46f228954a6200caadfc81eb ; pièces d'un tiers à la même adresse (hors budget) : 0 (0 TKAS)
+  disponible maintenant : 0.5 TKAS ; pire cas sur 24 h : 39.734 TKAS
+  perte nette depuis la création : 0.266 TKAS (courbe promise : 40 TKAS)
+
+$ vault-cli etat --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-b.json
+Connecté au testnet-10 : wss://electron-10.kaspa.stream/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 662997736
+Solde du propriétaire : 944.5939657 TKAS (9414 UTXO)
+Coffre (cœur v0.11, à lignée, destinataire imposé) kaspatest:pq0jtmct8t9seaywwvr0jz8e0rpps2yn3l9exygl8j83h6qr9xnzvyj6upd67 : 39.919 TKAS en 1 pièce(s)
+  destinataire imposé par le réseau (cœur v0.11 ; frais de chaque paiement au plus le quart du paiement) : kaspatest:qze0r5lf2qsxdwjffqgv09djzcespa6fugx3qknschmpm8dpat6nsfexlt8m5
+  lignée : 0a8d64ccffa6f423750ef19fbcf2e5d68f352ec957ce42d7dde5e029585e9d10 ; pièces d'un tiers à la même adresse (hors budget) : 1 (0.075 TKAS)
+  disponible maintenant : 0.5 TKAS ; pire cas sur 24 h : 39.919 TKAS
+  perte nette depuis la création : 0.081 TKAS (courbe promise : 40 TKAS)
+
+```
