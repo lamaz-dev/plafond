@@ -7,4 +7,11 @@ ignore = [
   # n'initialise aucun abonné tracing et n'utilise pas ces preuves ZK ; correction impossible sans
   # mise à jour en amont (Kaspa / SilverScript).
   "RUSTSEC-2025-0055",
+  # risc0 (15 déc. 2026) : reçus de preuve ZK falsifiables. Tirés uniquement par kaspa-txscript-zk-sdk <-
+  # silverscript-lang. Nos contrats et vault-cli ne créent ni ne vérifient aucune preuve ZK ; correction
+  # impossible sans mise à jour en amont. À retirer à la prochaine mise à jour du compilateur.
+  "RUSTSEC-2026-0743",
+  "RUSTSEC-2026-0744",
+  "RUSTSEC-2026-0745",
+  "RUSTSEC-2026-0746",
 ]

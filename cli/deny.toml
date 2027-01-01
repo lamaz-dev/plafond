@@ -9,6 +9,11 @@ ignore = [
   # compilateur SilverScript figé), aucune version corrigée dans la branche 0.2. L'outil ne journalise
   # aucune entrée utilisateur par ce chemin. À revoir à chaque mise à jour du compilateur.
   { id = "RUSTSEC-2025-0055", reason = "dépendance transitive du compilateur figé, chemin non utilisé pour journaliser" },
+  # risc0 (15 déc. 2026), même origine : aucune preuve ZK n'est créée ni vérifiée par nos contrats ou l'outil.
+  { id = "RUSTSEC-2026-0743", reason = "preuves ZK du compilateur figé, jamais utilisées ici" },
+  { id = "RUSTSEC-2026-0744", reason = "preuves ZK du compilateur figé, jamais utilisées ici" },
+  { id = "RUSTSEC-2026-0745", reason = "preuves ZK du compilateur figé, jamais utilisées ici" },
+  { id = "RUSTSEC-2026-0746", reason = "preuves ZK du compilateur figé, jamais utilisées ici" },
 ]
 
 [licenses]
