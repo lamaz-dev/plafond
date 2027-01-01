@@ -2928,3 +2928,31 @@ Coffre (cœur v0.11, à lignée, destinataire imposé) kaspatest:pq0jtmct8t9seay
   perte nette depuis la création : 0.081 TKAS (courbe promise : 40 TKAS)
 
 ```
+
+## 2027-01-01 01:24 UTC
+
+```
+$ vault-cli recuperer --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-a.json
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+1 pièce(s) et dépôt(s) renvoyés à kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz : 39.719 TKAS, https://tn10.kaspa.stream/transactions/4248000777fe28a4d27456f4c577872e9a61fdd8c31668f50a4e451fb82efbbb
+Coffre FERMÉ : sa lignée est éteinte, son adresse de dépôt ne verse plus rien. Un dépôt qui y arriverait encore attendra que vous le renvoyiez (commande `sas-retour`).
+
+$ vault-cli recuperer --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-b.json
+Connecté au testnet-10 : wss://electron-10.kaspa.blue/kaspa/testnet-10/wrpc/borsh
+1 pièce(s) et dépôt(s) renvoyés à kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz : 39.904 TKAS, https://tn10.kaspa.stream/transactions/5d285dbcd6e4fb83e54e428ab0d792e31c4c81c02911d6395eecf78287ead876
+Coffre FERMÉ : sa lignée est éteinte, son adresse de dépôt ne verse plus rien. Un dépôt qui y arriverait encore attendra que vous le renvoyiez (commande `sas-retour`).
+À la même adresse, hors du coffre : 1 pièce(s) sans lignée (0.075 KAS), envoyée(s) par un tiers : l'agent ne peut pas y toucher ; vous pouvez les rapatrier à part vers l'adresse de retour (commande `rapatrier-sans-lignee`).
+
+$ vault-cli etat --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-a.json
+Connecté au testnet-10 : wss://electron-10.kaspa.blue/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 664286674
+Solde du propriétaire : 1041.2679637 TKAS (9590 UTXO)
+Coffre : pas encore déployé
+
+$ vault-cli etat --agent-pub fcc0a26c442ce9ecf9378bc8b4fba74478d06caa6d8c332a35fb5c48faa48de1 --etat testnet/etat-essai-b.json
+Connecté au testnet-10 : wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh
+Score DAA du réseau : 664286685
+Solde du propriétaire : 1041.2679637 TKAS (9590 UTXO)
+Coffre : pas encore déployé
+
+```
