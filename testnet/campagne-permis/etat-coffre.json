@@ -665,6 +665,11 @@
       "txid": "57a2b0fb0a73b58fca2bf96a481607f97f04c04f2d0420acd37bc2a002bda90d",
       "sompi": 990295900,
       "daa": 664038116
+    },
+    {
+      "txid": "fff4d0fd72743ae3c672dde02488b0d18a1f759de2cf6144d89f7c825e274a71",
+      "sompi": 990295100,
+      "daa": 664237689
     }
   ],
   "vues": [],
