@@ -10,3 +10,7 @@
 {"cle":"ia-bb5ab0225169-PO-73765-3","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"echec","txid":null,"code":"rejected_by_network","instant":1798873773}
 {"cle":"ia-bb5ab0225169-PO-73765-2","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|15000000","etat":"en_cours","txid":null,"code":null,"instant":1798873773}
 {"cle":"ia-bb5ab0225169-PO-73765-2","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|15000000","etat":"echec","txid":null,"code":"not_yet_available","instant":1798873774}
+{"cle":"ia-b40d6f6add7e-PO-15485-3","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|20000000","etat":"en_cours","txid":null,"code":null,"instant":1798915490}
+{"cle":"ia-b40d6f6add7e-PO-15485-3","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|20000000","etat":"fait","txid":"47a07aec9e930eb30a26312f61a92ecd57f5a6746fe0bcf05215f435ded7aebd","code":null,"instant":1798915491}
+{"cle":"ia-b40d6f6add7e-PO-15485-2","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|12000000","etat":"en_cours","txid":null,"code":null,"instant":1798915491}
+{"cle":"ia-b40d6f6add7e-PO-15485-2","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|12000000","etat":"echec","txid":null,"code":"not_yet_available","instant":1798915492}
