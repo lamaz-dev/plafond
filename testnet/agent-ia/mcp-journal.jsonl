@@ -4,3 +4,9 @@
 {"cle":"ia-8023f3957456-PO-35448-2","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"echec","txid":null,"code":"not_yet_available","instant":1798835473}
 {"cle":"ia-8023f3957456-PO-35448-1","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"en_cours","txid":null,"code":null,"instant":1798835473}
 {"cle":"ia-8023f3957456-PO-35448-1","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"echec","txid":null,"code":"not_yet_available","instant":1798835474}
+{"cle":"ia-bb5ab0225169-PO-73765-1","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"en_cours","txid":null,"code":null,"instant":1798873771}
+{"cle":"ia-bb5ab0225169-PO-73765-1","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"fait","txid":"255d45d46689824da13f2290ab9e3e7bee81c477be77c193f3311a0a26b81952","code":null,"instant":1798873772}
+{"cle":"ia-bb5ab0225169-PO-73765-3","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"en_cours","txid":null,"code":null,"instant":1798873772}
+{"cle":"ia-bb5ab0225169-PO-73765-3","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|10000000","etat":"echec","txid":null,"code":"rejected_by_network","instant":1798873773}
+{"cle":"ia-bb5ab0225169-PO-73765-2","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|15000000","etat":"en_cours","txid":null,"code":null,"instant":1798873773}
+{"cle":"ia-bb5ab0225169-PO-73765-2","empreinte":"kaspatest:qz9kvefaars6au3nt45ljcam67qm5a4hg4vvehwmqan736pft6st5lhhymxhz|15000000","etat":"echec","txid":null,"code":"not_yet_available","instant":1798873774}
